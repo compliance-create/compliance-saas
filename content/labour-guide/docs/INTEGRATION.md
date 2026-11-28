@@ -1,7 +1,8 @@
 # 接入说明: 把四大件接到劳动合规网站
 
 > 目标读者: 改 `compliance-saas` 的开发。
-> **2026-11-28 已实施路径 A + 路径 D**(新增公开页 `/labour-guide`)。
+> **2026-11-28 已实施路径 A + 路径 D**(新增公开页 `/labour-guide`)、
+> **同日补做路径 C**(问答 API `/api/labour-guide/answer`)。
 > 本文件其余路径仍未实施; 下面每条路径都写清了"要改哪些文件"。
 >
 > ⚠⚠ **先读 `docs/COPYRIGHT.md`**：本书**没有展示授权**且页面公开可见，
@@ -15,8 +16,8 @@
 |---|---|---|
 | **A 内容增强层** | ✅ 已实施 | `src/lib/labour-guide.ts`（服务端封装）+ `src/lib/labour-guide-source.ts`（路径适配） |
 | **D 自绘图对外可见** | ✅ 已实施 | `src/app/api/labour-guide/chart/[id]/route.ts`（流式返回，不进 public/） |
+| **C AI 问答 API** | ✅ 已实施 | `src/app/api/labour-guide/answer/route.ts` + `ai/ports-site-answer.ts`（**基于展示层**） |
 | B 补充审核清单 | ⬜ 未实施 | 会动 `riskLevel`/`impactKey`/行业分流，需单独评估 |
-| C AI 端口 API | ⬜ 未实施 | 需要 AI 配额门禁 |
 
 **已新增的公开页面**（无需登录）：
 
@@ -24,7 +25,12 @@
 - `/labour-guide/[chapterId]` —— 主题详情：关键动作 / 流程图 / 常用表单 / 风险提示 / 法律依据
 - `/api/labour-guide/chart/[id]` —— 自绘流程图（**只认 `charts-redrawn/`，绝不返回书页扫描图**）
 
-**三道版权闸门**（从数据集到页面，每一层都独立拦得住）：
+**已新增的 AI 接口**（需登录 + 有效订阅）：
+
+- `POST /api/labour-guide/answer` —— 劳动用工问答，**基于展示层**，带法条引用（`【法律名-第x条】`）
+  与可回查的来源 id；受日配额门禁（配额**在调模型之前**扣，超了直接 429 不调模型）。
+
+**四道版权闸门**（从数据集到页面/提示词，每一层都独立拦得住）：
 
 1. **数据集层**：`tools/verify-site-safe.mjs`（发布前跑，8 项含 6 条反证）
 2. **代码层**：`src/lib/labour-guide.ts` 的 `assertPageText()` —— **运行时**断言每个要渲染的字符串都在展示层里，
@@ -33,6 +39,10 @@
    将来有人在那里手写文案或误 import 内部层，上游守卫**测不到**。
 3. **页面层**：`tools/verify-page-boundary.mjs`（13 项，含 4 条反证）—— 扫描页面源码，
    断言没有引用内部素材层、没有出版物标识、图表只走自绘目录。
+4. **AI 出站层**：`ai/outbound-guard.ts` + `tools/verify-ai-outbound.mjs`（33 项，含 10 条反证）——
+   断言**即将发给第三方模型服务商的提示词**里没有书内原文。
+   ⚠ 这一层管的是**出站**方向，页面层的守卫管不到：提示词一旦发出去就收不回来了。
+   详见第 3 节。
 
 **路径适配说明**：`content/labour-guide/ai/` 在 `src/` 外面，而 tsconfig 的 `@/*` 只映射到 `./src/*`，
 所以 `@/content/labour-guide/ai` 解析不到。**没有改 tsconfig 的 paths**（会影响全仓库解析行为），
@@ -156,36 +166,86 @@ const { seed, provenance } = toChecklistSeeds({
 
 ## 3. 路径 C: AI 端口包成 API
 
-四个端口在 `ai/ports.ts`, LLM 适配在 `ai/adapters/llm.ts`。接一个 API 路由只要三步。
+## 3. 路径 C: AI 问答 API (✅ 已实施)
 
-### 要改的文件
+### ⚠⚠⚠ 先说最要紧的一条: **对外接口不能用 `PORT_QA_ANSWER`**
+
+`PORT_QA_ANSWER.buildContext()` 喂给模型的是**书内答疑原文**(`datasets/3-qa.json` 的 `item.answer`)。
+本站**没有该书的展示授权**, 而提示词会**原样发给第三方模型服务商** ——
+把出版物原文发出去 = 复制受保护作品, 与"页面公开可见"的口径直接冲突。
+
+所以对外问答**单独建了一个端口**:
+
+| 端口 | 上下文来自 | 用途 |
+|---|---|---|
+| `PORT_QA_ANSWER` | 内部素材层(书内原文) | **仅内部**检索与溯源, **不对外** |
+| `PORT_SITE_ANSWER` | **展示层** `5-site-safe.json`(自有表述) | **对外**站点问答 API |
+
+`PORT_SITE_ANSWER` 除了"不喂原文", 还做了三件事:
+
+- **检索策略**: 章级召回(summary/keyActions 定位章)+ 条级排序(risk 的 topic/issue/action 排条目),
+  因为自有表述的措辞与用户提问天然对不上, 纯条目打分会打不中。
+- **法条只给"法名 + 条号 + 自有表述要点"**, **不给法条正文**; 输出里的法条引用用 `【法律名-第x条】`,
+  站点渲染成可点击的 chip。
+- **输出校验**: `sourceIds` 必须在本次依据里、`legalBasis` 必须在法条池里(不许凭空引法条)、
+  不许出现书名/"本书"、不许编金额、不许整段照抄依据。
+
+### 已实施的文件
 
 ```
-src/app/api/labour-guide/answer/route.ts   ← 新增(示例)
-src/lib/ai-quota.ts                          ← 复用现有的配额门禁, 不要另造
+src/app/api/labour-guide/answer/route.ts   ← 问答 API(鉴权/限流/付费墙/配额/出口断言)
+content/labour-guide/ai/ports-site-answer.ts ← 展示层问答端口
+content/labour-guide/ai/outbound-guard.ts   ← 出口断言(比对书内原文, 命中即阻断)
+content/labour-guide/ai/adapters/llm.ts     ← runPort 增加 beforeSend 前置守门钩子
+content/labour-guide/tools/verify-ai-outbound.mjs ← 出口守卫(33 项 + 10 条反证)
 ```
 
-### 用法
+### 门禁顺序
+
+```
+① 鉴权     requireUser              -> 401
+② 限流     guardWrite(AI_AI_WRITE_RULE) -> 429
+③ 付费墙   checkPaidAccess('labour')-> 403
+④ 日配额   consumeAiQuota(user.id,1) -> 429  ← 超配额**不调模型**
+⑤ 参数校验 zod                      -> 400
+⑥ 装配 → **出口断言** → 调模型 → 输出校验 -> 422
+```
+
+⚠ 配额**在调模型之前**扣: 超配额时直接 429, 不浪费一次 LLM 调用。
+
+### 出口断言: 为什么必须在"调模型之前"
 
 ```ts
-import { runPort, QA_ANSWER_PORT } from '@/content/labour-guide/ai';
-
-export async function POST(req: Request) {
-  const { question } = await req.json();
-  const r = await runPort(QA_ANSWER_PORT, { question, topK: 4 });
-  if (!r.ok) return Response.json({ error: 'AI 输出未通过校验', problems: r.problems }, { status: 422 });
-  return Response.json(r.output);
-}
+await runPort(PORT_SITE_ANSWER, input, {
+  beforeSend: (ctx) => {
+    const r = assertPromptIsSiteSafe(ctx);   // 命中书内原文 -> 抛错
+    if (!r.checked) console.warn('...语料不可用, 本次未做相似度检查');
+  },
+});
 ```
 
-### 四个端口
+⚠⚠ **提示词一旦发出去就收不回来**。所以断言必须挂在 `runPort` 的 `beforeSend` 钩子上 ——
+那是 `buildContext()` 之后、`chatFn()` 之前的唯一位置。
+写在 `runPort` **返回之后**是假守门: 那时模型已经被调用过了, 原文已经出境。
 
-| 端口 id | 吃哪件 | 干什么 | 产出契约 |
+`assertPromptIsSiteSafe()` 拿**内部素材层**当比对基准(只比对, 不进提示词),
+判定口径 = "与书内原文连续重合 ≥ 30 字"(去标点后比, 换标点也算)。
+实现上用**滑窗哈希**做 O(1) 命中判定: "存在长度 30 的公共子串" 与 "最长公共子串 ≥ 30" 完全等价,
+所以把提示词的每个 30 字窗口丢进语料的窗口哈希集合即可, 不用对上千段语料各跑一遍 DP。
+
+⚠ 审计者(`outbound-guard.ts`)与装配者(`ports-site-answer.ts`)**分开**:
+端口必须保持"一次都不碰内部素材层", 这样"端口只吃展示层"才能成为一条**可静态断言**的硬边界;
+审计者合法地读内部层, 但只当基准, 且守卫里有一条反证专门盯它不许写 `ctx`。
+
+### 五个端口
+
+| 端口 id | 吃哪件 | 干什么 | 对外? |
 |---|---|---|---|
-| `PORT_QA_ANSWER` | 3-问题及答疑 | 把 214 条答疑变成可回溯的单点答复 | `{ answer, sourceIds, citations, legalBasis, relatedToolIds, relatedChartIds, disclaimer }` |
-| `PORT_SURVEY_EVAL` | 2-问卷调查 | 把 141 道题的作答变成风险画像与整改动作 | `{ findings[], summary, nextSteps, sourceIds, citations, disclaimer }` |
-| `PORT_TOOL_PICK` | 1-图表工具 | 按场景挑该用的流程图/范本/表 | `{ picks[], guidance, sourceIds, citations, disclaimer }` |
-| `PORT_SOLUTION_PLAN` | 4-解决方案 | 把某章操作指引变成可执行分步方案 | `{ steps[], legalBasis, toolIds, chartIds, tableIds, sourceIds, citations, disclaimer }` |
+| `PORT_SITE_ANSWER` | 展示层 `5-site-safe` | 站点问答, 带法条引用 | ✅ **对外** |
+| `PORT_QA_ANSWER` | 3-问题及答疑 | 把 214 条答疑变成可回溯的单点答复 | ❌ 仅内部 |
+| `PORT_SURVEY_EVAL` | 2-问卷调查 | 把 141 道题的作答变成风险画像与整改动作 | ❌ 仅内部 |
+| `PORT_TOOL_PICK` | 1-图表工具 | 按场景挑该用的流程图/范本/表 | ❌ 仅内部 |
+| `PORT_SOLUTION_PLAN` | 4-解决方案 | 把某章操作指引变成可执行分步方案 | ❌ 仅内部 |
 
 ### 五条硬规矩(已写进每个端口的 `rules`, 会在 system prompt 里)
 
@@ -198,9 +258,15 @@ export async function POST(req: Request) {
 
 ### 校验为什么能信
 
-`tools/verify-ai-ports.ts` 里有**反证**：故意造坏输出(空 sourceIds / 越界 id / 编造金额 /
-不存在的工具 id / 逐字照抄原文 / 只换标点的照抄 / 输出含书名),
-断言 `validate()` **必须报红**; 同时造一个正例, 断言**不能报红**(否则就是恒红, 也没意义)。
+- `tools/verify-ai-ports.ts`(62 项): 故意造坏输出(空 sourceIds / 越界 id / 编造金额 /
+  不存在的工具 id / 逐字照抄原文 / 只换标点的照抄 / 输出含书名),
+  断言 `validate()` **必须报红**; 同时造一个正例, 断言**不能报红**(否则就是恒红, 也没意义)。
+- `tools/verify-ai-outbound.mjs`(33 项): 静态断言(端口不碰内部层 / 审计者只读 ctx /
+  守门钩子在调模型之前 / 路由把断言挂在 beforeSend / 配额在调模型之前)、
+  运行时断言(书内原文必被拦 / 展示层自有文字不误伤 / **214 条风险全量扫描无一触发**)、
+  以及**两条关键反证**:
+  - 守门钩子抛错时, 假模型**一次都没被调用**(证明断言真的拦在发出去之前);
+  - 不挂守门钩子时, 假模型**会被调用**(对照组, 证明上一条不是恒绿)。
 
 ---
 

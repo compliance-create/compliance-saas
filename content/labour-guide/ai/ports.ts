@@ -54,6 +54,17 @@ export type PortPromptContext = {
    *    不要把整本书塞进来 —— 这里只用于比对, 不进 prompt。
    */
   sourceTexts?: Record<string, string>;
+  /**
+   * 可选的法条引用白名单(2026-11-28 新增, 展示层端口用)。
+   * 形如「【劳动合同法-第8条】」—— 模型输出的 legalBasis 必须落在这个集合里,
+   * 否则就是"凭空引法条"。
+   * ⚠ 只给**法名 + 条号**, 不给法条正文(正文属 A 类也不必给)。
+   */
+  legalBasisPool?: string[];
+  /**
+   * 可选的章节 id 列表(2026-11-28 新增, 展示层端口用) —— 用于回查与展示。
+   */
+  chapterIds?: string[];
 };
 
 export type PortDefinition<I, O> = {
@@ -76,7 +87,7 @@ const CITATION_RE = /【([^】]+)】/g;
  *    等于在自家页面上替第三方出版物做宣传, 也等于承认内容来自该书。
  *    所有端口的 validate() 都会跑这条检查。
  */
-const PUBLICITY_PATTERNS: Array<{ re: RegExp; why: string }> = [
+export const PUBLICITY_PATTERNS: Array<{ re: RegExp; why: string }> = [
   { re: /AAA企业劳动用工风险管理实操指南/, why: '出现出版物书名' },
   { re: /本书|这本书|本指南|本手册/, why: '出现出版物自指' },
   { re: /腰封|书签指引/, why: '出现出版物标识' },
@@ -109,7 +120,7 @@ const BASE_DISCLAIMER = '以上内容依据现行劳动法律法规整理, 不�
 const COPY_THRESHOLD = 30;
 
 /** 去掉标点与空白后比较 —— 换标点不算"重写" */
-function normalizeCn(s: string): string {
+export function normalizeCn(s: string): string {
   return String(s ?? '')
     .replace(/[\s\u3000-\u303f\uff00-\uffef]/g, '')
     .replace(/[!-/:-@[-`{-~]/g, '');

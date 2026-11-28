@@ -19,6 +19,24 @@ export {
   loadSiteSafe,
 } from '../../content/labour-guide/ai';
 
+export {
+  PORT_SITE_ANSWER,
+  searchSiteSafeRisks,
+  type SiteAnswerInput,
+  type SiteAnswerOutput,
+  type SiteSafeHit,
+} from '../../content/labour-guide/ai/ports-site-answer';
+
+// ⚠ 出口守卫: 提示词**发出前**比对书内原文。
+//   独立成模块, 端口本身保持"只吃展示层"的纯净性。
+export {
+  assertPromptIsSiteSafe,
+  outboundCorpusStats,
+  type OutboundCheck,
+} from '../../content/labour-guide/ai/outbound-guard';
+
+export { runPort, type PortRunResult, type ChatFn } from '../../content/labour-guide/ai/adapters/llm';
+
 export type {
   SiteSafeChart,
   SiteSafeChapter,

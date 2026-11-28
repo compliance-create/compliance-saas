@@ -45,6 +45,21 @@ export type RunPortOptions = {
   maxTokens?: number;
   /** 校验不通过时是否抛错。默认 false —— 由调用方决定降级策略 */
   throwOnInvalid?: boolean;
+  /**
+   * ⚠⚠ **调模型之前**的守门钩子 (2026-11-28 新增)。
+   *
+   * 为什么必须有这个钩子:
+   *   提示词一旦发出去就**收不回来**。所以"检查提示词合不合格"必须发生在
+   *   `chatFn` **之前**, 而不是拿到结果之后再检查。
+   *   之前把出口断言写在 `runPort` 返回之后 —— 那时模型已经被调用过了,
+   *   断言虽然能抛错, 但**原文已经出境了**, 属于假守门。
+   *
+   * 语义: 抛错 = **不调模型**, 请求直接失败(路由返回 500)。
+   *
+   * ⚠ 反证在 content/labour-guide/tools/verify-ai-outbound.mjs:
+   *   钩子抛错时假模型必须**一次都没被调用**。
+   */
+  beforeSend?: (ctx: PortPromptContext) => void | Promise<void>;
 };
 
 export async function runPort<I, O>(
@@ -53,6 +68,11 @@ export async function runPort<I, O>(
   opts: RunPortOptions = {},
 ): Promise<PortRunResult<O>> {
   const context = port.buildContext(input);
+
+  // ⚠⚠ 守门钩子必须在 chatFn **之前**跑 —— 提示词发出去就收不回来了。
+  //   这里抛错 = 模型一次都不会被调用。
+  if (opts.beforeSend) await opts.beforeSend(context);
+
   const chatFn: ChatFn = opts.chat ?? (siteChat as ChatFn);
 
   const messages: ChatMsg[] = [

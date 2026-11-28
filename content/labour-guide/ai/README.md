@@ -73,9 +73,23 @@ node content/labour-guide/tools/run-ai-guard.mjs
 
 ---
 
-## 3. 四个端口
+## 3. 五个端口
 
-### PORT_QA_ANSWER · 问题及答疑
+### PORT_SITE_ANSWER · 站点问答(★唯一对外)
+
+| | |
+|---|---|
+| 吃 | **展示层** `5-site-safe.json`(自有表述), **不碰内部素材层** |
+| 检索 | `searchSiteSafeRisks()` —— 章级召回(summary/keyActions 定位章)+ 条级排序(risk 的 topic/issue/action) |
+| 吐 | `{ answer, sourceIds, legalBasis[], chapterIds[], relatedToolIds[], relatedChartIds[], disclaimer }` |
+| 法条 | 只给"法名 + 条号 + 自有表述要点", **不给法条正文**; 输出用 `【法律名-第x条】`, 站点渲染成 chip |
+| 规矩 | 只依据材料; 不许凭空引法条; 不许编金额; 不许出现出版物名称; 每条结论带可回查的来源 id |
+
+⚠⚠ **对外接口只能用这个端口**。`PORT_QA_ANSWER` 喂的是书内答疑原文,
+提示词会原样发给第三方模型服务商 —— 那等于把受保护作品复制出境。
+守卫里有一条静态断言专门盯着: `ports-site-answer.ts` **不许出现任何内部层读取入口**。
+
+### PORT_QA_ANSWER · 问题及答疑(仅内部)
 
 | | |
 |---|---|
@@ -151,6 +165,34 @@ function normalizeCn(s) { return s.replace(/[\s\u3000-\u303f\uff00-\uffef]/g, ''
 2. prompt 里的标签从`【书中依据】`改成`【依据材料】` —— 否则模型会顺着标签写
    "书中未覆盖"，把书的存在说给用户听。
 
+### 4.3 出口断言: 提示词发出前的最后一道闸
+
+`outbound-guard.ts` 的 `assertPromptIsSiteSafe(ctx)` —— 在**调模型之前**断言
+"即将发给第三方模型服务商的提示词"里没有书内原文。
+
+**为什么上游守卫测不到**: `verify-site-safe.mjs` 保护的是"数据集没被污染";
+但从数据集到"发出去那一刻"之间还隔着装配代码。将来有人把端口改成读内部素材层,
+上游守卫照样绿, 而原文已经出境了。所以要**在出站那一刻再卡一次**。
+
+**判定口径**: 与书内原文连续重合 ≥ **30 字**(去标点后比, 换标点也算) → 抛错 → 路由返回 500。
+
+**实现**: 用**滑窗哈希**做 O(1) 命中判定。
+"存在长度 30 的公共子串" 与 "最长公共子串 ≥ 30" **完全等价** ——
+一段公共子串长 30, 取它任意 30 个连续字符仍是公共子串; 反之亦然。
+所以把提示词的每个 30 字窗口丢进语料的窗口哈希集合即可,
+不用对上千段语料各跑一遍 O(n×m) 的 DP。哈希命中后再用真正的子串包含复核一次, 排除碰撞误拦。
+
+**语料只取 prose(作者自己的文字)**, 不取 statute(法条正文):
+法条属 A 类(不受著作权保护), 合理引用不侵权; 真正受保护的是作者的解释与评析。
+展示层"大段照抄法条正文"的风险由上游 `verify-site-safe.mjs` 的 statute 检查把关。
+
+**审计者与装配者分开**:
+`ports-site-answer.ts` 必须保持"一次都不碰内部素材层", 这样"端口只吃展示层"
+才能成为一条**可静态断言**的硬边界; `outbound-guard.ts` 合法地读内部层,
+但只拿它当比对基准, 守卫里有一条反证专门盯它不许写 `ctx`。
+
+**守卫**: `tools/verify-ai-outbound.mjs`(33 项 + 10 条反证)。
+
 ---
 
 ## 5. 站点适配层
@@ -184,6 +226,22 @@ function normalizeCn(s) { return s.replace(/[\s\u3000-\u303f\uff00-\uffef]/g, ''
 
 `chat` 函数可注入(`opts.chat`), 便于测试用假模型, 也便于换供应商时只改一处。
 
+#### `beforeSend` —— 调模型**之前**的守门钩子
+
+```ts
+await runPort(PORT_SITE_ANSWER, input, {
+  beforeSend: (ctx) => { assertPromptIsSiteSafe(ctx); },  // 抛错 = 模型一次都不被调用
+});
+```
+
+⚠⚠ **顺序是这条钩子存在的全部理由**。
+提示词一旦发给模型服务商就**收不回来** —— 断言必须落在
+`buildContext()` 之后、`chatFn()` 之前的那个位置。
+写在 `runPort` **返回之后**是假守门: 那时模型已经被调用过了, 原文已经出境。
+
+`tools/verify-ai-outbound.mjs` 里有两条配套反证:
+守门钩子抛错时假模型**一次都没被调用**; 不挂钩子时假模型**会被调用**(对照组)。
+
 ---
 
 ## 6. 加一个新端口
@@ -198,6 +256,11 @@ function normalizeCn(s) { return s.replace(/[\s\u3000-\u303f\uff00-\uffef]/g, ''
 
 ⚠ 新端口如果也会把**依据材料**放进 prompt, 记得在 `buildContext` 里填 `sourceTexts`,
 否则照抄检测对它无效。
+
+⚠⚠ **新端口如果会对外**(挂在 API 路由上), 还要多做三件事:
+① 上下文只从展示层取 —— **绝不**把 `item.answer` 这类内部原文放进 prompt;
+② 在 `runPort` 的 `beforeSend` 里挂 `assertPromptIsSiteSafe(ctx)`;
+③ 在 `tools/verify-ai-outbound.mjs` 里加一条断言: 这个端口的源码不许出现内部层读取入口。
 
 ---
 
