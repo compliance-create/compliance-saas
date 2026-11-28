@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1306" viewBox="0 0 960 1306" role="img" aria-label="背景调查操作流程(内部自做与委托第三方)">
+<rect width="960" height="1306" fill="#ffffff"/>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker></defs>
+<rect x="48" y="34" width="46" height="4" fill="#c0395c"/>
+<text x="48" y="72" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="25" font-weight="700" fill="#1a1a1a">背景调查操作流程(内部自做与委托第三方)</text>
+<text x="48" y="96" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" fill="#6b7280">两条路径共用同一套授权与范围控制</text>
+<rect x="48" y="104" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="104" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="130" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="135" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">1</text>
+<text x="100" y="134" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">确定核实事项</text>
+<text x="100" y="156" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">只保留与岗位直接相关的核实项</text>
+<rect x="48" y="198" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="198" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="224" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="229" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">2</text>
+<text x="100" y="228" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">与用人部门确认核实范围</text>
+<text x="100" y="250" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">取得书面确认, 明确不得核实的信息类型</text>
+<rect x="48" y="292" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="292" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="318" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="323" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">3</text>
+<text x="100" y="322" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">采集信息并确认问题清单</text>
+<text x="100" y="344" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">问题清单随报告一并留档</text>
+<rect x="48" y="386" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="386" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="412" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="417" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">4</text>
+<text x="100" y="416" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">确定报告格式</text>
+<text x="100" y="438" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">统一模板, 只设'核实结论''依据''备注'三栏</text>
+<rect x="48" y="480" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="480" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="506" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="511" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">5</text>
+<text x="100" y="510" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">取得本人书面授权</text>
+<text x="100" y="532" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《个人信息保护法》第13条</text>
+<text x="100" y="549" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">授权书写明范围、用途、期限</text>
+<rect x="48" y="591" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="591" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="617" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="622" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">6</text>
+<text x="100" y="621" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">内部路径: 开展核实与访谈</text>
+<text x="100" y="643" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">本人签署授权书后启动; 访谈录音须事先告知</text>
+<rect x="48" y="685" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="685" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="711" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="716" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">7</text>
+<text x="100" y="715" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">内部路径: 保存访谈记录并出具报告</text>
+<text x="100" y="737" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">报告只写核实结论, 移交用人部门</text>
+<rect x="48" y="779" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="779" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="805" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="810" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">8</text>
+<text x="100" y="809" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">第三方路径: 下单并由候选人直接授权</text>
+<text x="100" y="831" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《个人信息保护法》第23条</text>
+<text x="100" y="848" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">由第三方直接向候选人取得授权, 用人单位不代收候选人信息</text>
+<rect x="48" y="890" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="890" width="4" height="68" rx="2" fill="#d4a017"/>
+<circle cx="78" cy="916" r="12" fill="#ffffff" stroke="#d4a017" stroke-width="1.6"/>
+<text x="78" y="921" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#d4a017">9</text>
+<text x="100" y="920" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">第三方路径: 审核授权材料</text>
+<text x="100" y="942" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">授权不完整的, 由候选人重新提供</text>
+<rect x="48" y="984" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="984" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="1010" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="1015" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">10</text>
+<text x="100" y="1014" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">第三方路径: 开展背景访谈</text>
+<text x="100" y="1036" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">访谈内容限于授权范围, 留存录音与纪要</text>
+<rect x="48" y="1078" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="1078" width="4" height="68" rx="2" fill="#d4a017"/>
+<circle cx="78" cy="1104" r="12" fill="#ffffff" stroke="#d4a017" stroke-width="1.6"/>
+<text x="78" y="1109" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#d4a017">11</text>
+<text x="100" y="1108" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">第三方路径: 汇总资料并审核</text>
+<text x="100" y="1130" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">资料齐备且在授权范围内的出具报告</text>
+<rect x="48" y="1172" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="1172" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="1198" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="1203" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">12</text>
+<text x="100" y="1202" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">第三方路径: 出具并交付报告</text>
+<text x="100" y="1224" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">交付前再次核对报告是否超范围</text>
+<line x1="78" y1="176" x2="78" y2="190" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="270" x2="78" y2="284" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="364" x2="78" y2="378" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="458" x2="78" y2="472" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="569" x2="78" y2="583" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="663" x2="78" y2="677" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="757" x2="78" y2="771" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="868" x2="78" y2="882" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="962" x2="78" y2="976" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="1056" x2="78" y2="1070" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="1150" x2="78" y2="1164" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="534" y="482.5" width="378" height="80" rx="5" fill="#fffdf5" stroke="#d4a017" stroke-width="1.2"/>
+<text x="548" y="501.5" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="600" fill="#1a1a1a">授权是否审核通过?</text>
+<text x="548" y="519.5" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#c0395c">是 · 开展背景核实与访谈</text>
+<text x="548" y="537.5" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">否 · 退回本人补正授权</text>
+<path d="M478 522.5 H522" stroke="#d4a017" stroke-width="1.2" stroke-dasharray="4 4" fill="none" marker-end="url(#ar)"/>
+<rect x="534" y="884" width="378" height="80" rx="5" fill="#fffdf5" stroke="#d4a017" stroke-width="1.2"/>
+<text x="548" y="903" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="600" fill="#1a1a1a">授权材料是否审核通过?</text>
+<text x="548" y="921" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#c0395c">是 · 开展背景访谈</text>
+<text x="548" y="939" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">否 · 由候选人重新提供材料</text>
+<path d="M478 924 H522" stroke="#d4a017" stroke-width="1.2" stroke-dasharray="4 4" fill="none" marker-end="url(#ar)"/>
+<rect x="534" y="1072" width="378" height="80" rx="5" fill="#fffdf5" stroke="#d4a017" stroke-width="1.2"/>
+<text x="548" y="1091" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="600" fill="#1a1a1a">资料审核是否通过?</text>
+<text x="548" y="1109" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#c0395c">是 · 出具并交付报告</text>
+<text x="548" y="1127" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">否 · 补充背景访谈</text>
+<path d="M478 1112 H522" stroke="#d4a017" stroke-width="1.2" stroke-dasharray="4 4" fill="none" marker-end="url(#ar)"/>
+<line x1="48" y1="1250" x2="912" y2="1250" stroke="#d7d9de" stroke-width="1"/>
+<text x="48" y="1274" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">依据《中华人民共和国个人信息保护法》现行规定整理</text>
+<text x="48" y="1292" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《个人信息保护法》第13条 / 《个人信息保护法》第23条</text>
+</svg>

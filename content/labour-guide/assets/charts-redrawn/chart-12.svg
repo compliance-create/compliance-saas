@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="571" viewBox="0 0 960 571" role="img" aria-label="工资支付的合法性自查要点">
+<rect width="960" height="571" fill="#ffffff"/>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker></defs>
+<rect x="48" y="34" width="46" height="4" fill="#c0395c"/>
+<text x="48" y="72" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="25" font-weight="700" fill="#1a1a1a">工资支付的合法性自查要点</text>
+<text x="48" y="96" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" fill="#6b7280">四个维度逐项对照, 留存可核查的证据</text>
+<rect x="48" y="104" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="104" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="130" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="135" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">1</text>
+<text x="100" y="134" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">支付有据</text>
+<text x="100" y="156" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《劳动合同法》第30条</text>
+<text x="100" y="173" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">有工资表、劳动合同、考勤记录支撑, 金额可逐人核对</text>
+<rect x="48" y="215" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="215" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="241" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="246" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">2</text>
+<text x="100" y="245" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">扣减合理</text>
+<text x="100" y="267" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《工资支付暂行规定》第15条</text>
+<text x="100" y="284" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">扣减须有法律依据或本人书面确认, 不得以罚款名义扣减</text>
+<rect x="48" y="326" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="326" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="352" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="357" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">3</text>
+<text x="100" y="356" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">发放及时</text>
+<text x="100" y="378" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《工资支付暂行规定》第9条</text>
+<text x="100" y="395" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">按约定周期足额支付, 遇法定节假日提前或顺延须有明确规则</text>
+<rect x="48" y="437" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="437" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="463" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="468" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">4</text>
+<text x="100" y="467" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">定期确认</text>
+<text x="100" y="489" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">工资条由本人签收, 争议时可证明已足额支付</text>
+<line x1="78" y1="193" x2="78" y2="207" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="304" x2="78" y2="318" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="415" x2="78" y2="429" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="48" y1="515" x2="912" y2="515" stroke="#d7d9de" stroke-width="1"/>
+<text x="48" y="539" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">依据《中华人民共和国劳动合同法》《工资支付暂行规定》现行规定整理</text>
+<text x="48" y="557" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《劳动合同法》第30条 / 《劳动合同法》第38条 / 《工资支付暂行规定》第6条 / 《工资支付暂行规定》第15条</text>
+</svg>

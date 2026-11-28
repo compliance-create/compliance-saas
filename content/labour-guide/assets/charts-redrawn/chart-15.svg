@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="444" viewBox="0 0 960 444" role="img" aria-label="请休假操作表">
+<rect width="960" height="444" fill="#ffffff"/>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker></defs>
+<rect x="48" y="34" width="46" height="4" fill="#c0395c"/>
+<text x="48" y="72" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="25" font-weight="700" fill="#1a1a1a">请休假操作表</text>
+<text x="48" y="96" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" fill="#6b7280">年休假、带薪病假与产假的申请与结算</text>
+<rect x="48" y="104" width="864" height="40" fill="#f7eef1" stroke="none"/>
+<rect x="48" y="104" width="4" height="40" fill="#c0395c"/>
+<text x="60" y="129" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="700" fill="#c0395c">环节</text>
+<text x="166" y="129" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="700" fill="#c0395c">操作要求</text>
+<text x="656.2" y="129" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="700" fill="#c0395c">责任方</text>
+<text x="806" y="129" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="700" fill="#c0395c">留痕单据</text>
+<line x1="48" y1="144" x2="912" y2="144" stroke="#c0395c" stroke-width="1.6"/>
+<rect x="48" y="144" width="864" height="39" fill="#fbfbfc" stroke="none"/>
+<rect x="48" y="144" width="4" height="39" fill="#c0395c"/>
+<text x="60" y="167" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">制定休假制度</text>
+<text x="166" y="167" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">写明年休假天数、申请流程、跨单位工龄折算与未休结算口径, 并经民主程序与公示</text>
+<text x="656.2" y="167" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">人力资源部</text>
+<text x="806" y="167" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">请休假管理制度</text>
+<line x1="48" y1="183" x2="912" y2="183" stroke="#d7d9de" stroke-width="1"/>
+<rect x="48" y="183" width="864" height="39" fill="#fbfbfc" stroke="none"/>
+<rect x="48" y="183" width="4" height="39" fill="#c0395c"/>
+<text x="60" y="206" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">核定工龄</text>
+<text x="166" y="206" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">入职时要求提供原单位离职证明与社保缴费记录, 据此核定累计工龄</text>
+<text x="656.2" y="206" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">人力资源部</text>
+<text x="806" y="206" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">工龄核定确认单</text>
+<line x1="48" y1="222" x2="912" y2="222" stroke="#d7d9de" stroke-width="1"/>
+<rect x="48" y="222" width="864" height="39" fill="#fbfbfc" stroke="none"/>
+<rect x="48" y="222" width="4" height="39" fill="#c0395c"/>
+<text x="60" y="245" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">提交休假申请</text>
+<text x="166" y="245" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">休假前提交申请, 写明休假类型、起止日期与工作交接安排</text>
+<text x="656.2" y="245" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">员工本人</text>
+<text x="806" y="245" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">休假申请表</text>
+<line x1="48" y1="261" x2="912" y2="261" stroke="#d7d9de" stroke-width="1"/>
+<rect x="48" y="261" width="864" height="39" fill="#fbfbfc" stroke="none"/>
+<rect x="48" y="261" width="4" height="39" fill="#c0395c"/>
+<text x="60" y="284" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">逐级审批确认</text>
+<text x="166" y="284" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">主管确认休假事实与工作交接情况后签字, 报人力资源部备案</text>
+<text x="656.2" y="284" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">直接主管 / 人力资源部</text>
+<text x="806" y="284" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">休假确认单</text>
+<line x1="48" y1="300" x2="912" y2="300" stroke="#d7d9de" stroke-width="1"/>
+<rect x="48" y="300" width="864" height="39" fill="#fbfbfc" stroke="none"/>
+<rect x="48" y="300" width="4" height="39" fill="#c0395c"/>
+<text x="60" y="323" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">考勤登记</text>
+<text x="166" y="323" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">考勤记录如实体现休假起止时间并由本人签字确认</text>
+<text x="656.2" y="323" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">员工本人 / 人力资源部</text>
+<text x="806" y="323" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">考勤表</text>
+<line x1="48" y1="339" x2="912" y2="339" stroke="#d7d9de" stroke-width="1"/>
+<rect x="48" y="339" width="864" height="39" fill="#fbfbfc" stroke="none"/>
+<rect x="48" y="339" width="4" height="39" fill="#c0395c"/>
+<text x="60" y="362" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">未休年休假结算</text>
+<text x="166" y="362" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">离职或合同终止时, 对未休部分折算工资; 本人书面放弃的留存声明</text>
+<text x="656.2" y="362" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">人力资源部</text>
+<text x="806" y="362" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">工资条、放弃声明</text>
+<line x1="48" y1="378" x2="912" y2="378" stroke="#d7d9de" stroke-width="1"/>
+<rect x="48" y="104" width="864" height="274" fill="none" stroke="#d7d9de" stroke-width="1.2"/>
+<line x1="48" y1="388" x2="912" y2="388" stroke="#d7d9de" stroke-width="1"/>
+<text x="48" y="412" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">依据《职工带薪年休假条例》《女职工劳动保护特别规定》等现行规定整理</text>
+<text x="48" y="430" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《职工带薪年休假条例》第3条 / 《企业职工带薪年休假实施办法》第3条 / 《女职工劳动保护特别规定》第7条</text>
+</svg>

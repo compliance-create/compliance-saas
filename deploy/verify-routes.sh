@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# ============================================================
+# 部署后路由验证 (2026-11-15)
+# ============================================================
+# 干什么:
+#   部署完逐个访问关键路径, 看状态码对不对。对不上就报错退出。
+#
+# 为什么单独一个文件(而不是写在 deploy.sh 里):
+#   - 能脱离服务器单独跑: VERIFY_BASE_URL=https://zqzxfsbd.cn bash deploy/verify-routes.sh
+#   - 逻辑能用本地假服务验, 不用真的部署一次才知道写没写错
+#
+# 用法:
+#   bash deploy/verify-routes.sh                    # 验本机 3000 端口
+#   VERIFY_BASE_URL=https://zqzxfsbd.cn bash deploy/verify-routes.sh
+#
+# 退出码: 0 = 全部通过, 1 = 有路径状态码不对
+# ============================================================
+set -u
+
+BASE="${VERIFY_BASE_URL:-http://localhost:3000}"
+GREEN='\033[0;32m'
+RED='\033[0;31m'
+NC='\033[0m'
+
+PASS=0
+FAIL=0
+
+# ⚠ 新增页面**必须**登记到下面的清单里。
+#   漏登记的后果是「页面 500 了, 部署却报成功」——
+#   2026-11-15 上线行业页/场景页/对方核查页时就是漏了这几条, 部署照样报绿。
+#
+# ⚠ Next.js 是**按需编译**的: 某个页面第一次被请求时要现编译,
+#   可能好几秒才响应 → 单次 curl 可能拿到 000/502。所以每个路径重试 3 次再判失败。
+#
+# ⚠ /admin/track 期望 307(未登录跳登录页), 不是 200 —— 它是后台页。
+verify_path() {
+  local path="$1"
+  local expect="$2"
+  local code=""
+  local i=0
+  while [ $i -lt 3 ]; do
+    code=$(curl -s -o /dev/null -w "%{http_code}" "${BASE}${path}" || true)
+    [ "$code" = "$expect" ] && break
+    i=$((i+1))
+    sleep 2
+  done
+  if [ "$code" = "$expect" ]; then
+    echo -e "  ${GREEN}✓${NC} ${path} → ${code}"
+    PASS=$((PASS+1))
+  else
+    echo -e "  ${RED}✗${NC} ${path} → ${code} (期望 ${expect})"
+    FAIL=$((FAIL+1))
+  fi
+}
+
+echo "验证目标: ${BASE}"
+
+# --- 公开页面 ---
+verify_path "/" 200
+verify_path "/pricing" 200
+verify_path "/login" 200
+verify_path "/method" 200
+verify_path "/register" 200
+verify_path "/marketing/privacy" 200
+verify_path "/marketing/terms" 200
+# --- 获客落地页 (2026-11-15 新增) ---
+verify_path "/industries" 200
+verify_path "/industries/catering" 200
+verify_path "/cases" 200
+verify_path "/cases/labour-overtime-hourly-rate" 200
+verify_path "/partner-check" 200
+# --- 劳动用工实务库 (2026-11-28 新增) ---
+# 公开页: 展示层(自有表述)渲染的劳动用工实务知识库
+verify_path "/labour-guide" 200
+verify_path "/labour-guide/p1c1" 200
+# 自绘流程图走 API 路由流式返回(不进 public/, 也不加交付包体积)
+verify_path "/api/labour-guide/chart/chart-01" 200
+# --- 后台漏斗看板: 未登录应跳登录 ---
+verify_path "/admin/track" 307
+
+# --- 财务模型导出接口(2026-11-15 新增) ---
+# 未登录应返回 401(鉴权兜住), 不是 404 —— 404 说明路由根本没建起来。
+# 用一个不存在的模型 id 探: 鉴权在查库之前就拦住了, 不会碰业务数据。
+verify_path "/api/finance/models/deploy-probe/export" 401
+
+# --- 支付相关接口(2026-11-17 新增) ---
+# 未登录应返回 401(鉴权兜住), 不是 404 —— 404 说明路由根本没建起来。
+verify_path "/api/billing/status" 401
+# 微信支付回调路由只导出了 POST → 用 GET 探应返回 405(方法不允许),
+# 证明路由存在(404 就说明回调根本没建起来, 用户付了钱收不到通知)。
+verify_path "/api/wechat/pay/notify" 405
+
+# --- 埋点接收端 ---
+# 用一个**不在白名单里**的事件名探针: 接口会返回 204 但**不写库**,
+# 所以这个探针不会污染漏斗数据(白名单里的事件名会真的落库, 不能用)。
+TRACK_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+  -H 'content-type: application/json' \
+  -d '{"event":"deploy_check_probe","path":"/deploy-check"}' \
+  "${BASE}/api/track" || true)
+if [ "$TRACK_CODE" = "204" ]; then
+  echo -e "  ${GREEN}✓${NC} POST /api/track → ${TRACK_CODE}"
+  PASS=$((PASS+1))
+else
+  echo -e "  ${RED}✗${NC} POST /api/track → ${TRACK_CODE} (期望 204)"
+  FAIL=$((FAIL+1))
+fi
+
+echo "  ── 通过 ${PASS} / 失败 ${FAIL}"
+[ "$FAIL" -eq 0 ] || exit 1
+exit 0

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="405" viewBox="0 0 960 405" role="img" aria-label="加班管理操作表">
+<rect width="960" height="405" fill="#ffffff"/>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker></defs>
+<rect x="48" y="34" width="46" height="4" fill="#c0395c"/>
+<text x="48" y="72" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="25" font-weight="700" fill="#1a1a1a">加班管理操作表</text>
+<text x="48" y="96" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" fill="#6b7280">每一步的责任人、单据与留痕要求</text>
+<rect x="48" y="104" width="864" height="40" fill="#f7eef1" stroke="none"/>
+<rect x="48" y="104" width="4" height="40" fill="#c0395c"/>
+<text x="60" y="129" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="700" fill="#c0395c">环节</text>
+<text x="154" y="129" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="700" fill="#c0395c">操作要求</text>
+<text x="656.1999999999999" y="129" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="700" fill="#c0395c">责任方</text>
+<text x="806" y="129" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="700" fill="#c0395c">留痕单据</text>
+<line x1="48" y1="144" x2="912" y2="144" stroke="#c0395c" stroke-width="1.6"/>
+<rect x="48" y="144" width="864" height="39" fill="#fbfbfc" stroke="none"/>
+<rect x="48" y="144" width="4" height="39" fill="#c0395c"/>
+<text x="60" y="167" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">制定加班制度</text>
+<text x="154" y="167" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">在制度中写明加班申请、审批、调休与加班费的计算口径, 并经民主程序与公示</text>
+<text x="656.1999999999999" y="167" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">人力资源部</text>
+<text x="806" y="167" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">加班管理制度</text>
+<line x1="48" y1="183" x2="912" y2="183" stroke="#d7d9de" stroke-width="1"/>
+<rect x="48" y="183" width="864" height="39" fill="#fbfbfc" stroke="none"/>
+<rect x="48" y="183" width="4" height="39" fill="#c0395c"/>
+<text x="60" y="206" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">填写加班申请</text>
+<text x="154" y="206" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">加班发生前由员工本人提出并写明起止时间与事由</text>
+<text x="656.1999999999999" y="206" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">员工本人</text>
+<text x="806" y="206" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">加班申请表</text>
+<line x1="48" y1="222" x2="912" y2="222" stroke="#d7d9de" stroke-width="1"/>
+<rect x="48" y="222" width="864" height="39" fill="#fbfbfc" stroke="none"/>
+<rect x="48" y="222" width="4" height="39" fill="#c0395c"/>
+<text x="60" y="245" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">逐级审批确认</text>
+<text x="154" y="245" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">主管核实加班事实与时长后签字确认, 报人力资源部备案</text>
+<text x="656.1999999999999" y="245" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">直接主管 / 人力资源部</text>
+<text x="806" y="245" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">加班确认单</text>
+<line x1="48" y1="261" x2="912" y2="261" stroke="#d7d9de" stroke-width="1"/>
+<rect x="48" y="261" width="864" height="39" fill="#fbfbfc" stroke="none"/>
+<rect x="48" y="261" width="4" height="39" fill="#c0395c"/>
+<text x="60" y="284" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">安排调休</text>
+<text x="154" y="284" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">按制度优先安排同等时长的带薪调休</text>
+<text x="656.1999999999999" y="284" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">人力资源部</text>
+<text x="806" y="284" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">调休记录、考勤表</text>
+<line x1="48" y1="300" x2="912" y2="300" stroke="#d7d9de" stroke-width="1"/>
+<rect x="48" y="300" width="864" height="39" fill="#fbfbfc" stroke="none"/>
+<rect x="48" y="300" width="4" height="39" fill="#c0395c"/>
+<text x="60" y="323" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">支付加班费</text>
+<text x="154" y="323" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">不能安排调休的, 按法定倍数支付加班工资; 法定节假日按不低于三倍标准支付</text>
+<text x="656.1999999999999" y="323" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">人力资源部 / 财务部</text>
+<text x="806" y="323" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#1a1a1a">工资条</text>
+<line x1="48" y1="339" x2="912" y2="339" stroke="#d7d9de" stroke-width="1"/>
+<rect x="48" y="104" width="864" height="235" fill="none" stroke="#d7d9de" stroke-width="1.2"/>
+<line x1="48" y1="349" x2="912" y2="349" stroke="#d7d9de" stroke-width="1"/>
+<text x="48" y="373" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">依据《中华人民共和国劳动法》《劳动合同法》现行规定整理</text>
+<text x="48" y="391" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《劳动法》第41条 / 《劳动法》第44条 / 《劳动合同法》第31条</text>
+</svg>
