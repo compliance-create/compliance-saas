@@ -15,6 +15,7 @@ import { chartUrl, getGuideChapter, listGuideChapters } from '@/lib/labour-guide
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { TrackPageView } from '@/components/track/TrackPageView';
 import { TrackedLink } from '@/components/track/TrackedLink';
+import { AskLabourGuide } from '@/components/marketing/AskLabourGuide';
 import { getPlan } from '@/lib/plans';
 
 type Params = Promise<{ chapterId: string }>;
@@ -250,6 +251,15 @@ export default async function LabourGuideChapterPage({ params }: { params: Param
             </div>
           </div>
         )}
+
+        {/* 就这一章提问 */}
+        <div className="mt-14">
+          <AskLabourGuide
+            chapterId={chapterId}
+            title="就这一章提问"
+            hint="回答会优先围绕本章内容作答，并标注对应的法条依据。仅供一般性参考，不构成针对个案的法律意见。"
+          />
+        </div>
 
         {/* 上下章 */}
         {(prev || next) && (

@@ -17,12 +17,20 @@
 //   ① 鉴权     requireUser            -> 401
 //   ② 限流     guardWrite(AI 规则)     -> 429
 //   ③ 付费墙   checkPaidAccess        -> 402/403
-//   ④ 日配额   consumeAiQuota         -> 429(超了**不调模型**)
-//   ⑤ 参数校验 zod
-//   ⑥ 装配 + 调模型 + 校验输出
+//   ④ 参数校验 zod                     -> 400
+//   ⑤ 日配额   consumeAiQuota         -> 429(超了**不调模型**)
+//   ⑥ 装配 + 出口断言 + 调模型 + 校验输出
 //
 // ⚠ 配额**在调模型之前**扣: 超配额时直接返回 429, 不浪费 LLM 调用。
 //   权重 1(单次问答, 不像合同审阅那样要长文本分析)。
+//
+// ⚠⚠ 2026-11-28 修正: zod 从"扣配额之后"提到"扣配额之前"(④→⑤)。
+//   原来参数不合法的请求也扣配额 —— 那是**白扣**: 一次请求都不会调模型。
+//   顺序原则: 先判断这个请求值不值得花配额, 再扣。
+//
+// ⚠⚠ 出口断言是 **fail closed**: 比不了(内部素材层语料不可用)就**不放行**,
+//   直接阻断(503), 模型一次都不会被调用。
+//   理由: "查不了就放行" = 看着在守、其实没守 —— 版权口径下最不能接受的失效方式。
 //
 // 用法: POST { question, chapterId?, topK?, context? }
 // =====================================================
@@ -34,7 +42,7 @@ import { consumeAiQuota } from '@/lib/ai-quota';
 import { guardWrite, API_AI_WRITE_RULE } from '@/lib/api-guard';
 import { trackEvent } from '@/lib/track-server';
 
-import { PORT_SITE_ANSWER, runPort, assertPromptIsSiteSafe } from '@/lib/labour-guide-source';
+import { PORT_SITE_ANSWER, runPort, assertOutboundGate } from '@/lib/labour-guide-source';
 
 const schema = z.object({
   question: z.string().min(4).max(500),
@@ -69,16 +77,11 @@ export async function POST(req: Request) {
   const denied = await checkPaidAccess(user.id, 'labour');
   if (denied) return NextResponse.json(denied.body, { status: denied.status });
 
-  // ---------- ④ 日配额(必须在调模型之前) ----------
-  const quota = await consumeAiQuota(user.id, 1);
-  if (!quota.allowed) {
-    return NextResponse.json(
-      { error: 'quota_exceeded', message: quota.message, limit: quota.limit },
-      { status: 429 },
-    );
-  }
-
-  // ---------- ⑤ 参数校验 ----------
+  // ---------- ④ 参数校验(必须在扣配额之前) ----------
+  // ⚠⚠ 2026-11-28 修正: 原来 zod 校验排在 consumeAiQuota **之后**,
+  //   于是"请求体写错"这种**根本不会调模型**的请求, 也先把用户的日配额扣掉了。
+  //   顺序原则: **先判断这个请求值不值得花配额, 再扣**。
+  //   (实测踩到: body 为 null 时返回 400, 但配额已经被扣掉一次。)
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
@@ -86,6 +89,15 @@ export async function POST(req: Request) {
   }
 
   const { question, chapterId, topK, context } = parsed.data;
+
+  // ---------- ⑤ 日配额(必须在调模型之前) ----------
+  const quota = await consumeAiQuota(user.id, 1);
+  if (!quota.allowed) {
+    return NextResponse.json(
+      { error: 'quota_exceeded', message: quota.message, limit: quota.limit },
+      { status: 429 },
+    );
+  }
 
   try {
     // ---------- ⑥ 装配 + 调用 + 校验 ----------
@@ -98,13 +110,12 @@ export async function POST(req: Request) {
         //   这里抛错 = 模型**一次都没被调用**, 路由返回 500。
         //   (反证: 钩子抛错时假模型必须一次都没被调用 —— 见 verify-ai-outbound.mjs)
         beforeSend: (ctx) => {
-          const r = assertPromptIsSiteSafe(ctx);
-          if (!r.checked) {
-            // ⚠ 没有基准可比(内部素材层不在本机) —— 如实告警, 不假装通过。
-            console.warn(
-              '[labour-guide/answer] 出口断言未执行: 书内原文语料不可用, 本次未做相似度检查',
-            );
-          }
+          // ⚠⚠ **fail closed**: 比不了 = 不许发。
+          //   assertOutboundGate 在"基准语料不可用"时直接抛错 —— 提示词发不出去,
+          //   模型一次都不会被调用, 路由返回 503。
+          //   ⚠ 为什么不能像以前那样"告警后放行": 那等于让出口断言在
+          //     最需要它的时候静默失效 —— 看着在守, 其实没守。
+          assertOutboundGate(ctx);
         },
       },
     );
@@ -150,6 +161,18 @@ export async function POST(req: Request) {
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    // ⚠ 出口断言**没能执行**(基准语料不可用) —— fail closed 触发, 可重试。
+    //   注意这个标记**不能**命中下面的 '[labour-guide]' 分支, 所以要先判它。
+    if (msg.includes('[labour-guide-unverified]')) {
+      console.error('[labour-guide/answer] 出口断言未执行, 已阻断:', msg);
+      return NextResponse.json(
+        {
+          error: 'content_boundary_unverified',
+          message: '内容边界校验暂时不可用, 请求已被阻断, 请稍后重试。',
+        },
+        { status: 503 },
+      );
+    }
     // ⚠ 出口断言失败是**严重问题**(意味着要发出书内原文), 必须让它显形而不是吞掉。
     if (msg.includes('[labour-guide]')) {
       console.error('[labour-guide/answer] 出口断言失败, 已阻断:', msg);

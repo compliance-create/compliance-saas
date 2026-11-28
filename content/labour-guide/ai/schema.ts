@@ -367,6 +367,16 @@ export type SiteSafeLaw = {
   name: string;
   /** 条文号, 形如 ["第八条"] */
   articles: string[];
+  /**
+   * 已标注**失效**的条文号(可选), 形如 ["第五条"]。
+   *
+   * ⚠ 这些条文**不得**作为依据引用:
+   *   端口会把它们排除出 legalBasis 池, 并在 validate 里判红。
+   *   失效条文只允许在答案里作为背景说明提及(且必须写明"已失效")。
+   * ⚠ 格式必须与 articles 一致(同为中文数字或同为阿拉伯数字),
+   *   否则排除会失效 —— 构建脚本 build-site-safe.mjs 会把两边一起归一化。
+   */
+  invalidArticles?: string[];
   /** 自有表述的规范要点 */
   point: string;
 };

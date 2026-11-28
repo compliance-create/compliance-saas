@@ -16,7 +16,7 @@
  *   将来有人改端口让它读内部素材层, 上游守卫照样绿, 但原文已经出境了。
  *
  * ⚠ 必须有**反证**: 只测正例的话, 一个恒绿的断言也能通过。
- *   本文件含 8 条反证:
+ *   本文件含 10 条反证:
  *     ① 端口源码里塞进内部层调用    -> 静态检测必须报出
  *     ② 审计者试图写 ctx            -> 静态检测必须报出
  *     ③ 把守门钩子挪到调模型之后    -> 顺序检测必须报红
@@ -28,6 +28,13 @@
  *   外加两条运行时反证:
  *     ⑨ 守门钩子抛错时, 假模型必须**一次都没被调用**
  *     ⑩ 不挂守门钩子时, 假模型**会被调用**(对照组, 证明 ⑨ 不是恒绿)
+ *   2026-11-28 新增(三条修复各自的反证):
+ *     ⑪ 参数校验挪到扣配额之后      -> 必须报红
+ *     ⑫ 守卫里去掉 throw(fail closed 退化成放行) -> 必须报红
+ *     ⑬ 路由不调 assertOutboundGate -> 必须报红
+ *     ⑭ 前端组件打错地址/页面不渲染 -> 必须报红(防"假上线")
+ *     ⑮ 守卫放行时假模型**会被调用**(对照组, 证明 fail closed 那条不是恒绿)
+ *     ⑯ 去掉失效标记后条号回到有效组 -> 证明失效排除**由标记驱动**, 不是写死的
  *
  * ⚠ 为什么自己编译 TS:
  *   本机 tsx 的 esbuild 二进制平台不匹配, 跑不起来。
@@ -154,8 +161,12 @@ function checkGuardOrder(src) {
 function checkRouteGuard(src) {
   const s = stripComments(src);
   const problems = [];
+  // ⚠ 路由应该调 `assertOutboundGate`(fail closed); 老的 `assertPromptIsSiteSafe`
+  //   是底层实现, 只放行不阻断 —— 两个都认, 但必须真的调到了其中一个。
+  if (!/assertOutboundGate\s*\(/.test(s) && !/assertPromptIsSiteSafe\s*\(/.test(s)) {
+    problems.push('路由没有调用出口断言');
+  }
   if (!/beforeSend\s*:/.test(s)) problems.push('路由没有挂 beforeSend 守门钩子');
-  if (!/assertPromptIsSiteSafe\s*\(/.test(s)) problems.push('路由没有调用出口断言');
   if (/assertPromptIsSiteSafe\s*\(\s*result\s*[.)]/.test(s)) {
     problems.push('路由在 runPort 返回之后才断言 —— 提示词已经发给模型服务商了');
   }
@@ -171,6 +182,89 @@ function checkQuotaOrder(src) {
   if (modelAt < 0) return { ok: false, why: '路由里找不到 runPort 调用' };
   if (quotaAt > modelAt) return { ok: false, why: '配额在调模型之后才扣 —— 超配额也会白白调一次模型' };
   return { ok: true };
+}
+
+/**
+ * 参数校验(zod)必须排在扣配额**之前**。
+ *
+ * ⚠ 排在后面 = 请求体写错也把用户的日配额扣掉, 而这种请求**一次模型都不会调** ——
+ *   属于纯白扣。实测踩过: body 为 null 时返回 400, 但配额已经被扣掉一次。
+ */
+function checkValidationBeforeQuota(src) {
+  const s = stripComments(src);
+  const validateAt = s.search(/safeParse\s*\(/);
+  const quotaAt = s.search(/\bconsumeAiQuota\s*\(/);
+  if (validateAt < 0) return { ok: false, why: '路由里找不到参数校验调用' };
+  if (quotaAt < 0) return { ok: false, why: '路由里找不到配额扣减调用' };
+  if (validateAt > quotaAt) {
+    return { ok: false, why: '参数校验排在扣配额之后 —— 参数不合法的请求也会扣配额' };
+  }
+  return { ok: true };
+}
+
+/**
+ * 出口断言必须 **fail closed**: 比不了(checked:false)就阻断, 不许放行。
+ *
+ * ⚠ "查不了就放行"是假守门 —— 出口断言会在基准语料缺失时静默失效,
+ *   而这恰恰是版权口径最不能接受、且平时完全看不出来的那种失效。
+ *
+ * @param {string} routeSrc 路由源码
+ * @param {string} guardSrc 守卫源码
+ * @returns {string[]} 问题清单
+ */
+function checkFailClosed(routeSrc, guardSrc) {
+  const problems = [];
+  const gs = stripComments(guardSrc);
+  const rs = stripComments(routeSrc);
+
+  if (!/export function assertOutboundGate/.test(gs)) {
+    problems.push('守卫里没有 assertOutboundGate(fail closed 入口)');
+  } else {
+    const i = gs.indexOf('export function assertOutboundGate');
+    const body = gs.slice(i, i + 900);
+    if (!/throw\s/.test(body)) {
+      problems.push('assertOutboundGate 里没有 throw —— 比不了却放行了');
+    }
+    if (!/checked/.test(body)) {
+      problems.push('assertOutboundGate 没有区分"没检查"(checked:false)与"检查通过"');
+    }
+  }
+  if (!/assertOutboundGate\s*\(/.test(rs)) {
+    problems.push('路由没有调用 assertOutboundGate(只调了会放行的 assertPromptIsSiteSafe)');
+  }
+  return problems;
+}
+
+/**
+ * 前端「问一句」入口是否真的接上了问答 API。
+ *
+ * ⚠ "纯逻辑 ≠ 有人调用": 组件写好了但没挂到页面上 = 功能等于没上线。
+ *   这条检查专门防"组件还在、页面没接"这种**假上线**。
+ *
+ * @param {string|null} compSrc 组件源码(null = 文件不存在)
+ * @param {Array<{name:string,src:string|null}>} pageSrcs 页面源码
+ * @returns {string[]} 问题清单
+ */
+function checkFrontendWiring(compSrc, pageSrcs) {
+  const problems = [];
+  if (!compSrc) return ['前端组件 AskLabourGuide.tsx 不存在'];
+  const cs = stripComments(compSrc);
+  if (!/\/api\/labour-guide\/answer/.test(cs)) {
+    problems.push('组件没有调用 /api/labour-guide/answer');
+  }
+  if (!/JSON\.stringify\s*\(/.test(cs)) {
+    problems.push('组件没有用 JSON.stringify 构造请求体(容易退化成 form 编码)');
+  }
+  for (const p of pageSrcs) {
+    if (!p.src) {
+      problems.push(`页面不存在: ${p.name}`);
+      continue;
+    }
+    if (!/<AskLabourGuide\b/.test(p.src)) {
+      problems.push(`页面没有渲染 <AskLabourGuide />: ${p.name}`);
+    }
+  }
+  return problems;
 }
 
 // =====================================================
@@ -198,6 +292,34 @@ check('路由把出口断言挂在调模型之前', routeProblems.length === 0, 
 const quotaOrder = checkQuotaOrder(routeSrc);
 check('配额在调模型之前扣', quotaOrder.ok, quotaOrder.why || '');
 
+// ---------- 2026-11-28 新增: 三条修复各自的静态断言 ----------
+const validOrder = checkValidationBeforeQuota(routeSrc);
+check('参数校验在扣配额之前(参数不合法不扣配额)', validOrder.ok, validOrder.why || '');
+
+const failClosedProblems = checkFailClosed(routeSrc, guardSrc);
+check('出口断言 fail closed(比不了就阻断, 不放行)', failClosedProblems.length === 0, failClosedProblems.join('; '));
+
+const COMP_FILE = path.join(ROOT, 'src', 'components', 'marketing', 'AskLabourGuide.tsx');
+const compSrc = fs.existsSync(COMP_FILE) ? fs.readFileSync(COMP_FILE, 'utf8') : null;
+const frontendPages = [
+  {
+    name: 'src/app/(marketing)/labour-guide/page.tsx',
+    src: (() => {
+      const f = path.join(ROOT, 'src', 'app', '(marketing)', 'labour-guide', 'page.tsx');
+      return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null;
+    })(),
+  },
+  {
+    name: 'src/app/(marketing)/labour-guide/[chapterId]/page.tsx',
+    src: (() => {
+      const f = path.join(ROOT, 'src', 'app', '(marketing)', 'labour-guide', '[chapterId]', 'page.tsx');
+      return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null;
+    })(),
+  },
+];
+const fwProblems = checkFrontendWiring(compSrc, frontendPages);
+check('前端「问一句」入口真的接上了问答 API', fwProblems.length === 0, fwProblems.join('; '));
+
 // ---------- 反证 ①~④ ----------
 console.log('\n--- 反证: 静态检测必须能报红 ---');
 
@@ -224,6 +346,41 @@ check(
 check(
   '反证④ 通过: 配额挪到调模型之后会被检出',
   checkQuotaOrder('const r = await runPort(P);\nawait consumeAiQuota(id, 1);').ok === false,
+);
+check(
+  '反证⑪ 通过: 参数校验挪到扣配额之后会被检出',
+  checkValidationBeforeQuota('await consumeAiQuota(id, 1);\nconst p = schema.safeParse(body);').ok === false,
+);
+check(
+  '反证⑫ 通过: 守卫里把 throw 去掉(fail closed 退化成放行)会被检出',
+  checkFailClosed(
+    'const r = assertOutboundGate(ctx);',
+    'export function assertOutboundGate(ctx){ const r = assertPromptIsSiteSafe(ctx); if (!r.checked) { console.warn("x"); } return r; }',
+  ).length > 0,
+);
+check(
+  '反证⑬ 通过: 路由不调 assertOutboundGate 会被检出',
+  checkFailClosed('const r = assertPromptIsSiteSafe(ctx);', 'export function assertOutboundGate(ctx){ throw new Error("x"); }').length > 0,
+);
+check(
+  '反证⑭ 通过: 组件打错接口地址会被检出',
+  // ⚠ 替换必须**全局**换掉整段路径: 只换第一处的话, 注释里那处被换掉了、
+  //   代码里那处还在 -> 检不出来, 反证就成了恒绿的假反证。
+  checkFrontendWiring(
+    (compSrc || '').replace(/\/api\/labour-guide\/answer/g, '/api/wrong-endpoint'),
+    frontendPages,
+  ).length > 0,
+);
+check(
+  '反证⑭ 通过: 页面不渲染组件会被检出',
+  checkFrontendWiring(
+    compSrc,
+    frontendPages.map((p) => ({ ...p, src: p.src ? p.src.replace(/<AskLabourGuide\b/g, '<AskLabourGuideXX') : null })),
+  ).length > 0,
+);
+check(
+  '反证⑭ 通过: 组件文件不存在会被检出',
+  checkFrontendWiring(null, frontendPages).length > 0,
 );
 
 // =====================================================
@@ -275,8 +432,8 @@ if (!compiled) {
 }
 
 const requireCjs = createRequire(path.join(OUT, 'noop.js'));
-const { PORT_SITE_ANSWER } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'ports-site-answer.js'));
-const { assertPromptIsSiteSafe, outboundCorpusStats, outboundCorpusTexts } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'outbound-guard.js'));
+const { PORT_SITE_ANSWER, splitArticlesByValidity } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'ports-site-answer.js'));
+const { assertPromptIsSiteSafe, assertOutboundGate, outboundCorpusStats, outboundCorpusTexts } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'outbound-guard.js'));
 const { normalizeCn } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'ports.js'));
 const { runPort } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'adapters', 'llm.js'));
 
@@ -490,6 +647,131 @@ check('输出含书名判红', PORT_SITE_ANSWER.validate({ ...base, answer: '依
 check('输出含"本书"判红', PORT_SITE_ANSWER.validate({ ...base, answer: '本书提示，用人单位应当遵守相关规定。' }, ctxV).length > 0);
 check('编造金额判红', PORT_SITE_ANSWER.validate({ ...base, answer: '违规的将被处以10万元罚款。' }, ctxV).length > 0);
 check('空答案判红', PORT_SITE_ANSWER.validate({ ...base, answer: '' }, ctxV).length > 0);
+
+// =====================================================
+// 5. fail closed: 比不了就阻断
+// =====================================================
+console.log('\n=== 5. fail closed(查不了就拦) ===');
+
+let gateThrew = false;
+let gateMsg = '';
+try {
+  assertOutboundGate(undefined);
+} catch (e) {
+  gateThrew = true;
+  gateMsg = String(e.message);
+}
+check('没有基准可比时出口守卫抛错(fail closed)', gateThrew);
+check(
+  'fail closed 的错误标记与"命中原文"区分开(可分别归类)',
+  gateMsg.includes('[labour-guide-unverified]') && !gateMsg.includes('[labour-guide] '),
+  gateMsg.slice(0, 80),
+);
+
+let gatePass = false;
+try {
+  assertOutboundGate(ctx0);
+  gatePass = true;
+} catch {
+  gatePass = false;
+}
+check('有基准可比时出口守卫放行(不误伤正常请求)', gatePass);
+
+// ⚠ 关键反证: fail closed 抛错时, 模型必须**一次都没被调用**
+chatCalls = 0;
+let gateBlocked = false;
+try {
+  await runPort(PORT_SITE_ANSWER, { question: QUESTIONS[1] }, {
+    chat: fakeChat,
+    // 模拟"基准语料不可用"(checked:false)
+    beforeSend: () => {
+      assertOutboundGate(undefined);
+    },
+  });
+} catch {
+  gateBlocked = true;
+}
+check('fail closed 触发时请求失败', gateBlocked);
+check('fail closed 触发时模型一次都没被调用', chatCalls === 0, `实际调用 ${chatCalls} 次`);
+
+// 对照组: 守卫放行时模型**确实**会被调用(证明上一条不是恒绿)
+chatCalls = 0;
+await runPort(PORT_SITE_ANSWER, { question: QUESTIONS[1] }, {
+  chat: fakeChat,
+  beforeSend: (ctx) => {
+    assertOutboundGate(ctx);
+  },
+});
+check('反证⑮ 通过(对照组): 守卫放行时模型确实会被调用', chatCalls === 1, `实际调用 ${chatCalls} 次`);
+
+// =====================================================
+// 6. 失效法条: 不得作为依据引用
+// =====================================================
+console.log('\n=== 6. 失效法条(不得作为依据引用) ===');
+
+const lawInvalid = siteSafe.laws.find((l) => Array.isArray(l.invalidArticles) && l.invalidArticles.length);
+check('展示层里存在被标注失效的条文', !!lawInvalid);
+
+if (lawInvalid) {
+  // ⚠ 锁定它所在的那一章, 保证它一定进得了上下文
+  const ctxInv = PORT_SITE_ANSWER.buildContext({
+    question: '试用期最长多久',
+    chapterId: lawInvalid.chapterId,
+  });
+  const invChips = ctxInv.invalidLegalBasis || [];
+  const pool = ctxInv.legalBasisPool || [];
+
+  check('失效条文被单独列进 invalidLegalBasis', invChips.length > 0, `实际 ${invChips.length} 条`);
+  check(
+    '失效条文不在 legalBasis 池里',
+    !invChips.some((c) => pool.includes(c)),
+    invChips.filter((c) => pool.includes(c)).join(', '),
+  );
+  check('有效条文仍然留在 legalBasis 池里', pool.length > 0);
+  check('prompt 里明确标出了失效条文', ctxInv.user.includes('已标注失效'));
+
+  // 拆分纯函数的正例
+  const split = splitArticlesByValidity(lawInvalid);
+  check('拆分纯函数把失效条号分到 invalid 组', split.invalid.length === lawInvalid.invalidArticles.length);
+  check(
+    '拆分纯函数把有效条号留在 valid 组',
+    split.valid.every((a) => !lawInvalid.invalidArticles.includes(a)),
+  );
+
+  // ⚠ 反证: 去掉标记 -> 必须回到"有效"组(证明排除确实由标记驱动, 不是写死的)
+  const splitNoMark = splitArticlesByValidity({ ...lawInvalid, invalidArticles: [] });
+  check(
+    '反证⑯ 通过: 去掉失效标记后条号回到有效组(排除由标记驱动)',
+    splitNoMark.invalid.length === 0 && splitNoMark.valid.length === lawInvalid.articles.length,
+    `invalid=${splitNoMark.invalid.length} valid=${splitNoMark.valid.length}`,
+  );
+
+  const baseInv = { ...base, answer: '建议核对现行有效条文后处理。' };
+
+  // validate: 引用失效条文必须判红
+  const invalidChip = invChips[0];
+  const probsInvalid = PORT_SITE_ANSWER.validate({ ...baseInv, legalBasis: [invalidChip] }, ctxInv);
+  check('引用失效条文判红', probsInvalid.some((p) => /已标注失效/.test(p)), probsInvalid.join('; '));
+
+  // 负对照: 引用有效条文不判红
+  const validChip = pool[0];
+  const probsValid = PORT_SITE_ANSWER.validate({ ...baseInv, legalBasis: [validChip] }, ctxInv);
+  check('引用有效条文不判红(负对照)', probsValid.length === 0, probsValid.join('; '));
+
+  // 正文级检查: 把失效条文当依据引用要判红
+  const proseBad = `根据《${lawInvalid.name}》${lawInvalid.invalidArticles[0]}，工作年限合并计算。`;
+  const proseProbs = PORT_SITE_ANSWER.validate({ ...baseInv, answer: proseBad, legalBasis: [] }, ctxInv);
+  check('正文里把失效条文当依据判红', proseProbs.some((p) => /已标注失效/.test(p)), proseProbs.join('; '));
+
+  // 正文级检查的负对照: 说明"已失效"是正确用法, 不能判红
+  const proseOk = `《${lawInvalid.name}》${lawInvalid.invalidArticles[0]}已标注失效，援引前应核对现行有效条文。`;
+  const proseOkProbs = PORT_SITE_ANSWER.validate({ ...baseInv, answer: proseOk, legalBasis: [] }, ctxInv);
+  check(
+    '正文里说明"已失效"不判红(负对照)',
+    !proseOkProbs.some((p) => /已标注失效/.test(p)),
+    proseOkProbs.join('; '),
+  );
+}
 
 // =====================================================
 // 汇总

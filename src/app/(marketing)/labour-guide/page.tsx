@@ -6,6 +6,7 @@ import { guideCounts, listGuideParts } from '@/lib/labour-guide';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { TrackPageView } from '@/components/track/TrackPageView';
 import { TrackedLink } from '@/components/track/TrackedLink';
+import { AskLabourGuide } from '@/components/marketing/AskLabourGuide';
 import { getPlan } from '@/lib/plans';
 
 export const metadata: Metadata = {
@@ -120,6 +121,18 @@ export default function LabourGuideIndexPage() {
             </div>
           </div>
         ))}
+      </section>
+
+      {/* 问一句 */}
+      <section className="container-narrow pb-16">
+        <div className="mb-8 max-w-3xl">
+          <h2 className="text-2xl font-bold">问一句：把用工上的具体问题交给我们</h2>
+          <p className="mt-3 leading-relaxed text-slate-600">
+            把你正在纠结的用工问题直接写下来，回答只依据本站实务库整理出来的内容，
+            并标注对应的法条依据与实务条目。仅供一般性参考，不构成针对个案的法律意见。
+          </p>
+        </div>
+        <AskLabourGuide />
       </section>
 
       {/* 底部 CTA */}
