@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1212" viewBox="0 0 960 1212" role="img" aria-label="因单位违法情形被迫解除的应对流程">
+<rect width="960" height="1212" fill="#ffffff"/>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker></defs>
+<rect x="48" y="34" width="46" height="4" fill="#c0395c"/>
+<text x="48" y="72" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="25" font-weight="700" fill="#1a1a1a">因单位违法情形被迫解除的应对流程</text>
+<text x="48" y="96" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" fill="#6b7280">先逐项比对法定情形, 再按程序办理解除</text>
+<rect x="48" y="104" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="104" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="130" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="135" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">1</text>
+<text x="100" y="134" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">收到以法定情形为由的解除申请</text>
+<text x="100" y="156" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">书面接收并签收, 载明员工主张的具体事由</text>
+<rect x="48" y="198" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="198" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="224" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="229" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">2</text>
+<text x="100" y="228" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">逐项比对法定情形</text>
+<text x="100" y="250" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">对照第38条列明的情形逐项核实, 每项均需有证据支持</text>
+<rect x="48" y="292" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="292" width="4" height="68" rx="2" fill="#d4a017"/>
+<circle cx="78" cy="318" r="12" fill="#ffffff" stroke="#d4a017" stroke-width="1.6"/>
+<text x="78" y="323" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#d4a017">3</text>
+<text x="100" y="322" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">是否未提供劳动保护或劳动条件</text>
+<text x="100" y="344" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">存在该情形的, 依法支付经济补偿并办理解除</text>
+<rect x="48" y="386" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="386" width="4" height="68" rx="2" fill="#d4a017"/>
+<circle cx="78" cy="412" r="12" fill="#ffffff" stroke="#d4a017" stroke-width="1.6"/>
+<text x="78" y="417" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#d4a017">4</text>
+<text x="100" y="416" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">是否拖欠劳动报酬</text>
+<text x="100" y="438" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">存在该情形的, 依法支付经济补偿并办理解除</text>
+<rect x="48" y="480" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="480" width="4" height="68" rx="2" fill="#d4a017"/>
+<circle cx="78" cy="506" r="12" fill="#ffffff" stroke="#d4a017" stroke-width="1.6"/>
+<text x="78" y="511" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#d4a017">5</text>
+<text x="100" y="510" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">是否未依法缴纳社会保险费</text>
+<text x="100" y="532" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">存在该情形的, 依法支付经济补偿并办理解除</text>
+<rect x="48" y="574" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="574" width="4" height="68" rx="2" fill="#d4a017"/>
+<circle cx="78" cy="600" r="12" fill="#ffffff" stroke="#d4a017" stroke-width="1.6"/>
+<text x="78" y="605" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#d4a017">6</text>
+<text x="100" y="604" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">是否存在规章制度违法并损害员工权益</text>
+<text x="100" y="626" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">存在该情形的, 依法支付经济补偿并办理解除</text>
+<rect x="48" y="668" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="668" width="4" height="68" rx="2" fill="#d4a017"/>
+<circle cx="78" cy="694" r="12" fill="#ffffff" stroke="#d4a017" stroke-width="1.6"/>
+<text x="78" y="699" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#d4a017">7</text>
+<text x="100" y="698" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">是否存在劳动合同无效的情形</text>
+<text x="100" y="720" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">存在该情形的, 依法支付经济补偿并办理解除</text>
+<rect x="48" y="762" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="762" width="4" height="68" rx="2" fill="#d4a017"/>
+<circle cx="78" cy="788" r="12" fill="#ffffff" stroke="#d4a017" stroke-width="1.6"/>
+<text x="78" y="793" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#d4a017">8</text>
+<text x="100" y="792" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">是否存在强迫劳动或强令冒险作业</text>
+<text x="100" y="814" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">存在该情形的, 依法支付经济补偿并办理解除</text>
+<rect x="48" y="856" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="856" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="882" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="887" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">9</text>
+<text x="100" y="886" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">均不成立的, 按员工提交的理由处理</text>
+<text x="100" y="908" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">不属于法定情形的, 劳动合同继续履行; 用人单位违法解除的, 按第</text>
+<text x="100" y="925" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">87条承担赔偿责任</text>
+<rect x="48" y="967" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="967" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="993" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="998" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">10</text>
+<text x="100" y="997" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">书面告知处理结论</text>
+<text x="100" y="1019" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">写明核对结果与依据, 由员工签收</text>
+<rect x="48" y="1061" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="1061" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="1087" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="1092" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">11</text>
+<text x="100" y="1091" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">办理结算与证明</text>
+<text x="100" y="1113" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《劳动合同法》第50条</text>
+<text x="100" y="1130" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">结清款项, 出具解除劳动合同证明并办理档案与社保转移</text>
+<line x1="78" y1="176" x2="78" y2="190" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="270" x2="78" y2="284" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="364" x2="78" y2="378" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="458" x2="78" y2="472" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="552" x2="78" y2="566" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="646" x2="78" y2="660" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="740" x2="78" y2="754" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="834" x2="78" y2="848" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="945" x2="78" y2="959" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="1039" x2="78" y2="1053" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="534" y="192" width="378" height="80" rx="5" fill="#fffdf5" stroke="#d4a017" stroke-width="1.2"/>
+<text x="548" y="211" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="600" fill="#1a1a1a">是否存在该法定情形?</text>
+<text x="548" y="229" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#c0395c">是 · 支付经济补偿并办理解除</text>
+<text x="548" y="247" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">否 · 继续比对下一项情形</text>
+<path d="M478 232 H522" stroke="#d4a017" stroke-width="1.2" stroke-dasharray="4 4" fill="none" marker-end="url(#ar)"/>
+<rect x="534" y="662" width="378" height="80" rx="5" fill="#fffdf5" stroke="#d4a017" stroke-width="1.2"/>
+<text x="548" y="681" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="600" fill="#1a1a1a">是否存在该法定情形?</text>
+<text x="548" y="699" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#c0395c">是 · 支付经济补偿并办理解除</text>
+<text x="548" y="717" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">否 · 不存在任何法定情形的, 按员工提交的理由处理</text>
+<path d="M478 702 H522" stroke="#d4a017" stroke-width="1.2" stroke-dasharray="4 4" fill="none" marker-end="url(#ar)"/>
+<line x1="48" y1="1156" x2="912" y2="1156" stroke="#d7d9de" stroke-width="1"/>
+<text x="48" y="1180" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">依据《中华人民共和国劳动合同法》现行规定整理</text>
+<text x="48" y="1198" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《劳动合同法》第38条 / 《劳动合同法》第46条 / 《劳动合同法》第50条</text>
+</svg>

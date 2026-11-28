@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="776" viewBox="0 0 960 776" role="img" aria-label="薪酬结构拆分思路">
+<rect width="960" height="776" fill="#ffffff"/>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker></defs>
+<rect x="48" y="34" width="46" height="4" fill="#c0395c"/>
+<text x="48" y="72" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="25" font-weight="700" fill="#1a1a1a">薪酬结构拆分思路</text>
+<text x="48" y="96" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" fill="#6b7280">同一笔支出, 既要能激励, 又要经得起法律审查</text>
+<rect x="48" y="104" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="104" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="130" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="135" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">1</text>
+<text x="100" y="134" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">从两个视角拆分薪酬</text>
+<text x="100" y="156" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">管理视角看激励效果, 法律视角看哪些部分固定、哪些浮动</text>
+<rect x="48" y="198" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="198" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="224" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="229" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">2</text>
+<text x="100" y="228" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">管理视角: 解决什么问题</text>
+<text x="100" y="250" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">怎样让多干多得、留住骨干、拉开销售提成差距</text>
+<rect x="48" y="292" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="292" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="318" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="323" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">3</text>
+<text x="100" y="322" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">管理视角: 可用的浮动项</text>
+<text x="100" y="344" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">绩效工资、提成工资、岗位津贴、技术津贴、工龄津贴、专项津贴、</text>
+<text x="100" y="361" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">年终奖</text>
+<rect x="48" y="403" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="403" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="429" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="434" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">4</text>
+<text x="100" y="433" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">法律视角: 哪些问题会被追问</text>
+<text x="100" y="455" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">离职未交接能否扣工资、能否对违纪员工罚款、每日工作时长是否合</text>
+<text x="100" y="472" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">法、社保缴费基数按什么算、各类补偿的基数是什么</text>
+<rect x="48" y="514" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="514" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="540" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="545" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">5</text>
+<text x="100" y="544" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">法律视角: 哪些项目有强制口径</text>
+<text x="100" y="566" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">加班工资按法定基数与倍数计算, 不得约定低于法定标准的固定加班</text>
+<text x="100" y="583" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">费替代加班工资</text>
+<rect x="48" y="625" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="625" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="651" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="656" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">6</text>
+<text x="100" y="655" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">合法项目与弹性项目分开列</text>
+<text x="100" y="677" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">把法定项目(加班工资、法定福利)与弹性项目(绩效、奖金、福利报</text>
+<text x="100" y="694" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">销)分账列示, 各自对应依据</text>
+<line x1="78" y1="176" x2="78" y2="190" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="270" x2="78" y2="284" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="381" x2="78" y2="395" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="492" x2="78" y2="506" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="603" x2="78" y2="617" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="48" y1="720" x2="912" y2="720" stroke="#d7d9de" stroke-width="1"/>
+<text x="48" y="744" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">依据《中华人民共和国劳动合同法》《社会保险法》等现行规定整理</text>
+<text x="48" y="762" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《劳动合同法》第30条 / 《工资支付暂行规定》第6条 / 《社会保险法》第60条</text>
+</svg>

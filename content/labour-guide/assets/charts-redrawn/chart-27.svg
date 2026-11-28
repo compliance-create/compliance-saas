@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1041" viewBox="0 0 960 1041" role="img" aria-label="严重违纪解除的判断与处理流程">
+<rect width="960" height="1041" fill="#ffffff"/>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker></defs>
+<rect x="48" y="34" width="46" height="4" fill="#c0395c"/>
+<text x="48" y="72" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="25" font-weight="700" fill="#1a1a1a">严重违纪解除的判断与处理流程</text>
+<text x="48" y="96" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" fill="#6b7280">先证明制度有效, 再证明事实成立, 最后按程序解除</text>
+<rect x="48" y="104" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="104" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="130" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="135" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">1</text>
+<text x="100" y="134" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">发现员工违规行为</text>
+<text x="100" y="156" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">记录时间、地点、在场人员与具体行为</text>
+<rect x="48" y="198" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="198" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="224" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="229" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">2</text>
+<text x="100" y="228" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">固定证据</text>
+<text x="100" y="250" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">书面材料、监控、录音、证人证言等合法证据; 不得以违法方式取证</text>
+<rect x="48" y="292" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="292" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="318" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="323" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">3</text>
+<text x="100" y="322" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">比对适用的规章制度条款</text>
+<text x="100" y="344" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">逐条对应行为、证据与处分后果</text>
+<rect x="48" y="386" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="386" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="412" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="417" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">4</text>
+<text x="100" y="416" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">按情节确定处分档次</text>
+<text x="100" y="438" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">区分一般处分、严重违纪, 处理标准须事先在制度中明确</text>
+<rect x="48" y="480" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="480" width="4" height="85" rx="2" fill="#d4a017"/>
+<circle cx="78" cy="506" r="12" fill="#ffffff" stroke="#d4a017" stroke-width="1.6"/>
+<text x="78" y="511" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#d4a017">5</text>
+<text x="100" y="510" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">核验规章制度是否有效</text>
+<text x="100" y="532" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《劳动合同法》第4条</text>
+<text x="100" y="549" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">未经民主程序或未公示告知的制度, 不能作为解除依据</text>
+<rect x="48" y="591" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="591" width="4" height="85" rx="2" fill="#d4a017"/>
+<circle cx="78" cy="617" r="12" fill="#ffffff" stroke="#d4a017" stroke-width="1.6"/>
+<text x="78" y="622" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#d4a017">6</text>
+<text x="100" y="621" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">区分用工类型分别处理</text>
+<text x="100" y="643" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">本单位员工按规章制度处理; 劳务派遣员工退回派遣单位, 由派遣单</text>
+<text x="100" y="660" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">位依法处理</text>
+<rect x="48" y="702" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="702" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="728" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="733" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">7</text>
+<text x="100" y="732" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">一般违纪的处理</text>
+<text x="100" y="754" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">按制度给予警告、记过等处分并留档</text>
+<rect x="48" y="796" width="430" height="85" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="796" width="4" height="85" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="822" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="827" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">8</text>
+<text x="100" y="826" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">构成严重违纪的, 书面通知解除</text>
+<text x="100" y="848" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《劳动合同法》第43条</text>
+<text x="100" y="865" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">写明违纪事实、依据条款与解除理由; 事先通知工会并听取意见</text>
+<rect x="48" y="907" width="430" height="68" rx="6" fill="#fbfbfc" stroke="#d7d9de" stroke-width="1.2"/>
+<rect x="48" y="907" width="4" height="68" rx="2" fill="#c0395c"/>
+<circle cx="78" cy="933" r="12" fill="#ffffff" stroke="#c0395c" stroke-width="1.6"/>
+<text x="78" y="938" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="13" font-weight="700" fill="#c0395c">9</text>
+<text x="100" y="937" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="15.5" font-weight="600" fill="#1a1a1a">送达通知并办结手续</text>
+<text x="100" y="959" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">保留送达证据, 结清款项, 出具证明并办理档案与社保转移</text>
+<line x1="78" y1="176" x2="78" y2="190" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="270" x2="78" y2="284" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="364" x2="78" y2="378" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="458" x2="78" y2="472" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="569" x2="78" y2="583" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="680" x2="78" y2="694" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="774" x2="78" y2="788" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="78" y1="885" x2="78" y2="899" stroke="#1a1a1a" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="534" y="482.5" width="378" height="80" rx="5" fill="#fffdf5" stroke="#d4a017" stroke-width="1.2"/>
+<text x="548" y="501.5" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="600" fill="#1a1a1a">规章制度是否经民主程序并公示告知?</text>
+<text x="548" y="519.5" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#c0395c">是 · 可作为处理依据</text>
+<text x="548" y="537.5" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">否 · 只能作一般违纪处理, 不得据此解除</text>
+<path d="M478 522.5 H522" stroke="#d4a017" stroke-width="1.2" stroke-dasharray="4 4" fill="none" marker-end="url(#ar)"/>
+<rect x="534" y="593.5" width="378" height="80" rx="5" fill="#fffdf5" stroke="#d4a017" stroke-width="1.2"/>
+<text x="548" y="612.5" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12.5" font-weight="600" fill="#1a1a1a">是否属于严重违纪?</text>
+<text x="548" y="630.5" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#c0395c">是 · 依法通知解除并通知工会</text>
+<text x="548" y="648.5" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">否 · 给予相应处分或协商解除</text>
+<path d="M478 633.5 H522" stroke="#d4a017" stroke-width="1.2" stroke-dasharray="4 4" fill="none" marker-end="url(#ar)"/>
+<line x1="48" y1="985" x2="912" y2="985" stroke="#d7d9de" stroke-width="1"/>
+<text x="48" y="1009" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="12" fill="#6b7280">依据《中华人民共和国劳动合同法》《工会法》现行规定整理</text>
+<text x="48" y="1027" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Source Han Sans SC',sans-serif" font-size="11.5" fill="#6b7280">《劳动合同法》第39条 / 《劳动合同法》第4条 / 《劳动合同法》第43条 / 《工会法》第21条</text>
+</svg>

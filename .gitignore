@@ -43,8 +43,15 @@ next-env.d.ts
 # 微信支付证书(私密, 切勿提交)
 /certs/
 
+# 一次性明文凭据种子文件(只用来把密码/密钥传到服务器, 用完即删)
+/deploy/admin-seed.env
+/deploy/wechat-seed.env
+
 # 临时测试文件
 /test/sample-*
+
+# 合同审阅原始 docx 缓存 (含用户上传的合同原件, 严禁入库/入包)
+/.cache/
 
 # IDE
 .vscode/
@@ -57,3 +64,36 @@ next-env.d.ts
 # generated docs
 /public/docs/generated
 /git-commit-msg.txt
+
+# ⚠⚠ 劳动用工实务库的**书内原文层** (2026-11-28 版权整改)
+#
+#   本仓库是 **public** —— 推上去 = 公开发布, GitHub 可被搜索/爬取, 且无法真正撤回。
+#   本站没有该书的展示授权, 所以**出版物原文绝不能进这个仓库**。
+#
+#   content/labour-guide/ 下按用途分三层:
+#     ✅ 可进库: datasets/5-site-safe.json(自有表述) + assets/charts-redrawn/(自绘 SVG)
+#                + ai/ tools/ docs/ README.md(代码与文档)
+#     ⚠ 不进库: datasets/1..4(四大件, 含书内答疑正文/案例/问卷原文)
+#     ⚠ 不进库: data/(抽取层, 含书内章节正文与图像理解中间产物)
+#     ⚠ 不进库: assets/charts/*.png(33 张书页扫描图, 出版物的原创图示作品)
+#
+#   ⚠ 排除用的是**相对路径**而不是裸目录名 ——
+#     裸目录名(如 assets/)会连带把根 assets/fonts/(自带 PDF 字体)也排除掉。
+#   ⚠ 这条规则只管 git, 不管交付包; 交付包那边的对应排除在
+#     scripts/make-zip.cjs 与 scripts/pkg-fingerprint.cjs(两端必须同步)。
+/content/labour-guide/datasets/1-charts-tools.json
+/content/labour-guide/datasets/2-surveys.json
+/content/labour-guide/datasets/3-qa.json
+/content/labour-guide/datasets/4-solutions.json
+/content/labour-guide/data/
+/content/labour-guide/assets/charts/
+
+# ⚠ 运行时用户数据 (2026-11-19 安全整改)
+#
+#   storage/reports/<userId>/*  合规报告 PDF/DOCX
+#   storage/legal/<userId>/*    法律文书 docx
+#
+#   里面全是**个人信息**(公司名、审核明细、量化金额、姓名、身份证号、住址)。
+#   绝不能进 git —— 一旦提交, 即便后来删掉文件, 历史里还留着。
+/storage
+/storage/**

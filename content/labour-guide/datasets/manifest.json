@@ -1,0 +1,102 @@
+{
+  "generatedBy": "content/labour-guide/tools/build-datasets.mjs",
+  "version": "1.0.0",
+  "source": {
+    "book": "AAA企业劳动用工风险管理实操指南",
+    "kind": "纸质书 PDF",
+    "totalPdfPages": 513,
+    "structure": "9 篇 × 37 章 × 每章 6 节",
+    "extraction": "pdftotext -raw / -layout 双源抽取 + WinRT 矢量渲染",
+    "verified": true,
+    "verification": [
+      "tools/verify.mjs —— 30 项结构校验",
+      "tools/check-charts.mjs —— 对书内\"操作指引索引\" 33/33 命中",
+      "tools/check-tools.mjs —— 对书内\"实用工具索引\" 56/56 命中",
+      "tools/verify-assessment.mjs —— 测评题题干完整性 60/60(含反证)"
+    ]
+  },
+  "datasets": [
+    {
+      "id": "charts-tools",
+      "title": "图表工具",
+      "file": "1-charts-tools.json",
+      "counts": {
+        "charts": 33,
+        "tools": 55,
+        "tables": 16
+      }
+    },
+    {
+      "id": "surveys",
+      "title": "问卷调查",
+      "file": "2-surveys.json",
+      "counts": {
+        "baseline": 60,
+        "hrCapability": 21,
+        "chapterAssessment": 60,
+        "total": 141
+      }
+    },
+    {
+      "id": "qa",
+      "title": "问题及答疑",
+      "file": "3-qa.json",
+      "counts": {
+        "qa": 214,
+        "focuses": 37,
+        "cases": 55
+      }
+    },
+    {
+      "id": "solutions",
+      "title": "解决方案",
+      "file": "4-solutions.json",
+      "counts": {
+        "solutions": 37,
+        "laws": 102,
+        "distinctLaws": 43
+      }
+    }
+  ],
+  "rawStats": {
+    "parts": 9,
+    "chapters": 37,
+    "riskPoints": 214,
+    "focusBullets": 213,
+    "cases": 55,
+    "charts": 33,
+    "tools": 55,
+    "laws": 102,
+    "tables": 16,
+    "assessmentItems": 60,
+    "baselineQuestions": 60,
+    "hrQuestions": 21
+  },
+  "aiPorts": [
+    {
+      "id": "PORT_QA_ANSWER",
+      "dataset": "qa",
+      "file": "ai/ports.ts"
+    },
+    {
+      "id": "PORT_SURVEY_EVAL",
+      "dataset": "surveys",
+      "file": "ai/ports.ts"
+    },
+    {
+      "id": "PORT_TOOL_PICK",
+      "dataset": "charts-tools",
+      "file": "ai/ports.ts"
+    },
+    {
+      "id": "PORT_SOLUTION_PLAN",
+      "dataset": "solutions",
+      "file": "ai/ports.ts"
+    },
+    {
+      "id": "PORT_ITEM_SEED",
+      "dataset": "solutions",
+      "file": "ai/adapters/site-seed.ts"
+    }
+  ]
+}
