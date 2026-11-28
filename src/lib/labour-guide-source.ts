@@ -22,6 +22,7 @@ export {
 export {
   PORT_SITE_ANSWER,
   searchSiteSafeRisks,
+  splitLegalBasis,
   type SiteAnswerInput,
   type SiteAnswerOutput,
   type SiteSafeHit,
