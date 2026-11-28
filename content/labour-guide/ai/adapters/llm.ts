@@ -38,7 +38,7 @@ export type PortRunResult<O> = {
   context?: PortPromptContext;
 };
 
-export type RunPortOptions = {
+export type RunPortOptions<I = unknown> = {
   chat?: ChatFn;
   model?: string;
   temperature?: number;
@@ -60,12 +60,28 @@ export type RunPortOptions = {
    *   钩子抛错时假模型必须**一次都没被调用**。
    */
   beforeSend?: (ctx: PortPromptContext) => void | Promise<void>;
+  /**
+   * ⚠⚠ **自修复重试**(2026-11-28 三次修正新增)。
+   *
+   * 为什么需要: `validate` 判红 = 整条回答 422 = **用户什么也拿不到**。
+   * 实测(2026-11-28): 模型对"试用期最多能约定多久"只答"六个月"(漏掉分档),
+   * 档位校验正确地判了红 —— 但用户看到的是"回答未通过校验", 而不是答案。
+   * → 与其把**可修复**的输出直接丢掉, 不如把校验问题**回喂给模型**重答一次。
+   *
+   * 语义: 返回**新的 input**(通常带上"上一条哪里不合格"的提示)就重试;
+   * 返回 null 表示不重试。
+   *
+   * ⚠ 最多重试 **1 次**(内部用 `_repaired` 标记, 不会递归失控)。
+   *   重试会**再调一次模型**, 但**不额外扣用户配额** —— 那次失败是我们的责任。
+   * ⚠ 重试**仍然经过 beforeSend**: 出口断言每次都跑, 修复不会绕过守门。
+   */
+  repair?: (problems: string[]) => I | null;
 };
 
 export async function runPort<I, O>(
   port: PortDefinition<I, O>,
   input: I,
-  opts: RunPortOptions = {},
+  opts: RunPortOptions<I> = {},
 ): Promise<PortRunResult<O>> {
   const context = port.buildContext(input);
 
@@ -92,12 +108,19 @@ export async function runPort<I, O>(
   } catch (e) {
     const problems = [`模型输出不是合法 JSON: ${(e as Error).message}`];
     if (opts.throwOnInvalid) throw new Error(problems.join('; '));
+    // ⚠ JSON 坏掉也是**可修复**的 —— 同样把问题回喂给模型重答一次。
+    const repaired = await tryRepair(port, input, opts, problems);
+    if (repaired) return repaired;
     return { ok: false, problems, sources: context.sources, raw, context };
   }
 
   const problems = port.validate(output, context);
   if (problems.length && opts.throwOnInvalid) {
     throw new Error(`端口 ${port.id} 校验不通过:\n- ${problems.join('\n- ')}`);
+  }
+  if (problems.length) {
+    const repaired = await tryRepair(port, input, opts, problems);
+    if (repaired) return repaired;
   }
   return {
     ok: problems.length === 0,
@@ -107,4 +130,24 @@ export async function runPort<I, O>(
     raw,
     context,
   };
+}
+
+/**
+ * 自修复重试: 把校验问题回喂给模型, **最多重试一次**。
+ * ⚠ 重试是一次**新的 runPort 调用** —— 所以 beforeSend 守门钩子会**再跑一遍**,
+ *   修复不会绕过出口断言。
+ */
+async function tryRepair<I, O>(
+  port: PortDefinition<I, O>,
+  input: I,
+  opts: RunPortOptions<I>,
+  problems: string[],
+): Promise<PortRunResult<O> | null> {
+  if (!opts.repair) return null;
+  // ⚠ 只重试一次: 用一个内部标记, 防止 repair 回调本身再触发 repair。
+  if ((input as { _repaired?: boolean })._repaired) return null;
+  const nextInput = opts.repair(problems);
+  if (!nextInput) return null;
+  const marked = { ...(nextInput as object), _repaired: true } as I;
+  return runPort(port, marked, { ...opts, repair: undefined });
 }

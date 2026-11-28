@@ -89,6 +89,29 @@ export type PortPromptContext = {
    * 可选的章节 id 列表(2026-11-28 新增, 展示层端口用) —— 用于回查与展示。
    */
   chapterIds?: string[];
+  /**
+   * 本次依据材料里的**档位区间表**(2026-11-28 三次修正新增, 展示层端口用)。
+   * 形如: [{ interval: {lo:3, loInc:true, hi:12, hiInc:false}, limitMonths:1, limitToken:"1月" }]
+   *
+   * ⚠ 为什么需要它:
+   *   数字白名单只管"数字本身", 可模型会把材料的区间**改写**(把
+   *   "三个月以上不满一年"压成"一至三年"), 数字一个不少, 答案却是错的。
+   *   → 必须有一份"材料自己的档位表", 才能判出"答案的档位与材料矛盾"。
+   */
+  tierTable?: {
+    interval: { lo: number; loInc: boolean; hi: number; hiInc: boolean } | null;
+    /** 该档适用区间的原文(如 "一年以上、不满三年") */
+    rangeRaw: string;
+    limitMonths: number | null;
+    limitToken: string;
+    limitRaw: string;
+  }[];
+  /**
+   * 用户原始问题(2026-11-28 三次修正新增, 展示层端口用)。
+   * ⚠ 用来判断"是不是档位类问题""问题里有没有具体合同期限" ——
+   *   两者决定要不要做档位校验(否则正常问题会被误判成 422)。
+   */
+  question?: string;
 };
 
 export type PortDefinition<I, O> = {

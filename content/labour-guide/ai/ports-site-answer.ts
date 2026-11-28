@@ -127,6 +127,11 @@ export type SiteAnswerInput = {
     headcount?: number;
     revenueCents?: number;
   };
+  /**
+   * ⚠ **自修复重试**用: 上一条回答的校验问题(由路由在重试时传入)。
+   *   装配进 prompt, 让模型知道上一条为什么不合格。
+   */
+  repairHint?: string;
 };
 
 export type SiteAnswerOutput = {
@@ -255,6 +260,275 @@ export function extractDurationNumbers(text: string): Map<string, string> {
   return out;
 }
 
+// =====================================================
+// 档位区间: 事实抽取 / 区间比较 / 上限声明
+// =====================================================
+//
+// ⚠ 为什么需要这一层(2026-11-28 生产实测连续踩到三次):
+//   ① 模型把材料里的"三个月以上不满一年"压缩成"一至三年" —— 区间边界被改写;
+//   ② 模型按**字面**挑档: 问"三年合同"它抓到"不满三年"那一档(错), 问"一年期"抓到"不满一年"(错);
+//   ③ 模型回显用户问句里的期限("五年合同") —— 旧版数字白名单把回显也当成"编造" -> 整条 422。
+//
+//   数字白名单管不了①②(数字本身都在材料里), 所以必须有**区间级**的校验。
+
+/** 档位单位 -> 月数(区间比较的统一口径) */
+const TIER_UNIT_MONTHS: Record<string, number> = {
+  月: 1,
+  年: 12,
+  周: 0.25,
+  天: 1 / 30,
+  时: 1 / 720,
+};
+
+/** 边界事实: 月数 + 关系(gte=含下界 / lt=不含上界 / to=闭区间端点) + 原文 */
+export type TierFact = { months: number; rel: 'gte' | 'lt' | 'to'; raw: string };
+
+/** 区间(单位: 月)。缺省边界用 ±Infinity */
+export type TierInterval = { lo: number; loInc: boolean; hi: number; hiInc: boolean };
+
+export type TierStatement = {
+  facts: TierFact[];
+  interval: TierInterval | null;
+  /** 该档适用区间的**原文**(如 "一年以上、不满三年") —— 报错与重试提示要用它 */
+  rangeRaw: string;
+  /** 该档的上限(以月计); 比例/倍数/无上限时为 null */
+  limitMonths: number | null;
+  /** 上限的归一化 token(如 "6月") */
+  limitToken: string;
+  /** 上限原文 */
+  limitRaw: string;
+};
+
+const CN_NUM_CHARS = '零一二两三四五六七八九十百';
+
+/** 数字 -> 数值(阿拉伯数字与中文数词都收) */
+function parseAnyNumber(s: string): number | null {
+  if (/^\d+(\.\d+)?$/.test(s)) return Number(s);
+  return parseCnNumber(s);
+}
+
+/** 单位原文 -> 归一化单位 */
+function tierUnitName(raw: string | undefined): string | null {
+  if (!raw) return null;
+  if (raw === '个月') return '月';
+  if (raw === '星期') return '周';
+  if (raw === '小时') return '时';
+  return raw;
+}
+
+/** 单位原文 -> 月数 */
+function tierUnitMonths(raw: string | undefined): number | null {
+  const u = tierUnitName(raw);
+  if (!u) return null;
+  const v = TIER_UNIT_MONTHS[u];
+  return v == null ? null : v;
+}
+
+/**
+ * 抽出一段文字里的**边界事实**(数词 + 单位 + 关系)。
+ *
+ * 形状:
+ *   三个月以上  → {3月, gte}
+ *   不满一年    → {12月, lt}
+ *   一年至三年  → {12月, to} + {36月, to}
+ */
+export function extractTierFacts(text: string): TierFact[] {
+  const s = String(text ?? '').replace(/\s+/g, '');
+  const facts: TierFact[] = [];
+  const NUM = `[${CN_NUM_CHARS}\\d]+`;
+  const UNIT = '(?:个月|月|星期|周|日|天|小时|时|年)';
+
+  // ① 闭区间写法: "一年至三年" / "3年至5年"
+  //    ⚠ 两侧**至少一侧**要带单位, 否则会误抓日期("2026-11")。
+  for (const m of s.matchAll(new RegExp(`(${NUM})(?:${UNIT})?(至|到|~|～|—|–|-)(${NUM})(?:${UNIT})?`, 'g'))) {
+    const head = m[0].match(new RegExp(`^(${NUM})(${UNIT})?`));
+    const tail = m[0].match(new RegExp(`(${NUM})(${UNIT})$`));
+    const u1 = tierUnitMonths(head?.[2]);
+    const u2 = tierUnitMonths(tail?.[2]);
+    const n1 = parseAnyNumber(m[1]);
+    const n2 = parseAnyNumber(m[3]);
+    if (n1 == null || n2 == null) continue;
+    const unit1 = u1 ?? u2;
+    const unit2 = u2 ?? u1;
+    if (unit1 == null || unit2 == null) continue;
+    facts.push({ months: n1 * unit1, rel: 'to', raw: m[0] });
+    facts.push({ months: n2 * unit2, rel: 'to', raw: m[0] });
+  }
+
+  // ② 数词 + 单位 + 关系(以上 / 超过 / 不少于 …)
+  for (const m of s.matchAll(new RegExp(`(${NUM})(${UNIT})(及以上|以上|超过|超出|不少于|不低于|至少|高于)`, 'g'))) {
+    const n = parseAnyNumber(m[1]);
+    const mo = tierUnitMonths(m[2]);
+    if (n == null || mo == null) continue;
+    facts.push({ months: n * mo, rel: 'gte', raw: m[0] });
+  }
+
+  // ③ 关系 + 数词 + 单位(不满 / 不足 / 少于 / 以下 / 以内 …)
+  for (const m of s.matchAll(
+    new RegExp(`(及以上|以上|超过|超出|不少于|不低于|至少|高于|不满|不足|少于|低于|以下|以内)(${NUM})(${UNIT})`, 'g'),
+  )) {
+    const n = parseAnyNumber(m[2]);
+    const mo = tierUnitMonths(m[3]);
+    if (n == null || mo == null) continue;
+    facts.push({ months: n * mo, rel: 'lt', raw: m[0] });
+  }
+
+  return facts;
+}
+
+/** 边界事实 -> 区间 */
+export function tierIntervalFromFacts(facts: TierFact[]): TierInterval | null {
+  const gte = facts.filter((f) => f.rel === 'gte').map((f) => f.months);
+  const lt = facts.filter((f) => f.rel === 'lt').map((f) => f.months);
+  const to = facts.filter((f) => f.rel === 'to').map((f) => f.months);
+  if (to.length >= 2) {
+    const lo = Math.min(to[0], to[1]);
+    const hi = Math.max(to[0], to[1]);
+    return { lo, loInc: true, hi, hiInc: true };
+  }
+  if (gte.length === 0 && lt.length === 0) return null;
+  return {
+    lo: gte.length ? Math.min(...gte) : -Infinity,
+    loInc: true,
+    hi: lt.length ? Math.min(...lt) : Infinity,
+    hiInc: false,
+  };
+}
+
+/** 两个区间是否有交集(含端点开闭) */
+export function intervalsOverlap(a: TierInterval, b: TierInterval): boolean {
+  const loMax = Math.max(a.lo, b.lo);
+  const hiMin = Math.min(a.hi, b.hi);
+  if (loMax > hiMin) return false;
+  if (loMax < hiMin) return true;
+  // 端点重合: 该点必须被两边都包含才算重叠
+  const loInc = a.lo === loMax ? a.loInc : b.loInc;
+  const hiInc = a.hi === hiMin ? a.hiInc : b.hiInc;
+  return loInc && hiInc;
+}
+
+/** 某个时长是否落在区间内 */
+export function pointInInterval(months: number, iv: TierInterval): boolean {
+  if (months < iv.lo) return false;
+  if (months > iv.hi) return false;
+  if (months === iv.lo && !iv.loInc) return false;
+  if (months === iv.hi && !iv.hiInc) return false;
+  return true;
+}
+
+/** 上限标记(后面跟着数字的才算一条档位) */
+const TIER_LIMIT_MARKER = /(最多|最长|至多|不得超过|不超过|不得多于|不得高于|上限)/g;
+
+/**
+ * "法律上限"的严格措辞 —— 只有这些说法算**法律结论**, 才拿去比数字白名单。
+ * ⚠ 为什么不把"能约定"算进来: "合同能约定三年"是在说**合同期限**,
+ *   不是在说法定上限, 拿它去比白名单会误伤(与"回显用户期限"是同一类坑)。
+ */
+const STRICT_CLAIM_MARKER = /(最多|最长|至多|不得超过|不超过|不得多于|不得高于|上限|约定为|约定在)/g;
+
+/**
+ * "约定期限"的宽松措辞 —— 只用于**档位比对**(问题里的期限该落在哪一档),
+ * 不参与数字白名单核对。
+ */
+const SOFT_CLAIM_MARKER = /(能约定|可以约定|可约定)/g;
+
+/** 解析标记后面紧跟的上限 */
+function parseLimitAfter(s: string, pos: number): { months: number | null; token: string; raw: string } | null {
+  const tail = s.slice(pos, pos + 14);
+  const m = tail.match(
+    /^(?:为|是|在|得|即|最多|仅|只|应|该|不得超过|不超过|不得多于|不得高于)?\s*([零一二两三四五六七八九十百\d]+)\s*(个月|月|星期|周|日|天|小时|时|年|倍|%|％)/,
+  );
+  if (!m) return null;
+  const n = parseAnyNumber(m[1]);
+  if (n == null) return null;
+  const token = `${n}${NUM_UNITS[m[2]] ?? m[2]}`;
+  // ⚠ 上限的月数 = 数值 × 单位月数; 倍数/百分比不是期限 -> null(不参与区间比较)
+  const unitMonths = tierUnitMonths(m[2]);
+  return { months: unitMonths == null ? null : n * unitMonths, token, raw: m[0].trim() };
+}
+
+/**
+ * 把一段文字拆成若干条"档位陈述"(区间 + 上限)。
+ * 切分锚点是**上限标记**: 标记之前的那段文字就是这一档的适用区间。
+ */
+export function extractTierStatements(text: string): TierStatement[] {
+  const s = String(text ?? '').replace(/\s+/g, '');
+  const out: TierStatement[] = [];
+  let last = 0;
+  TIER_LIMIT_MARKER.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = TIER_LIMIT_MARKER.exec(s))) {
+    const before = s.slice(last, m.index);
+    last = m.index + m[0].length;
+    const limit = parseLimitAfter(s, last);
+    if (!limit) continue;
+    const facts = extractTierFacts(before);
+    out.push({
+      facts,
+      interval: tierIntervalFromFacts(facts),
+      rangeRaw: [...new Set(facts.map((f) => f.raw))].join('、'),
+      limitMonths: limit.months,
+      limitToken: limit.token,
+      limitRaw: limit.raw,
+    });
+  }
+  return out;
+}
+
+/**
+ * 抽出答案里**作为法律上限出现**的数字。
+ *
+ * ⚠ 为什么只看"上限声明"(2026-11-28 实测):
+ *   旧实现把答案里**所有**期限数字都拿去比材料白名单, 结果用户问
+ *   "五年合同试用期最长多久", 模型回显"五年" -> 判红 -> 422。
+ *   回显用户自己说的期限**不是编造**, 只有"作为法律结论说出来的上限"才需要核对。
+ *
+ * @returns [{ token, months, raw }] token 与 extractDurationNumbers 的归一化口径一致
+ */
+export function extractLimitClaims(
+  text: string,
+): { token: string; months: number | null; raw: string; strict: boolean }[] {
+  const s = String(text ?? '').replace(/\s+/g, '');
+  const out: { token: string; months: number | null; raw: string; strict: boolean }[] = [];
+  const scan = (re: RegExp, strict: boolean) => {
+    re.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(s))) {
+      const limit = parseLimitAfter(s, m.index + m[0].length);
+      if (!limit) continue;
+      out.push({ token: limit.token, months: limit.months, raw: limit.raw, strict });
+    }
+  };
+  scan(STRICT_CLAIM_MARKER, true);
+  scan(SOFT_CLAIM_MARKER, false);
+  return out;
+}
+
+/**
+ * 抽出**问题里**的具体合同期限(以月计)。
+ * 用于: 用户问"三年合同…"时, 答案必须给出材料里三年那一档的上限。
+ */
+export function extractQuestionDurations(question: string): number[] {
+  const s = String(question ?? '').replace(/\s+/g, '');
+  const out: number[] = [];
+  const NUM = `[${CN_NUM_CHARS}\\d]+`;
+  const UNIT = '(?:个月|月|星期|周|日|天|小时|时|年)';
+  for (const m of s.matchAll(new RegExp(`(${NUM})(${UNIT})`, 'g'))) {
+    const n = parseAnyNumber(m[1]);
+    const mo = tierUnitMonths(m[2]);
+    if (n == null || mo == null) continue;
+    out.push(n * mo);
+  }
+  // "半年" = 6 个月
+  if (/半年/.test(s)) out.push(6);
+  return [...new Set(out)];
+}
+
+/** 问题是不是"档位类"问题(问上限/多久/几个月) */
+export function isTierQuestion(question: string): boolean {
+  return /最长|最多|上限|多久|多长时间|多长|最久|最高|几个月|多几个月/.test(String(question ?? ''));
+}
+
 /**
  * 把一个法条的条号拆成「仍在生效」与「已标注失效」两组 —— **纯函数**。
  *
@@ -285,8 +559,11 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
     '引用法条用【法律名称-第xx条】格式(站点会把【】渲染成可点击的法条 chip)。',
     '认不出的法律名**不许偷偷换成别的法** —— 拿不准就只写材料里出现过的名字。',
     '不许编造金额、比例、时间; 需要数字时只引用材料里的数字 —— 期限分档、天数、比例、倍数都算, 材料里没有的数字不许出现。',
-    '⚠⚠ **硬要求**: 回答"最长/最多/上限/多久/多长时间/最久/最高"这类问题时, **第一句必须是"取决于<条件>"**(例如"取决于合同期限"), 然后逐档列出各档数值, 最后给总上限。只写"最长为X"属于**错答** —— 它会让用户误以为所有合同都适用同一上限。',
-    '⚠⚠ 用户问"最长/最多/上限/多久/多长时间/最久/最高"时, 如果材料里的上限**取决于条件**(例如按合同期限分档), 答案**必须**先说清"取决于什么", 再把每一档逐条列出, 形如「取决于合同期限: 不满一年最多一个月; 一至三年最多两个月; 三年以上最多六个月; 且不超过合同期限三分之一」。**只回一个最大值就是错答** —— 那会让用户误以为所有合同都适用。',
+    '⚠⚠ **硬要求**: 回答"最长/最多/上限/多久/多长时间/最久/最高"这类问题时, **第一句必须是"取决于<条件>"**(例如"取决于合同期限"), 然后逐档列出各档数值(用【依据材料】里的原话), 最后给总上限(如"且不超过合同期限三分之一")。只写"最长为X"属于**错答** —— 它会让用户误以为所有合同都适用同一上限。',
+    '⚠⚠ 用户问"最长/最多/上限/多久/多长时间/最久/最高"时, 如果材料里的上限**取决于条件**(例如按合同期限分档), 答案**必须**先说清"取决于什么", 再把每一档逐条列出, 形如「取决于合同期限: 三个月以上、不满一年的最长一个月; 一年以上、不满三年的最长两个月; 三年以上或无固定期限的最长六个月; 且不超过合同期限三分之一」。**只回一个最大值就是错答** —— 那会让用户误以为所有合同都适用。',
+    '⚠⚠ **不许简写材料里的区间**: 每一档的适用区间必须**原样使用材料里的限定语**(例如"三个月以上、不满一年"), **不许**把它简化成只剩上界、或改成"某年起至某年"这种闭区间说法 —— 丢掉下界、或者把开区间写成闭区间, 都会让用户把3年合同误当成2个月档。',
+    '⚠⚠ 如果问题里**出现了具体的合同期限**(例如"一年期""三年合同""签两年"), 答案必须先说明它**落在哪一档**, 再给那一档的上限(例如"三年合同属于三年以上或无固定期限这一档, 最长六个月")。**不许只报一个数字** —— 只报数字说明是按字面去匹配档位文字, 会把"三年"错配到"不满三年"那一档, 把"一年"错配到"不满一年"那一档。',
+    '⚠ 材料里写明的**禁止性结论**(例如"不满三个月的合同不得约定试用期")也要一并写进答案, 不能只列上限 —— 对短合同来说"根本不能约定试用期"比"最长几个月"更要紧。',
     '⚠ 回答里不要写"依据材料未覆盖"来回避已经写明的档位; 材料写了就要用。',
     '每条结论后面带上来源标记(形如 [qa-p1c1-01]), 便于回查。',
     '⚠ 输出里**不许出现任何出版物名称、书名或出版方**(包括"本书""该指南"这类说法)。',
@@ -406,6 +683,28 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
 
     const chapterIds = [...new Set(hits.map((h) => h.chapter.chapterId))];
 
+    // ⚠ 档位区间表 = **模型实际看到的材料**里的分档(依据材料 + 依据法条)。
+    //   只能取这里: 校验必须拿"模型看到的东西"当基准, 拿别的当基准就是自说自话。
+    const tierTable = extractTierStatements([...blocks, ...lawBlock].join('\n'));
+
+    // ⚠⚠ **问题里点了具体合同期限时, 端口替模型把档位算好**。
+    //   实测(2026-11-28): 问"一年期合同试用期最长多久", 模型答"最长一个月" ——
+    //   它把"一年"当成了"不满一年"(正确是"一年以上"那一档, 两个月), 重试也说服不了。
+    //   原因: 让模型自己做区间判断, 它就会按字面挑档。
+    //   → 这里用**材料自己的档位表**确定性地解析出该期限落在哪一档, 直接写进提示词。
+    //   ⚠ 这一行完全由材料推导, 不引入任何材料以外的内容。
+    const tierHints: string[] = [];
+    for (const months of extractQuestionDurations(input.question)) {
+      const tier = tierTable.find(
+        (t) => t.interval && t.limitMonths != null && pointInInterval(months, t.interval),
+      );
+      if (!tier) continue;
+      tierHints.push(
+        `问题里提到的合同期限 ${months} 个月, 在依据材料里对应「${tier.rangeRaw}」这一档, ` +
+          `该档的试用期上限是 ${tier.limitToken}(不是别的档的数字)。`,
+      );
+    }
+
     // ⚠ 期限/比例类数字白名单 = **命中章的全部材料**(该章所有风险条目 + 该章法条要点)。
     //   ① 为什么按**章**而不是只按命中的那几条:
     //      问"试用期工资"时模型顺带说"试用期最长六个月"是**合理**的 ——
@@ -445,6 +744,12 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
         `${companyBlock(input.context)}【用户问题】\n${input.question}\n\n` +
         `【依据材料】\n${blocks.join('\n\n') || '(本次未检索到相关条目)'}\n\n` +
         `【依据法条】\n${lawBlock.join('\n\n') || '(无)'}\n\n` +
+        // ⚠ 档位提示: 端口算好的"这个期限落在哪一档"(见 buildContext 里的说明)
+        (tierHints.length ? `【档位提示】\n${tierHints.join('\n')}\n\n` : '') +
+        // ⚠ 自修复重试: 把上一条不合格的原因告诉模型, 让它**重答**而不是原样重复。
+        (input.repairHint
+          ? `【上一条回答未通过校验】\n${input.repairHint}\n请**重新回答**上面的问题, 严格按依据材料作答。\n\n`
+          : '') +
         `请按以下结构输出 JSON:\n` +
         `{"answer":"...","sourceIds":["..."],"legalBasis":["【劳动合同法-第8条】"],"relatedToolIds":["..."],"relatedChartIds":["..."]}\n` +
         `sourceIds 只能取上面【依据材料】/【依据法条】里出现过的 id; legalBasis 只能取【依据法条】里出现过的名称与条号。`,
@@ -455,6 +760,8 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
       invalidLegalBasis,
       allowedNumbers: [...numMap.keys()],
       chapterIds,
+      tierTable,
+      question: input.question,
     };
   },
 
@@ -520,19 +827,93 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
     //       只在"同一句话里同时出现法名与该条号"时才判, 且允许已说明失效的写法。
     problems.push(...checkInvalidCitedInProse(output.answer ?? '', ctx.invalidLegalBasis ?? []));
 
-    // ⑦ 期限/比例类数字: 必须来自依据材料
+    // ⑦ 期限/比例类数字: **作为法律上限说出来**的, 必须来自依据材料
     //    ⚠ 为什么单列一条: 端口规则写着"不许编造金额、比例、时间",
     //      但原来**只查金额** —— 期限类数字完全没管。
     //      实测踩到(2026-11-28 生产实测): 模型答"试用期最长6个月",
     //      而展示层材料里根本没有分档数字, 它是从先验知识里补的,
     //      而且那条说法**是错的**(真实规则按合同期限分档, 另有"不超过合同期限三分之一")。
     //      金额检查拦不住这种错误 —— 期限/比例类数字必须单独管。
+    //
+    //    ⚠⚠ 三次修正(2026-11-28): 只查**上限声明**, 不查答案里的所有期限数字。
+    //      旧版把"五年合同…"这种**回显用户问句**的期限也拿去比白名单,
+    //      用户问"五年合同试用期最长多久"直接 422 —— 功能不可用。
+    //      回显用户自己说的期限不是编造; 只有"作为法律结论说出来的上限"才需要核对。
     const allowedNums = new Set(ctx.allowedNumbers ?? []);
-    for (const [norm, raw] of extractDurationNumbers(output.answer ?? '')) {
-      if (!allowedNums.has(norm)) {
+    const limitClaims = extractLimitClaims(output.answer ?? '');
+    //    ⚠ 只核对**严格措辞**的上限声明(最多/最长/不得超过…):
+    //      "能约定三个月"是在说约定期限, "合同能约定三年"更是在说合同期限 ——
+    //      拿它们比白名单, 会把"回显用户说的期限"又误判成编造。
+    for (const claim of limitClaims.filter((c) => c.strict)) {
+      if (!allowedNums.has(claim.token)) {
         problems.push(
-          `answer: 出现依据材料里没有的期限/比例数字「${raw}」 —— 不许从先验知识里补`,
+          `answer: 出现依据材料里没有的期限/比例数字「${claim.raw}」 —— 不许从先验知识里补`,
         );
+      }
+    }
+
+    // ⑧ 档位区间: 答案的档位**不能与材料矛盾**
+    //    ⚠ 为什么数字白名单不够: 模型把"三个月以上不满一年"压成"一至三年",
+    //      数字一个不少(1月/2月/6月都在材料里), 但**区间被改写**了 ——
+    //      于是3年合同被划进2个月档。必须比"区间"本身。
+    //    ⚠ 只判**矛盾**, 不判"漏档": 漏一个档只是答得不全, 判红会让正确答案也变 422;
+    //      矛盾则是明确的错答, 必须拦。
+    const tierTable = ctx.tierTable ?? [];
+    const answerTiers = extractTierStatements(output.answer ?? '');
+    for (const at of answerTiers) {
+      if (!at.interval || at.limitMonths == null) continue;
+      for (const mt of tierTable) {
+        if (!mt.interval || mt.limitMonths == null) continue;
+        if (Math.abs(at.limitMonths - mt.limitMonths) < 1e-9) continue; // 上限一样 -> 不矛盾
+        if (intervalsOverlap(at.interval, mt.interval)) {
+          problems.push(
+            `answer: 档位区间与依据材料矛盾 —— 答案的「${at.rangeRaw} → ${at.limitRaw}」那一档` +
+              `与材料里的「${mt.rangeRaw} → ${mt.limitRaw}」档适用范围重叠, 但上限不同`,
+          );
+        }
+      }
+    }
+
+    // ⑨ 问题里点了具体合同期限 -> 答案必须给出材料里那一档的上限
+    //    ⚠ 实测踩到(2026-11-28): 问"一年期合同试用期最长多久", 模型按字面抓到
+    //      "不满一年"那一档, 答"最长一个月"(正确是两个月) —— 数字合法, 档位错。
+    //    ⚠ 答案没给任何期限上限时不判红(只是答得含糊, 不是错答)。
+    const question = ctx.question ?? '';
+    const qDurations = extractQuestionDurations(question);
+    const claimMonths = new Set(
+      limitClaims.filter((c) => c.months != null).map((c) => c.months as number),
+    );
+    if (qDurations.length && tierTable.length && claimMonths.size) {
+      for (const months of qDurations) {
+        const tier = tierTable.find(
+          (t) => t.interval && t.limitMonths != null && pointInInterval(months, t.interval),
+        );
+        if (!tier || tier.limitMonths == null) continue;
+        if (!claimMonths.has(tier.limitMonths)) {
+          problems.push(
+            `answer: 问题里的合同期限(${months}个月)对应依据材料里的「${tier.rangeRaw} → ${tier.limitRaw}」档, ` +
+              `答案却没有给出该档的上限`,
+          );
+        }
+      }
+    }
+
+    // ⑩ 档位类问题: 不能只回一个最大值
+    //    ⚠ 只在"问题里没有具体合同期限"时启用 —— 问"三年合同…"只需答那一档,
+    //      用全章档位表去要求它会把正确答案也判红。
+    if (isTierQuestion(question) && !qDurations.length && tierTable.length) {
+      const materialLimits = new Set(
+        tierTable.filter((t) => t.limitMonths != null).map((t) => t.limitMonths as number),
+      );
+      const distinctMaterialLimits = materialLimits.size;
+      if (distinctMaterialLimits >= 2 && claimMonths.size) {
+        const covered = [...materialLimits].filter((m) => claimMonths.has(m)).length;
+        if (covered < 2) {
+          problems.push(
+            `answer: 这是档位类问题, 答案只给出了 ${covered} 档上限 —— ` +
+              `依据材料里有 ${distinctMaterialLimits} 档, 必须逐档列出`,
+          );
+        }
       }
     }
 
