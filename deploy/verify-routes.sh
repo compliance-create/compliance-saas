@@ -126,6 +126,9 @@ verify_path "/partner-check" 200
 # 公开页: 展示层(自有表述)渲染的劳动用工实务知识库
 verify_path "/labour-guide" 200
 verify_path "/labour-guide/p1c1" 200
+# ⚠ 首页主推位: 状态码 200 不代表板块真的渲染出来了 —— 首页 200 但「劳动用工实务库」
+#   那块没上线, 用户照样从首页摸不到库。所以要断言首页正文里确实有这段字。
+verify_body_contains "/" "劳动用工实务库"
 # 自绘流程图走 API 路由流式返回(不进 public/, 也不加交付包体积)
 verify_path "/api/labour-guide/chart/chart-01" 200
 # --- 劳动用工问答 API (2026-11-28 新增) ---
