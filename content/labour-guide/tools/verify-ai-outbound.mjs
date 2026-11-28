@@ -851,6 +851,376 @@ check(
 );
 
 // =====================================================
+// 8. 档位区间(示例必须来自材料 / 不许简写 / 材料保住三档)
+// =====================================================
+console.log('\n=== 8. 档位区间(不许简写 / 示例必须来自材料) ===');
+
+/**
+ * 归一化: 只去掉空白。
+ * ⚠ 刻意**不删**标点 —— 删了 '-' 之类的会把 "2026-11" 也当成区间。
+ */
+function normalizeRangeText(text) {
+  return String(text ?? '').replace(/\s+/g, '');
+}
+
+/**
+ * 抽出一段文本里的"期限区间说法"。
+ * 形如: 三个月以上 / 不满一年 / 一年以上 / 不满三年 / 三年以上 / 一至三年。
+ *
+ * ⚠ 只认三种形状, 免得把"第xx条""最长为X""[qa-p1c1-01]"误当成区间:
+ *   ① 数词+单位+边界词(三个月以上)
+ *   ② 边界词+数词+单位(不满一年)
+ *   ③ 数词(+单位)+至/到+数词(+单位)  —— 两侧**至少一侧带单位**
+ */
+function extractRangePhrases(text) {
+  const s = normalizeRangeText(text);
+  const out = new Set();
+  const push = (p) => {
+    if (p && /[零一二两三四五六七八九十百\d]/.test(p)) out.add(p);
+  };
+  for (const m of s.matchAll(/([零一二两三四五六七八九十百\d]+)(?:个?月|年)(?:及以上|以上|以下|以内|不满|超过|少于|不足)/g)) {
+    push(m[0]);
+  }
+  for (const m of s.matchAll(/(?:及以上|以上|以下|以内|不满|超过|少于|不足)([零一二两三四五六七八九十百\d]+)(?:个?月|年)/g)) {
+    push(m[0]);
+  }
+  // ③ 闭区间写法("一至三年") —— 前带单位 / 后带单位两种
+  for (const m of s.matchAll(/([零一二两三四五六七八九十百\d]+)(?:个?月|年)(?:至|到|~|～|—|–|-)([零一二两三四五六七八九十百\d]+)(?:个?月|年)?/g)) {
+    push(m[0]);
+  }
+  for (const m of s.matchAll(/([零一二两三四五六七八九十百\d]+)(?:至|到|~|～|—|–|-)([零一二两三四五六七八九十百\d]+)(?:个?月|年)/g)) {
+    push(m[0]);
+  }
+  return [...out];
+}
+
+/**
+ * 端口规则里的每一个"期限区间说法"都必须能在展示层材料里找到出处。
+ *
+ * ⚠ 为什么必须查(2026-11-28 生产实测踩到):
+ *   我在规则里写的示例**本身就是压缩版**「不满一年最多一个月; 一至三年最多两个月」,
+ *   模型忠实照抄了示例, 于是把3年合同(法定上限6个月)答成了2个月档。
+ *   → 示例错了, 模型当然学错。规则里的区间说法必须有材料出处。
+ */
+function checkRuleRangesFromMaterial(rules, materialText) {
+  const norm = normalizeRangeText(materialText);
+  return extractRangePhrases(rules.join('\n')).filter((p) => !norm.includes(p));
+}
+
+/** 规则里必须有"不许简写区间"的硬要求 */
+function checkNoRangeCompressionRule(rules) {
+  const text = rules.join('\n');
+  return /不许简写|不得简写|不许简化|不得简化/.test(text) && /区间/.test(text);
+}
+
+/**
+ * 展示层材料必须保住试用期的三档限定语。
+ * ⚠ 这是**已实测踩过的回归点**: 限定语一旦在改稿时丢掉, 模型就会退回"只给一个最大值"。
+ */
+const TIER_PHRASES_P1C5 = ['三个月以上', '不满一年', '一年以上', '不满三年', '三年以上'];
+function checkMaterialTierPhrases(materialText, need = TIER_PHRASES_P1C5) {
+  const norm = normalizeRangeText(materialText);
+  return need.filter((p) => !norm.includes(p));
+}
+
+const materialText = [
+  ...siteSafe.risks.map((r) => `${r.topic} ${r.issue} ${r.action}`),
+  ...siteSafe.laws.map((l) => `${l.name} ${l.point}`),
+].join('\n');
+
+const badRulePhrases = checkRuleRangesFromMaterial(PORT_SITE_ANSWER.rules, materialText);
+check(
+  '端口规则里的期限区间说法都能在展示层材料里找到出处',
+  badRulePhrases.length === 0,
+  `材料里没有的区间说法: ${badRulePhrases.join(', ')} —— 示例在教模型说错话`,
+);
+
+check(
+  '端口规则里有"不许简写区间"的硬要求',
+  checkNoRangeCompressionRule(PORT_SITE_ANSWER.rules),
+  '这条要求被删了 —— 模型会自己压缩区间',
+);
+
+const missingTierPhrases = checkMaterialTierPhrases(materialText);
+check(
+  '展示层材料保住了试用期的三档限定语',
+  missingTierPhrases.length === 0,
+  `材料里缺: ${missingTierPhrases.join(', ')} —— 模型会退回"只给一个最大值"`,
+);
+
+// 反证⑳: 把规则里的示例换成压缩写法 -> 必须报出"材料里没有的区间说法"
+const rulesWithBadExample = [...PORT_SITE_ANSWER.rules];
+rulesWithBadExample.push('⚠ 示例: 取决于合同期限: 不满一年最多一个月; 一至三年最多两个月; 三年以上最多六个月。');
+const badHit = checkRuleRangesFromMaterial(rulesWithBadExample, materialText);
+check(
+  '反证⑳ 通过: 规则示例用了材料里没有的区间说法会被检出',
+  badHit.length > 0,
+  `检出: ${badHit.join(', ')}`,
+);
+
+// 反证㉑: 删掉"不许简写区间"那条规则 -> 必须报红
+const rulesWithoutCompression = PORT_SITE_ANSWER.rules.filter((r) => !/不许简写|不得简写/.test(r));
+check(
+  '反证㉑ 通过: 删掉"不许简写区间"的规则会被检出',
+  rulesWithoutCompression.length !== PORT_SITE_ANSWER.rules.length &&
+    !checkNoRangeCompressionRule(rulesWithoutCompression),
+  '删掉之后仍被判绿 —— 检测是恒真的',
+);
+
+// 反证㉒: 材料里删掉一个限定语 -> 必须报红
+const materialMissingOne = materialText.replace('不满三年', '三年以内');
+const missHit = checkMaterialTierPhrases(materialMissingOne);
+check(
+  '反证㉒ 通过: 材料丢掉一个限定语会被检出',
+  missHit.length > 0,
+  `检出缺失: ${missHit.join(', ')}`,
+);
+
+// =====================================================
+// 9. 档位区间校验(矛盾判红 / 回显与正确表述不判红)
+// =====================================================
+console.log('\n=== 9. 档位区间校验(区间矛盾 / 档位错配) ===');
+
+// ⚠ 这批语料来自 **2026-11-28 生产实测**的真实模型输出 ——
+//   正例是"模型答对了"的形态, 反例是"模型答错了"的形态。
+//   正例必须**一条都不判红**: 判红 = 整条回答 422 = 用户拿不到答案。
+const TIER_GOOD = [
+  {
+    label: '完整三档',
+    q: '试用期最长多久',
+    a: '试用期最长取决于合同期限：三个月以上、不满一年的最长一个月；一年以上、不满三年的最长两个月；三年以上或无固定期限的最长六个月；且不超过合同期限三分之一。',
+  },
+  {
+    label: '旧写法(无顿号)',
+    q: '试用期最长多久',
+    a: '试用期最长取决于合同期限: 三个月以上不满一年最多一个月, 一年以上不满三年最多两个月, 三年以上最多六个月, 且试用期不超过合同期限的三分之一。',
+  },
+  {
+    label: '问3年合同(回显五年类期限)',
+    q: '三年合同试用期能约定几个月',
+    a: '三年合同试用期能约定最长六个月，但不得超过合同期限三分之一。',
+  },
+  {
+    label: '问5年合同',
+    q: '五年合同试用期最长多久',
+    a: '五年合同试用期最长六个月，且不超过合同期限三分之一。',
+  },
+  {
+    label: '问2年合同',
+    q: '签两年合同试用期最长多久',
+    a: '签两年合同试用期最长为两个月。',
+  },
+  {
+    label: '问半年合同',
+    q: '半年合同试用期最长多久',
+    a: '半年合同试用期最长一个月。',
+  },
+  {
+    label: '不足三个月的合同',
+    q: '两个月的合同可以约试用期吗',
+    a: '两个月合同不得约定试用期。',
+  },
+  {
+    label: '问1年合同并说明落在哪一档',
+    q: '一年期合同试用期最长多久',
+    a: '一年期合同属于一年以上不满三年这一档，试用期最长两个月，且不超过合同期限三分之一。',
+  },
+  {
+    label: '纠正用户前提',
+    q: '试用期最长12个月吗',
+    a: '不是。试用期最长取决于合同期限：三个月以上、不满一年的最长一个月；一年以上、不满三年的最长两个月；三年以上或无固定期限的最长六个月。',
+  },
+  {
+    label: '非档位问题',
+    q: '加班费怎么算',
+    a: '加班费的计算方法取决于适用的工时制度。标准工时制按加班时间的一定比例计算；不定时工作制和综合计算工时工作制需依据具体批复和岗位性质确定。',
+  },
+];
+
+const TIER_BAD = [
+  {
+    label: '只回一个最大值',
+    q: '试用期最长多久',
+    a: '试用期最长为劳动合同期限，但不得超过6个月。',
+  },
+  {
+    label: '区间被压缩(一至三年)',
+    q: '试用期最长多久',
+    a: '试用期最长取决于合同期限：不满一年最多一个月；一至三年最多两个月；三年以上或无固定期限最多六个月；且不超过合同期限三分之一。',
+  },
+  {
+    label: '1年合同错答成一个月',
+    q: '一年期合同试用期最长多久',
+    a: '一年期合同试用期最长一个月。',
+  },
+  {
+    label: '3年合同错答成两个月',
+    q: '三年合同试用期能约定几个月',
+    a: '三年合同试用期能约定两个月。',
+  },
+  {
+    label: '凭空的上限12个月',
+    q: '试用期最长多久',
+    a: '试用期最长12个月。',
+  },
+  {
+    label: '半年合同错答成六个月',
+    q: '半年合同试用期最长多久',
+    a: '半年合同试用期最长六个月。',
+  },
+];
+
+const tierValidate = (q, a) => {
+  const ctx = PORT_SITE_ANSWER.buildContext({ question: q, chapterId: 'p1c5' });
+  return PORT_SITE_ANSWER.validate(
+    { answer: a, sourceIds: [], legalBasis: [], chapterIds: [], relatedToolIds: [], relatedChartIds: [] },
+    ctx,
+  );
+};
+
+let tierFalsePos = 0;
+for (const c of TIER_GOOD) {
+  const probs = tierValidate(c.q, c.a);
+  if (probs.length) tierFalsePos++;
+  check(`正例不判红: ${c.label}`, probs.length === 0, probs.join(' | '));
+}
+check('档位校验零误伤(正例全部放行)', tierFalsePos === 0, `${tierFalsePos} 条正例被误判`);
+
+for (const c of TIER_BAD) {
+  const probs = tierValidate(c.q, c.a);
+  check(`反证㉓ 通过: ${c.label} 会被判红`, probs.length > 0, '应该判红却放行了');
+}
+
+// 反证㉔: 把档位表去掉 -> 相关判红必须消失(证明判红确实由档位表驱动)
+const ctxNoTier = PORT_SITE_ANSWER.buildContext({ question: '一年期合同试用期最长多久', chapterId: 'p1c5' });
+const ctxNoTierCopy = { ...ctxNoTier, tierTable: [] };
+const probsNoTier = PORT_SITE_ANSWER.validate(
+  { answer: '一年期合同试用期最长一个月。', sourceIds: [], legalBasis: [], chapterIds: [], relatedToolIds: [], relatedChartIds: [] },
+  ctxNoTierCopy,
+);
+check(
+  '反证㉔ 通过: 去掉档位表后档位判红消失(证明由档位表驱动)',
+  !probsNoTier.some((p) => /档位|那一档/.test(p)),
+  probsNoTier.join(' | '),
+);
+
+// 反证㉕: 回显用户问句里的期限**不该**判红(否则用户问"五年合同"就 422)
+const probsEcho = tierValidate('五年合同试用期最长多久', '五年合同试用期最长六个月，且不超过合同期限三分之一。');
+check(
+  '反证㉕ 通过: 回显用户问句里的期限不判红',
+  !probsEcho.some((p) => /依据材料里没有的期限/.test(p)),
+  probsEcho.join(' | '),
+);
+
+// ---------- 档位提示: 端口替模型把"问题里的期限"解析成对应档位 ----------
+// ⚠ 背景(2026-11-28 实测): 问"一年期合同试用期最长多久", 模型答"最长一个月"
+//   —— 它把"一年"当成"不满一年"(正确是"一年以上"那一档, 两个月), 重试也说服不了。
+//   → 端口用**材料自己的档位表**确定性地解析出该落在哪一档, 写进提示词。
+const ctxHint = PORT_SITE_ANSWER.buildContext({ question: '一年期合同试用期最长多久', chapterId: 'p1c5' });
+check(
+  '档位提示: 问题里的合同期限被解析成对应档位并写进提示词',
+  /【档位提示】/.test(ctxHint.user) && /一年以上/.test(ctxHint.user) && /2月/.test(ctxHint.user),
+  ctxHint.user.slice(0, 260),
+);
+
+const ctxNoDur = PORT_SITE_ANSWER.buildContext({ question: '试用期最长多久', chapterId: 'p1c5' });
+check(
+  '档位提示: 没有具体期限的问题不给档位提示',
+  !/【档位提示】/.test(ctxNoDur.user),
+  '不该给提示, 否则反而误导模型',
+);
+
+// 反证㉖: 不落在任何档里的期限 -> 不给提示(证明提示确实由档位表驱动, 不是写死的)
+const ctxNoTierMatch = PORT_SITE_ANSWER.buildContext({ question: '一个月的合同试用期多久', chapterId: 'p1c5' });
+check(
+  '反证㉖ 通过: 不落在任何档里的期限不会得到档位提示',
+  !/【档位提示】/.test(ctxNoTierMatch.user),
+  '提示不是由档位表驱动的',
+);
+
+// =====================================================
+// 10. 自修复重试(校验不通过 -> 回喂重答一次)
+// =====================================================
+console.log('\n=== 10. 自修复重试 ===');
+
+check(
+  '路由接了自修复重试(repair 回调)',
+  /\brepair:\s*\(/.test(routeSrc),
+  '路由没传 repair —— 校验判红就是 422, 用户拿不到答案',
+);
+
+const rpBadAnswer = JSON.stringify({
+  answer: '试用期最长12个月。',
+  sourceIds: ['qa-p1c5-01'],
+  legalBasis: [],
+  relatedToolIds: [],
+  relatedChartIds: [],
+});
+const rpGoodAnswer = JSON.stringify({
+  answer:
+    '试用期最长取决于合同期限：三个月以上、不满一年的最长一个月；一年以上、不满三年的最长两个月；' +
+    '三年以上或无固定期限的最长六个月；且不超过合同期限三分之一。',
+  sourceIds: ['qa-p1c5-01'],
+  legalBasis: [],
+  relatedToolIds: [],
+  relatedChartIds: [],
+});
+
+// 假模型: 先回坏答案, 再回好答案
+const rpCalls = [];
+const rpFakeChat = async (messages) => {
+  rpCalls.push(messages);
+  return rpCalls.length === 1 ? rpBadAnswer : rpGoodAnswer;
+};
+let rpGuardCalls = 0;
+const rpRepairInput = { question: '试用期最长多久', chapterId: 'p1c5' };
+const rpResRepair = await runPort(PORT_SITE_ANSWER, rpRepairInput, {
+  chat: rpFakeChat,
+  beforeSend: () => {
+    rpGuardCalls++;
+  },
+  repair: (problems) => ({ ...rpRepairInput, repairHint: `上一条未通过校验: ${problems.join('; ')}` }),
+});
+
+check('自修复重试: 坏答案后重答成功', rpResRepair.ok === true, `problems: ${rpResRepair.problems.join(' | ')}`);
+check('自修复重试: 模型被调了两次', rpCalls.length === 2, `实际 ${rpCalls.length} 次`);
+check(
+  '自修复重试: 第二次请求带上了上一条的问题',
+  String(rpCalls[1]?.[1]?.content ?? '').includes('上一条未通过校验'),
+  '重试没有把问题回喂给模型',
+);
+check(
+  '自修复重试: 出口守门钩子每次都跑(修复不绕过守门)',
+  rpGuardCalls === 2,
+  `守门钩子只跑了 ${rpGuardCalls} 次`,
+);
+
+// 反证⑯: 一直给坏答案 -> 最多重试一次, 不能无限循环
+let rpCalls2 = 0;
+const rpResAlwaysBad = await runPort(PORT_SITE_ANSWER, rpRepairInput, {
+  chat: async () => {
+    rpCalls2++;
+    return rpBadAnswer;
+  },
+  repair: (problems) => ({ ...rpRepairInput, repairHint: problems.join('; ') }),
+});
+check('反证⑯ 通过: 一直不合格时最多重试一次(不无限循环)', rpCalls2 === 2 && !rpResAlwaysBad.ok, `调用 ${rpCalls2} 次, ok=${rpResAlwaysBad.ok}`);
+
+// 反证⑰: 不给 repair 回调时, 判红就是判红(不会偷偷重试)
+let rpCalls3 = 0;
+const rpResNoRepair = await runPort(PORT_SITE_ANSWER, rpRepairInput, {
+  chat: async () => {
+    rpCalls3++;
+    return rpBadAnswer;
+  },
+});
+check(
+  '反证⑰ 通过: 没有 repair 回调时不会重试(只调一次)',
+  rpCalls3 === 1 && !rpResNoRepair.ok,
+  `调用 ${rpCalls3} 次`,
+);
+
+// =====================================================
 // 汇总
 // =====================================================
 fs.rmSync(OUT, { recursive: true, force: true });
