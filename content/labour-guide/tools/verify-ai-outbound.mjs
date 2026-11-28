@@ -432,7 +432,7 @@ if (!compiled) {
 }
 
 const requireCjs = createRequire(path.join(OUT, 'noop.js'));
-const { PORT_SITE_ANSWER, splitArticlesByValidity } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'ports-site-answer.js'));
+const { PORT_SITE_ANSWER, splitArticlesByValidity, splitLegalBasis } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'ports-site-answer.js'));
 const { assertPromptIsSiteSafe, assertOutboundGate, outboundCorpusStats, outboundCorpusTexts } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'outbound-guard.js'));
 const { normalizeCn } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'ports.js'));
 const { runPort } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'adapters', 'llm.js'));
@@ -641,7 +641,17 @@ const base = {
 };
 
 check('正例不判红', PORT_SITE_ANSWER.validate(base, ctxV).length === 0, PORT_SITE_ANSWER.validate(base, ctxV).join('; '));
-check('凭空引法条判红', PORT_SITE_ANSWER.validate({ ...base, legalBasis: ['【劳动法-第999条】'] }, ctxV).length > 0);
+// ⚠ 越界法条引用**不判红**(2026-11-28 改): 模型常引"真实存在但不在本次材料里"的法条
+//   (问加班费引《劳动法》), 原来一律判红 -> 整条回答 422 -> 正常问题直接不可用。
+check(
+  '越界法条引用不判红(只标记, 不阻断)',
+  PORT_SITE_ANSWER.validate({ ...base, legalBasis: ['【劳动法-第999条】'] }, ctxV).length === 0,
+  PORT_SITE_ANSWER.validate({ ...base, legalBasis: ['【劳动法-第999条】'] }, ctxV).join('; '),
+);
+const splitLb = splitLegalBasis(['【劳动法-第999条】'], ctxV);
+check('越界法条被标记为未验证', splitLb.unverified.includes('【劳动法-第999条】') && splitLb.verified.length === 0);
+const splitLbOk = splitLegalBasis((ctxV.legalBasisPool || []).slice(0, 1), ctxV);
+check('有依据的法条不算未验证', splitLbOk.unverified.length === 0 && splitLbOk.verified.length === 1);
 check('越界 sourceId 判红', PORT_SITE_ANSWER.validate({ ...base, sourceIds: ['qa-not-exist-99'] }, ctxV).length > 0);
 check('输出含书名判红', PORT_SITE_ANSWER.validate({ ...base, answer: '依据《AAA企业劳动用工风险管理实操指南》第12页，……' }, ctxV).length > 0);
 check('输出含"本书"判红', PORT_SITE_ANSWER.validate({ ...base, answer: '本书提示，用人单位应当遵守相关规定。' }, ctxV).length > 0);
@@ -772,6 +782,73 @@ if (lawInvalid) {
     proseOkProbs.join('; '),
   );
 }
+
+// =====================================================
+// 7. 期限/比例类数字: 必须来自依据材料
+// =====================================================
+console.log('\n=== 7. 期限/比例类数字(不许从先验知识里补) ===');
+
+const ctxNum = PORT_SITE_ANSWER.buildContext({ question: '试用期最长多久', chapterId: 'p1c5' });
+const allowedNums = new Set(ctxNum.allowedNumbers || []);
+check('依据材料给出了数字白名单', allowedNums.size > 0, `实际 ${allowedNums.size} 个`);
+
+const mustHave = ['1月', '2月', '6月'];
+const missingNums = mustHave.filter((n) => !allowedNums.has(n));
+check('试用期分档数字都在白名单里(1个月/2个月/6个月)', missingNums.length === 0, `缺: ${missingNums.join(', ')}`);
+
+// 正例: 答案里的数字都在材料里 -> 不判红
+const answerFromMaterial = '按合同期限分档, 三个月以上不满一年的最多一个月, 一年以上不满三年的最多两个月, 三年以上的最多六个月, 且试用期不超过合同期限的三分之一。';
+const probsNumOk = PORT_SITE_ANSWER.validate({ ...base, answer: answerFromMaterial, legalBasis: [] }, ctxNum);
+check('答案里的数字都在材料里 -> 不判红', probsNumOk.length === 0, probsNumOk.join('; '));
+
+// 反证: 材料里没有的期限数字 -> 必须判红
+const answerFakeNum = '试用期最长不得超过12个月。';
+const probsNumFake = PORT_SITE_ANSWER.validate({ ...base, answer: answerFakeNum, legalBasis: [] }, ctxNum);
+check(
+  '反证⑰ 通过: 材料里没有的期限数字被判红',
+  probsNumFake.some((p) => /依据材料里没有的期限/.test(p)),
+  probsNumFake.join('; '),
+);
+
+// 反证: 阿拉伯数字与中文数字必须认成同一个数(否则会误判"引用材料里的同一个数字")
+const answerArabic = '三年以上固定期限的劳动合同, 试用期最长6个月。';
+const probsArabic = PORT_SITE_ANSWER.validate({ ...base, answer: answerArabic, legalBasis: [] }, ctxNum);
+check(
+  '反证⑱ 通过: 材料的"六个月"与答案的"6个月"认成同一个数',
+  !probsArabic.some((p) => /依据材料里没有的期限/.test(p)),
+  probsArabic.join('; '),
+);
+
+// 反证: **用户问句里的数字不能进白名单** —— 否则用户问"最长6个月吗", 模型答"6个月"就放行了
+const ctxUserNum = PORT_SITE_ANSWER.buildContext({ question: '试用期最长12个月吗', chapterId: 'p1c5' });
+check(
+  '反证⑲ 通过: 用户问句里的数字不进白名单',
+  !(ctxUserNum.allowedNumbers || []).includes('12月'),
+  `白名单: ${(ctxUserNum.allowedNumbers || []).join(', ')}`,
+);
+
+// ⚠ 展示层端口**刻意不做**"照抄材料"阻断 —— 防它被加回来。
+//   背景: 2026-11-28 实测, 模型把分档逐条列全(答案完全正确), 却因为逐字复述
+//   **我们自己的**展示层文字被判成 422 —— 用户什么也拿不到。
+//   版权风险由数据层(verify-site-safe)与出站层(outbound-guard)保证, 不靠这条。
+const quoted = ctxNum.sourceTexts?.['qa-p1c5-01'] ?? '';
+if (quoted) {
+  const probsQuote = PORT_SITE_ANSWER.validate({ ...base, answer: quoted, legalBasis: [] }, ctxNum);
+  check(
+    '逐字复述展示层材料不判红(自有表述, 不是书内原文)',
+    probsQuote.length === 0,
+    probsQuote.join('; '),
+  );
+} else {
+  skip('逐字复述展示层材料的判定', '上下文里没有 qa-p1c5-01 的文本');
+}
+
+// 端口规则里的"取决于+逐档"硬要求不能被删
+check(
+  '端口规则里有"取决于…逐档列出"的硬要求',
+  /第一句必须是"取决于/.test(portSrc),
+  '规则被删了 —— 模型会只回一个最大值',
+);
 
 // =====================================================
 // 汇总

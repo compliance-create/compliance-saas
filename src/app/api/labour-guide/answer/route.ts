@@ -42,7 +42,7 @@ import { consumeAiQuota } from '@/lib/ai-quota';
 import { guardWrite, API_AI_WRITE_RULE } from '@/lib/api-guard';
 import { trackEvent } from '@/lib/track-server';
 
-import { PORT_SITE_ANSWER, runPort, assertOutboundGate } from '@/lib/labour-guide-source';
+import { PORT_SITE_ANSWER, runPort, assertOutboundGate, splitLegalBasis } from '@/lib/labour-guide-source';
 
 const schema = z.object({
   question: z.string().min(4).max(500),
@@ -141,6 +141,10 @@ export async function POST(req: Request) {
 
     const out = result.output!;
 
+    // ⚠ 越界的法条引用**不阻断**, 但要显式标出来 —— 前端据此降级展示,
+    //   用户能看出"这条法条本站没有依据卡片"。
+    const { unverified: legalBasisUnverified } = splitLegalBasis(out.legalBasis, result.context!);
+
     await trackEvent({
       event: 'labour_guide_answer',
       props: {
@@ -155,6 +159,7 @@ export async function POST(req: Request) {
       answer: out.answer,
       sourceIds: out.sourceIds,
       legalBasis: out.legalBasis,
+      legalBasisUnverified,
       chapterIds: out.chapterIds,
       relatedToolIds: out.relatedToolIds,
       relatedChartIds: out.relatedChartIds,

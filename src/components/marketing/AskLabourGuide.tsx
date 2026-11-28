@@ -31,6 +31,8 @@ type AnswerResult = {
   answer: string;
   sourceIds: string[];
   legalBasis: string[];
+  /** 本次依据材料里**没有**对应卡片的法条引用(不阻断, 但要标出来) */
+  legalBasisUnverified?: string[];
   chapterIds: string[];
   relatedToolIds: string[];
   relatedChartIds: string[];
@@ -189,6 +191,7 @@ export function AskLabourGuide({ chapterId, title = '问一句', hint }: Props) 
         answer: typeof r?.answer === 'string' ? r.answer : '',
         sourceIds: asStringArray(r?.sourceIds),
         legalBasis: asStringArray(r?.legalBasis),
+        legalBasisUnverified: asStringArray(r?.legalBasisUnverified),
         chapterIds: asStringArray(r?.chapterIds),
         relatedToolIds: asStringArray(r?.relatedToolIds),
         relatedChartIds: asStringArray(r?.relatedChartIds),
@@ -312,12 +315,29 @@ export function AskLabourGuide({ chapterId, title = '问一句', hint }: Props) 
               <div className="mt-5">
                 <p className="text-xs font-medium text-slate-500">法律依据</p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {result.legalBasis.map((lb, i) => (
-                    <span key={`${lb}-${i}`} className="badge badge-low">
-                      {lb}
-                    </span>
-                  ))}
+                  {result.legalBasis.map((lb, i) => {
+                    // ⚠ 本站依据材料里没有的引用 -> 降级成"无依据"样式, 不冒充可回查的 chip
+                    const unverified = (result.legalBasisUnverified || []).includes(lb);
+                    return (
+                      <span
+                        key={`${lb}-${i}`}
+                        className={
+                          unverified
+                            ? 'rounded border border-dashed border-slate-300 px-2 py-0.5 text-xs text-slate-500'
+                            : 'badge badge-low'
+                        }
+                        title={unverified ? '本站暂无该条依据卡片，请自行核对现行有效条文' : undefined}
+                      >
+                        {lb}
+                      </span>
+                    );
+                  })}
                 </div>
+                {(result.legalBasisUnverified || []).length > 0 && (
+                  <p className="mt-2 text-xs text-slate-500">
+                    虚线框的引用本站暂无依据卡片，请自行核对现行有效条文。
+                  </p>
+                )}
               </div>
             )}
 

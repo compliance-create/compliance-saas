@@ -37,7 +37,7 @@ const SUITE = [
   { script: 'verify-site-safe.mjs', cwd: ROOT, desc: '★展示层合规(含 6 条反证)' },
   { script: 'run-ai-guard.mjs', cwd: REPO, desc: '★AI 端口守卫(含反证)' },
   { script: 'verify-page-boundary.mjs', cwd: REPO, desc: '★页面边界 13 项' },
-  { script: 'verify-ai-outbound.mjs', cwd: REPO, desc: '★AI 出口边界(含 16 条反证)' },
+  { script: 'verify-ai-outbound.mjs', cwd: REPO, desc: '★AI 出口边界(含 19 条反证)' },
 ];
 
 const results = [];
