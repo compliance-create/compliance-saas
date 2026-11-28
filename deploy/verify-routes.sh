@@ -53,8 +53,32 @@ verify_path() {
   fi
 }
 
-echo "验证目标: ${BASE}"
+# ⚠ POST 探针: 用来验**只导出 POST** 的接口。
+#   GET 只能证明"路径存在"(405), 证明不了"鉴权真的在最前面" ——
+#   所以补一条未登录 POST, 期望 401(鉴权在配额/调模型之前就拦住了)。
+verify_post() {
+  local path="$1"
+  local expect="$2"
+  local body="${3:-{\}}"
+  local code=""
+  local i=0
+  while [ $i -lt 3 ]; do
+    code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+      -H 'content-type: application/json' -d "$body" "${BASE}${path}" || true)
+    [ "$code" = "$expect" ] && break
+    i=$((i+1))
+    sleep 2
+  done
+  if [ "$code" = "$expect" ]; then
+    echo -e "  ${GREEN}✓${NC} POST ${path} → ${code}"
+    PASS=$((PASS+1))
+  else
+    echo -e "  ${RED}✗${NC} POST ${path} → ${code} (期望 ${expect})"
+    FAIL=$((FAIL+1))
+  fi
+}
 
+echo "验证目标: ${BASE}"
 # --- 公开页面 ---
 verify_path "/" 200
 verify_path "/pricing" 200
@@ -75,6 +99,12 @@ verify_path "/labour-guide" 200
 verify_path "/labour-guide/p1c1" 200
 # 自绘流程图走 API 路由流式返回(不进 public/, 也不加交付包体积)
 verify_path "/api/labour-guide/chart/chart-01" 200
+# --- 劳动用工问答 API (2026-11-28 新增) ---
+# 只导出了 POST -> GET 应返回 405(方法不允许), 证明路由确实建起来了。
+verify_path "/api/labour-guide/answer" 405
+# 未登录 POST 应返回 401 —— 鉴权在**配额扣减和调模型之前**就拦住了,
+# 所以这条探针不会碰业务数据, 也不会消耗任何额度。
+verify_post "/api/labour-guide/answer" 401 '{"question":"试用期最长多久"}'
 # --- 后台漏斗看板: 未登录应跳登录 ---
 verify_path "/admin/track" 307
 

@@ -25,6 +25,8 @@
 > `verify-datasets.mjs` 检查的就是内部素材层(退出码 **2** = 未检查),
 > `verify-site-safe.mjs` 与 `verify-page-boundary.mjs` 的**相似度检查与部分反证**
 > 需要拿书内原文当基准, 缺原文时会**明确提示"已跳过"**而不是假装通过。
+> `verify-ai-outbound.mjs` 同理: 没有书内原文语料可比, 运行时反证会标"已跳过"，
+> 退出码 **2** = 未检查(既不是通过也不是失败)。
 > 这不是守卫坏了 —— 版权检查必须有基准才能做。需要完整校验时, 请在有原文的机器上跑。
 
 ---
@@ -117,8 +119,10 @@ content/labour-guide/
 ├── ai/                       ← ★与 AI 结合的端口
 │   ├── schema.ts             四大件 + 展示层的类型契约
 │   ├── datasets.ts           服务端加载 + 检索 + 章节上下文装配
-│   ├── ports.ts              4 个 AI 端口(装配 / 规矩 / 校验)
-│   ├── adapters/llm.ts       接站点 src/lib/llm.ts
+│   ├── ports.ts              4 个内部 AI 端口(装配 / 规矩 / 校验)
+│   ├── ports-site-answer.ts  ★对外问答端口(只吃展示层)
+│   ├── outbound-guard.ts     ★出口断言(比对书内原文, 命中即阻断)
+│   ├── adapters/llm.ts       接站点 src/lib/llm.ts(含 beforeSend 前置守门钩子)
 │   ├── adapters/site-seed.ts 转站点 ChecklistItemSeed(只读展示层)
 │   ├── index.ts              对外入口
 │   └── README.md             端口详解
@@ -176,7 +180,10 @@ node run-ai-guard.mjs          # AI 端口守卫 62 项(含反证)
 # 8) 页面文字边界守卫(cwd = 仓库根; 2026-11-28 新增)
 node content/labour-guide/tools/verify-page-boundary.mjs
 
-# 9) 一键跑完上面 6 道(各自的工作目录要求不同, 脚本内部已按需 spawn)
+# 8.5) AI 出口边界守卫(cwd 任意, 脚本自己 chdir 到仓库根; 2026-11-28 新增)
+node content/labour-guide/tools/verify-ai-outbound.mjs
+
+# 9) 一键跑完上面全部 8 道(各自的工作目录要求不同, 脚本内部已按需 spawn)
 node verify-all.mjs
 ```
 
@@ -193,8 +200,9 @@ node verify-all.mjs
 | `verify-datasets.mjs` | 四大件 id 唯一、交叉引用无悬空、流程图 PNG 在磁盘上且大小与清单一致、全量文本字段**无页眉页脚残留**、**目录文件名必须 ASCII**(打包硬约束) | **39 项全过** |
 | `verify-site-safe.mjs` | 展示层与书内原文的最长公共子串、法条照抄、8-gram 重叠、出版物标识、绝对化表述、原图引用、`pdfPage` 外泄、引用格式、id 对齐、字数区间、SVG 资产存在; 内含 **6 条反证**(逐字复制 / 换标点 / 标识 / 碎片搬运 + 2 条负对照) | **8 项全过, 0 判红** |
 | `run-ai-guard.mjs` | 端口装配、**每个 validate 都必须能判红**(含逐字照抄 / 换标点照抄 / 输出含书名)、site-seed 的 214 条审核项**必须全部来自展示层**、`impactKey` 默认值的正确性(用站点真 impact-engine 验) | **62 项全过** |
-| `verify-all.mjs` | 按各自的工作目录顺序跑上面 6 道 | **全绿, 退出码 0** |
 | `verify-page-boundary.mjs` | **页面层**(2026-11-28 新增): 公开页 `/labour-guide` 的文字边界 —— 页面源码不引用内部素材层、适配层不导出内部层入口、展示层无出版物标识、图表只走自绘目录; 内含 **4 条反证**(内部层答疑原文 / 内部层解决方案正文 / 含书名的文字 → 必须被拦下; 展示层自己的文字 → 必须不被误伤) | **13 项全过** |
+| `verify-ai-outbound.mjs` | **AI 出站层**(2026-11-28 新增): 断言**即将发给第三方模型服务商的提示词**里没有书内原文 —— 静态(端口不碰内部层 / 审计者只读 ctx / 守门钩子在调模型之前 / 路由把断言挂在 beforeSend / 配额在调模型之前)、运行时(书内原文必被拦 / 展示层自有文字不误伤 / **214 条风险全量扫描无一触发**)、validate 契约 7 项; 内含 **10 条反证**, 其中两条最关键: 守门钩子抛错时假模型**一次都没被调用**, 不挂钩子时假模型**会被调用**(对照组) | **33 项全过** |
+| `verify-all.mjs` | 按各自的工作目录顺序跑上面 8 道 | **全绿, 退出码 0**(退出码 2 = 部分未检查, 不算绿) |
 
 > 守卫的基准**取自书本身**(目录页 / 索引页 / pdf.js 原文), 不是手写清单 —— 手写清单曾误判 8 个章"缺失", 实际是那 8 章本来就没有第六节。
 >
@@ -246,8 +254,15 @@ node verify-all.mjs
 - `assets/charts/*.png` 是**书页扫描渲染**, 有版权, **不可对外发布**(路径 D 已改成只发自绘 SVG)。
 - 页面上的文字与图, 都必须能过 `tools/verify-site-safe.mjs`。
 - **公开页 `/labour-guide` 已上线**(2026-11-28): 文字走展示层, 图走 `/api/labour-guide/chart/[id]`。
-  从数据集到页面有**三道独立的闸门**: 数据集层(`verify-site-safe.mjs`)、代码层(`src/lib/labour-guide.ts`
-  的 `assertPageText()` 运行时断言)、页面层(`verify-page-boundary.mjs`)。
+- **问答 API `/api/labour-guide/answer` 已上线**(2026-11-28): 上下文**只来自展示层**,
+  配法条引用与可回查来源 id, 受日配额门禁(配额在调模型之前扣)。
+  ⚠ 对外接口**不能用** `PORT_QA_ANSWER` —— 它喂的是书内答疑原文, 发给第三方模型服务商等于复制受保护作品。
+  对外只能用 `PORT_SITE_ANSWER`(展示层端口)。
+→ 从数据集到页面/提示词有**四道独立的闸门**: 数据集层(`verify-site-safe.mjs`)、代码层(`src/lib/labour-guide.ts`
+  的 `assertPageText()` 运行时断言)、页面层(`verify-page-boundary.mjs`)、
+  **AI 出站层**(`ai/outbound-guard.ts` 的 `assertPromptIsSiteSafe()` + `verify-ai-outbound.mjs`)。
+  ⚠ 第四道管的是**出站**: 提示词一旦发给模型服务商就收不回来了, 所以断言必须挂在
+  `runPort` 的 `beforeSend` 钩子上(`buildContext` 之后、`chatFn` 之前)。
 
 完整口径、三类分级、阈值校准数据、以及**这个守卫测不出来的东西**, 见 **`docs/COPYRIGHT.md`**。
 

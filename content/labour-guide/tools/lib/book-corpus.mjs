@@ -59,23 +59,28 @@ export const CORPUS_MISSING_HINT = [
  *   statute —— 法律法规原文(A 类)。可合理引用, 但不允许大段照抄,
  *              所以与之重合 >= 40 字 => 判红(允许出现法定列举等短引用)。
  *
- * @returns {{prose: string[], statute: string[], labels: string[]}}
+ * @returns {{prose: string[], statute: string[], proseLabels: string[], statuteLabels: string[]}}
  */
 export function loadBookCorpus() {
   const prose = [];
   const statute = [];
-  const labels = [];
+  // ⚠ 标签必须与各自数组**逐条对齐**。
+  //   之前只有一个混在一起的 labels[], 法条标签也推进去了 ——
+  //   于是 labels[i] 并不对应 prose[i], 按下标取标签会张冠李戴。
+  //   现在分成 proseLabels / statuteLabels, 各自与本数组严格同步。
+  const proseLabels = [];
+  const statuteLabels = [];
   const push = (t, label) => {
     const s = String(t ?? '').trim();
     if (!s) return;
     prose.push(s);
-    labels.push(label);
+    proseLabels.push(label);
   };
   const pushStatute = (t, label) => {
     const s = String(t ?? '').trim();
     if (!s) return;
     statute.push(s);
-    labels.push(label);
+    statuteLabels.push(label);
   };
 
   // --- 1. 问题及答疑 ---
@@ -146,5 +151,5 @@ export function loadBookCorpus() {
     /* 骨架文件缺失不影响其它检查 */
   }
 
-  return { prose, statute, labels };
+  return { prose, statute, proseLabels, statuteLabels };
 }
