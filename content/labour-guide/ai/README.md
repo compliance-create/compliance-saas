@@ -191,7 +191,7 @@ function normalizeCn(s) { return s.replace(/[\s\u3000-\u303f\uff00-\uffef]/g, ''
 才能成为一条**可静态断言**的硬边界; `outbound-guard.ts` 合法地读内部层,
 但只拿它当比对基准, 守卫里有一条反证专门盯它不许写 `ctx`。
 
-**守卫**: `tools/verify-ai-outbound.mjs`(33 项 + 10 条反证)。
+**守卫**: `tools/verify-ai-outbound.mjs`(60 项 + 16 条反证)。
 
 ---
 
@@ -230,7 +230,7 @@ function normalizeCn(s) { return s.replace(/[\s\u3000-\u303f\uff00-\uffef]/g, ''
 
 ```ts
 await runPort(PORT_SITE_ANSWER, input, {
-  beforeSend: (ctx) => { assertPromptIsSiteSafe(ctx); },  // 抛错 = 模型一次都不被调用
+  beforeSend: (ctx) => { assertOutboundGate(ctx); },  // 抛错 = 模型一次都不被调用
 });
 ```
 
@@ -239,8 +239,13 @@ await runPort(PORT_SITE_ANSWER, input, {
 `buildContext()` 之后、`chatFn()` 之前的那个位置。
 写在 `runPort` **返回之后**是假守门: 那时模型已经被调用过了, 原文已经出境。
 
-`tools/verify-ai-outbound.mjs` 里有两条配套反证:
-守门钩子抛错时假模型**一次都没被调用**; 不挂钩子时假模型**会被调用**(对照组)。
+⚠⚠ **调 `assertOutboundGate()`, 不要直接调 `assertPromptIsSiteSafe()`**:
+前者是 **fail closed** 的放行判定 —— 基准语料不可用时**抛错阻断**(503),
+而不是"告警一下照常发出去"。后者只做判定、不阻断, 直接用它等于给出口断言开了后门。
+
+`tools/verify-ai-outbound.mjs` 里有配套反证:
+守门钩子抛错时假模型**一次都没被调用**; 不挂钩子时假模型**会被调用**(对照组);
+fail closed 触发时模型同样一次都没被调用, 放行时对照组会被调用。
 
 ---
 
@@ -259,7 +264,7 @@ await runPort(PORT_SITE_ANSWER, input, {
 
 ⚠⚠ **新端口如果会对外**(挂在 API 路由上), 还要多做三件事:
 ① 上下文只从展示层取 —— **绝不**把 `item.answer` 这类内部原文放进 prompt;
-② 在 `runPort` 的 `beforeSend` 里挂 `assertPromptIsSiteSafe(ctx)`;
+② 在 `runPort` 的 `beforeSend` 里挂 `assertOutboundGate(ctx)`;
 ③ 在 `tools/verify-ai-outbound.mjs` 里加一条断言: 这个端口的源码不许出现内部层读取入口。
 
 ---

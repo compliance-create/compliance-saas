@@ -226,6 +226,32 @@ export function assertPromptIsSiteSafe(ctx: PortPromptContext | undefined): Outb
 }
 
 /**
+ * ⚠⚠⚠ **fail closed 的放行判定 —— 路由应该调的是这个, 不是 assertPromptIsSiteSafe**
+ *
+ * 为什么单独一个函数:
+ *   "比不了就放行"是**假守门** —— 出口断言在基准语料缺失时静默失效,
+ *   而这恰恰是版权口径最不能接受的状态(而且平时完全看不出来)。
+ *   把这条判定放进守卫里, 才能被**运行时**断言证明:
+ *   抛错时模型一次都没被调用。
+ *
+ * 抛错标记用 `[labour-guide-unverified]`, 与"命中原文"的 `[labour-guide]` 区分开:
+ *   前者是**可用性**问题(503, 可重试), 后者是**严重违规**(500, 必须显形)。
+ *
+ * @param ctx 端口装配出来的上下文
+ * @throws 比不了的时候抛错 —— 调用方必须**阻断**, 不许放行
+ */
+export function assertOutboundGate(ctx: PortPromptContext | undefined): OutboundCheck {
+  const r = assertPromptIsSiteSafe(ctx);
+  if (!r.checked) {
+    throw new Error(
+      `[labour-guide-unverified] 出口断言未执行: 内部素材层语料不可用(corpus=${r.corpusSize}), ` +
+        `已阻断, 未调用模型。`,
+    );
+  }
+  return r;
+}
+
+/**
  * 语料自检: 语料是否真的可用(非空且规模合理)。
  * ⚠ 没有它, "断言通过"就可能只是因为**什么都没有可比** —— 恒绿。
  */

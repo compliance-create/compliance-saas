@@ -28,7 +28,9 @@
 **已新增的 AI 接口**（需登录 + 有效订阅）：
 
 - `POST /api/labour-guide/answer` —— 劳动用工问答，**基于展示层**，带法条引用（`【法律名-第x条】`）
-  与可回查的来源 id；受日配额门禁（配额**在调模型之前**扣，超了直接 429 不调模型）。
+  与可回查的来源 id；门禁顺序 = 鉴权 → 限流 → 付费墙 → **参数校验** → 日配额 → 出口断言 → 调模型 → 输出校验。
+  ⚠ 参数校验排在扣配额**之前**：参数不合法**不扣配额**（那种请求一次模型都不会调）。
+  ⚠ 前端入口在 `/labour-guide` 与 `/labour-guide/[chapterId]` 的「问一句」区块。
 
 **四道版权闸门**（从数据集到页面/提示词，每一层都独立拦得住）：
 
@@ -39,9 +41,10 @@
    将来有人在那里手写文案或误 import 内部层，上游守卫**测不到**。
 3. **页面层**：`tools/verify-page-boundary.mjs`（13 项，含 4 条反证）—— 扫描页面源码，
    断言没有引用内部素材层、没有出版物标识、图表只走自绘目录。
-4. **AI 出站层**：`ai/outbound-guard.ts` + `tools/verify-ai-outbound.mjs`（33 项，含 10 条反证）——
+4. **AI 出站层**：`ai/outbound-guard.ts` + `tools/verify-ai-outbound.mjs`（60 项，含 16 条反证）——
    断言**即将发给第三方模型服务商的提示词**里没有书内原文。
    ⚠ 这一层管的是**出站**方向，页面层的守卫管不到：提示词一旦发出去就收不回来了。
+   ⚠ 基准语料不可用时 **fail closed**（阻断 + 503），不许"告警后放行"。
    详见第 3 节。
 
 **路径适配说明**：`content/labour-guide/ai/` 在 `src/` 外面，而 tsconfig 的 `@/*` 只映射到 `./src/*`，
@@ -193,11 +196,12 @@ const { seed, provenance } = toChecklistSeeds({
 ### 已实施的文件
 
 ```
-src/app/api/labour-guide/answer/route.ts   ← 问答 API(鉴权/限流/付费墙/配额/出口断言)
-content/labour-guide/ai/ports-site-answer.ts ← 展示层问答端口
-content/labour-guide/ai/outbound-guard.ts   ← 出口断言(比对书内原文, 命中即阻断)
+src/app/api/labour-guide/answer/route.ts   ← 问答 API(鉴权/限流/付费墙/参数校验/配额/出口断言)
+src/components/marketing/AskLabourGuide.tsx ← 前端「问一句」入口(公开页 + 章节页)
+content/labour-guide/ai/ports-site-answer.ts ← 展示层问答端口(失效法条不进 legalBasis 池)
+content/labour-guide/ai/outbound-guard.ts   ← 出口断言 + assertOutboundGate(fail closed)
 content/labour-guide/ai/adapters/llm.ts     ← runPort 增加 beforeSend 前置守门钩子
-content/labour-guide/tools/verify-ai-outbound.mjs ← 出口守卫(33 项 + 10 条反证)
+content/labour-guide/tools/verify-ai-outbound.mjs ← 出口守卫(60 项 + 16 条反证)
 ```
 
 ### 门禁顺序
@@ -206,20 +210,22 @@ content/labour-guide/tools/verify-ai-outbound.mjs ← 出口守卫(33 项 + 10 �
 ① 鉴权     requireUser              -> 401
 ② 限流     guardWrite(AI_AI_WRITE_RULE) -> 429
 ③ 付费墙   checkPaidAccess('labour')-> 403
-④ 日配额   consumeAiQuota(user.id,1) -> 429  ← 超配额**不调模型**
-⑤ 参数校验 zod                      -> 400
-⑥ 装配 → **出口断言** → 调模型 → 输出校验 -> 422
+④ 参数校验 zod                      -> 400  ← **先校验再扣配额**
+⑤ 日配额   consumeAiQuota(user.id,1) -> 429  ← 超配额**不调模型**
+⑥ 装配 → **出口断言(fail closed)** → 调模型 → 输出校验 -> 422
 ```
 
 ⚠ 配额**在调模型之前**扣: 超配额时直接 429, 不浪费一次 LLM 调用。
+⚠⚠ **参数校验排在扣配额之前**(2026-11-28 修正): 原来 zod 在配额之后,
+于是"请求体写错"这种**一次模型都不会调**的请求也先把用户配额扣掉了 —— 纯白扣。
+顺序原则: **先判断这个请求值不值得花配额, 再扣**。
 
-### 出口断言: 为什么必须在"调模型之前"
+### 出口断言: 为什么必须在"调模型之前", 而且必须 fail closed
 
 ```ts
 await runPort(PORT_SITE_ANSWER, input, {
   beforeSend: (ctx) => {
-    const r = assertPromptIsSiteSafe(ctx);   // 命中书内原文 -> 抛错
-    if (!r.checked) console.warn('...语料不可用, 本次未做相似度检查');
+    assertOutboundGate(ctx);   // 命中书内原文 -> 抛错; 基准不可用 -> 同样抛错
   },
 });
 ```
@@ -227,6 +233,14 @@ await runPort(PORT_SITE_ANSWER, input, {
 ⚠⚠ **提示词一旦发出去就收不回来**。所以断言必须挂在 `runPort` 的 `beforeSend` 钩子上 ——
 那是 `buildContext()` 之后、`chatFn()` 之前的唯一位置。
 写在 `runPort` **返回之后**是假守门: 那时模型已经被调用过了, 原文已经出境。
+
+⚠⚠ **fail closed(2026-11-28 修正)**: 基准语料不可用时**不许放行**。
+以前是 `console.warn` 一下照常发出去 —— 那等于让出口断言在**最需要它的时候静默失效**
+("看着在守, 其实没守"), 而版权口径下最不能接受的就是这种失效。
+现在走 `assertOutboundGate()`: 基准不可用 → 抛错 → 提示词发不出去 → 模型一次都不被调用 → 路由返回 **503**。
+两条错误标记分开, 便于分别归类:
+`[labour-guide-unverified]` = 基准不可用(可用性问题, 503, 可重试) /
+`[labour-guide]` = 命中书内原文(严重违规, 500, 必须显形)。
 
 `assertPromptIsSiteSafe()` 拿**内部素材层**当比对基准(只比对, 不进提示词),
 判定口径 = "与书内原文连续重合 ≥ 30 字"(去标点后比, 换标点也算)。
@@ -236,6 +250,39 @@ await runPort(PORT_SITE_ANSWER, input, {
 ⚠ 审计者(`outbound-guard.ts`)与装配者(`ports-site-answer.ts`)**分开**:
 端口必须保持"一次都不碰内部素材层", 这样"端口只吃展示层"才能成为一条**可静态断言**的硬边界;
 审计者合法地读内部层, 但只当基准, 且守卫里有一条反证专门盯它不许写 `ctx`。
+
+### 失效法条: 不得作为依据引用(2026-11-28)
+
+展示层 `SiteSafeLaw` 多了一个字段 `invalidArticles`(已标注失效的条号)。
+端口在装配时把失效条文**从 `legalBasisPool` 里剔出去**, 单独放进 `invalidLegalBasis`,
+并在 prompt 里明确标成"只能作为背景说明提及, 不得列入 legalBasis"。
+
+`validate()` 侧:
+- `legalBasis` 里出现失效 chip → **判红**(与"凭空引法条"分开报错);
+- 正文里同一句话出现"法名 + 该条号"且**没有**说明它已失效 → 也判红;
+- 说明"已失效"是**正确用法**, 放行(负对照)。
+
+⚠ 判定取向是**宁可漏判, 不可误判**: 误判会让整个接口 422, 用户看到的是"服务坏了"。
+
+### 前端入口: 「问一句」(2026-11-28)
+
+⚠⚠ **API 上线 ≠ 功能上线**。问答接口上线时全站**零调用方** ——
+没有页面调它, 用户摸不到, 埋点(`labour_guide_answer`)永远不触发,
+连那道出口断言在生产上一次都没真跑过。
+
+现在补上:
+- `src/components/marketing/AskLabourGuide.tsx` —— 客户端组件, 打 `POST /api/labour-guide/answer`;
+- 公开页 `/labour-guide` 与章节页 `/labour-guide/[chapterId]` 各挂一个(章节页带上 `chapterId`, 回答更聚焦)。
+
+按 HTTP 状态码分流: 401 → "登录后即可提问"+去登录; 402/403 → 需要订阅+看套餐;
+429 → 今日次数用完/太频繁; 400 → 问得太短太长; 422 → 输出未通过校验; 5xx → 通用文案(不抖技术细节)。
+
+⚠ 组件**刻意**只依赖 `react` 与 `next/link`: 不 import `@/lib/*`(不把服务端口径带进客户端包),
+不 import 埋点组件, 全程不往 console 写东西。
+
+⚠ 防"假上线": `tools/verify-ai-outbound.mjs` 有一条静态断言, 检查
+组件真的调了 `/api/labour-guide/answer`、用 `JSON.stringify` 构造请求体(不是 form 编码)、
+且**两个页面都真的渲染了 `<AskLabourGuide />`** —— 组件写好但没挂上去, 一样会被检出。
 
 ### 五个端口
 

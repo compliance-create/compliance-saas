@@ -29,7 +29,9 @@ export {
 
 // ⚠ 出口守卫: 提示词**发出前**比对书内原文。
 //   独立成模块, 端口本身保持"只吃展示层"的纯净性。
+// ⚠ 路由应该调 `assertOutboundGate`(fail closed): 比不了就抛错, 不放行。
 export {
+  assertOutboundGate,
   assertPromptIsSiteSafe,
   outboundCorpusStats,
   type OutboundCheck,

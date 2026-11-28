@@ -78,6 +78,35 @@ verify_post() {
   fi
 }
 
+# ⚠ 正文包含探针(2026-11-28 新增): 证明"前端真的上线了", 不只是接口在。
+#   背景: 问答 API 上线时全站**零调用方** —— 状态码全绿, 但用户根本摸不到,
+#   埋点永远不触发, 连那道出口断言在生产上一次都没真跑过。
+#   所以对挂了「问一句」入口的页面, 额外断言页面里真的有那个区块。
+verify_body_contains() {
+  local path="$1"
+  local needle="$2"
+  local body=""
+  local i=0
+  while [ $i -lt 3 ]; do
+    body=$(curl -s "${BASE}${path}" || true)
+    case "$body" in
+      *"$needle"*) break ;;
+    esac
+    i=$((i+1))
+    sleep 2
+  done
+  case "$body" in
+    *"$needle"*)
+      echo -e "  ${GREEN}✓${NC} ${path} 含「${needle}」"
+      PASS=$((PASS+1))
+      ;;
+    *)
+      echo -e "  ${RED}✗${NC} ${path} 不含「${needle}」(前端入口没上线?)"
+      FAIL=$((FAIL+1))
+      ;;
+  esac
+}
+
 echo "验证目标: ${BASE}"
 # --- 公开页面 ---
 verify_path "/" 200
@@ -105,6 +134,10 @@ verify_path "/api/labour-guide/answer" 405
 # 未登录 POST 应返回 401 —— 鉴权在**配额扣减和调模型之前**就拦住了,
 # 所以这条探针不会碰业务数据, 也不会消耗任何额度。
 verify_post "/api/labour-guide/answer" 401 '{"question":"试用期最长多久"}'
+# ⚠ 前端入口是否真的上线(不只是接口在): 公开页与章节页都要有「问一句」区块。
+#   这条探针防的是"接口上线但没入口" —— 那种情况所有状态码都是绿的, 功能却用不了。
+verify_body_contains "/labour-guide" "AI 问答"
+verify_body_contains "/labour-guide/p1c1" "AI 问答"
 # --- 后台漏斗看板: 未登录应跳登录 ---
 verify_path "/admin/track" 307
 

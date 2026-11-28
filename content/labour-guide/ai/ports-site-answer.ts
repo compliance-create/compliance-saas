@@ -151,6 +151,26 @@ function chipRef(law: SiteSafeLaw, article: string): string {
   return `【${law.name}-${article}】`;
 }
 
+/**
+ * 把一个法条的条号拆成「仍在生效」与「已标注失效」两组 —— **纯函数**。
+ *
+ * ⚠ 为什么要单独抽出来:
+ *   失效条文的排除是整个修复的关键动作, 必须能被**反证**证明它真的由
+ *   `invalidArticles` 标记驱动 —— 把标记去掉, 它就必须回到"有效"那组。
+ *   (在 buildContext 里内联写的话, 守卫只能看到结果, 看不到驱动因素。)
+ */
+export function splitArticlesByValidity(law: {
+  articles: string[];
+  invalidArticles?: string[];
+}): { valid: string[]; invalid: string[] } {
+  const invalidSet = new Set(law.invalidArticles ?? []);
+  const articles = law.articles ?? [];
+  return {
+    valid: articles.filter((a) => !invalidSet.has(a)),
+    invalid: articles.filter((a) => invalidSet.has(a)),
+  };
+}
+
 export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput> = {
   id: 'PORT_SITE_ANSWER',
   title: '劳动用工问答(展示层)',
@@ -163,6 +183,7 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
     '不许编造金额、比例、时间; 需要数字时只引用材料里的数字。',
     '每条结论后面带上来源标记(形如 [qa-p1c1-01]), 便于回查。',
     '⚠ 输出里**不许出现任何出版物名称、书名或出版方**(包括"本书""该指南"这类说法)。',
+    '⚠ 【依据法条】里标注"已标注失效"的条文, **只能**作为背景说明提及(且必须写明它已失效), **不得**列入 legalBasis; legalBasis 里只放仍在生效的条文。',
   ],
 
   buildContext(input: SiteAnswerInput): PortPromptContext {
@@ -208,6 +229,8 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
     }
     const lawBlock: string[] = [];
     const legalBasisPool: string[] = [];
+    /** 已标注失效的条文 —— **不进 legalBasis 池**, 只作为"不可作为依据"的提示材料 */
+    const invalidLegalBasis: string[] = [];
     for (const id of lawIds) {
       const law = idx.laws.get(id);
       if (!law) continue;
@@ -221,13 +244,21 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
         cite: law.name,
         citePublic: law.name,
       });
-      const arts = law.articles.length ? law.articles : [];
+      // ⚠ 已标注失效的条文: 从有效条号里剔出去, 单独标注。
+      //   不剔的话, 模型会把它当成可引用的依据 —— 失效条文进了 legalBasis 池
+      //   就等于把"已失效"这件事丢掉了。
+      const { valid: validArts, invalid: invalidArts } = splitArticlesByValidity(law);
       // ⚠ 只给"法名 + 条号 + 自有表述要点", **不给法条正文**
       lawBlock.push(
         `【法条 ${law.id}】${law.name}\n` +
-          `条号: ${arts.join(' / ') || '未列明'}\n要点: ${law.point}`,
+          `条号: ${validArts.join(' / ') || '未列明'}` +
+          (invalidArts.length
+            ? `\n⚠ 已标注失效, 只能作为背景说明提及, 不得列入 legalBasis 作为依据: ${invalidArts.join(' / ')}`
+            : '') +
+          `\n要点: ${law.point}`,
       );
-      for (const a of arts) legalBasisPool.push(chipRef(law, a));
+      for (const a of validArts) legalBasisPool.push(chipRef(law, a));
+      for (const a of invalidArts) invalidLegalBasis.push(chipRef(law, a));
     }
 
     // 关联表单 / 流程图
@@ -287,6 +318,7 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
       sourceTexts,
       allowedSourceIds: allowed,
       legalBasisPool,
+      invalidLegalBasis,
       chapterIds,
     };
   },
@@ -305,8 +337,15 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
     }
 
     // ② legalBasis 必须是材料里出现过的法条引用
+    //    ⚠ 已标注**失效**的条文单独判红: 它不在 pool 里, 但报错原因必须分开 ——
+    //    "引用了失效条文"和"凭空引法条"是两回事, 混在一起会让人以为是模型在瞎编。
     const pool = new Set(ctx.legalBasisPool ?? []);
+    const invalidPool = new Set(ctx.invalidLegalBasis ?? []);
     for (const lb of output.legalBasis ?? []) {
+      if (invalidPool.has(lb)) {
+        problems.push(`legalBasis: 「${lb}」已标注失效 —— 不得作为依据引用`);
+        continue;
+      }
       if (!pool.has(lb)) {
         problems.push(`legalBasis: 「${lb}」不在依据法条里 —— 不许凭空引法条`);
       }
@@ -335,6 +374,11 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
       }
     }
 
+    // ⑥ 正文里把失效条文当依据引用 —— 同样要拦
+    //    ⚠ chip 数组是"结构化引用", 正文是"人读的句子" —— 两处都得看。
+    //       只在"同一句话里同时出现法名与该条号"时才判, 且允许已说明失效的写法。
+    problems.push(...checkInvalidCitedInProse(output.answer ?? '', ctx.invalidLegalBasis ?? []));
+
     return problems;
   },
 };
@@ -352,4 +396,68 @@ function companyBlock(ctx?: SiteAnswerInput['context']): string {
   if (ctx.headcount) bits.push(`员工数: ${ctx.headcount}`);
   if (ctx.revenueCents) bits.push(`年营收: ${(ctx.revenueCents / 100).toLocaleString('zh-CN')}元`);
   return bits.length ? `【企业情况】\n${bits.join(' | ')}\n\n` : '';
+}
+
+// ---------- 失效条文的正文级检查 ----------
+
+const CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+/** 阿拉伯数字 -> 中文数字(条号只到几十, 不需要更复杂的转换) */
+function cnNumber(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return String(n);
+  if (n < 10) return CN_DIGITS[n];
+  if (n < 20) return `十${n % 10 ? CN_DIGITS[n % 10] : ''}`;
+  if (n < 100) return `${CN_DIGITS[Math.floor(n / 10)]}十${n % 10 ? CN_DIGITS[n % 10] : ''}`;
+  return String(n);
+}
+
+/** 从 chip「【法名-第5条】」里拆出法名与条号 */
+function parseChip(chip: string): { name: string; article: string } | null {
+  const m = String(chip ?? '').match(/^【(.+)-(.+)】$/);
+  if (!m) return null;
+  return { name: m[1], article: m[2] };
+}
+
+/** 法名的可匹配变体: 全称 + 简称(取"解释(四)"这类简称) */
+function nameVariants(name: string): string[] {
+  const out = [name];
+  const i = name.lastIndexOf('解释');
+  if (i > 0) out.push(name.slice(i));
+  return out;
+}
+
+/** 句中出现这些词 = 作者已经说明了"这条已失效" —— 那是**正确用法**, 放行 */
+const INVALIDITY_HINT = /失效|废止|不再适用|不再作为|不得作为|应核对|已标注/;
+
+/**
+ * 正文里把失效条文当依据引用 —— 判红。
+ *
+ * ⚠ 设计取向: **宁可漏判, 不可误判**。
+ *   只在"同一句话里同时出现法名(或简称)与该条号"时才判;
+ *   句中出现"已失效/已标注失效/应核对"等说明时**放行**(那是正确用法)。
+ *   宁可漏(漏判只是少拦一次), 也不要把"该条已失效"的正确说明误判成错误
+ *   —— 误判会让整个接口 422, 用户看到的是"服务坏了"。
+ */
+export function checkInvalidCitedInProse(answer: string, invalidChips: string[]): string[] {
+  const problems: string[] = [];
+  if (!answer || !invalidChips.length) return problems;
+  const sentences = String(answer).split(/[。！？；\n]/);
+  for (const chip of invalidChips) {
+    const parsed = parseChip(chip);
+    if (!parsed) continue;
+    const variants = nameVariants(parsed.name);
+    const tokens = [parsed.article];
+    const numMatch = parsed.article.match(/^第(\d+)条$/);
+    if (numMatch) tokens.push(`第${cnNumber(Number(numMatch[1]))}条`);
+    for (const s of sentences) {
+      if (!variants.some((v) => s.includes(v))) continue;
+      if (!tokens.some((t) => s.includes(t))) continue;
+      if (INVALIDITY_HINT.test(s)) continue;
+      problems.push(
+        `answer: 引用了已标注失效的条文「${parsed.name}${parsed.article}」且未说明其已失效 —— 不得作为依据`,
+      );
+      break;
+    }
+  }
+  return problems;
 }

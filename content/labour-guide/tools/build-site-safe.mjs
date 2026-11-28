@@ -137,6 +137,14 @@ for (const c of chapters) c.legalBasis = normalizeCitations(c.legalBasis);
 for (const t of tools) t.legalBasis = normalizeCitations(t.legalBasis);
 for (const r of risks) r.legalBasis = normalizeCitations(r.legalBasis);
 for (const l of laws) l.articles = normalizeCitations(l.articles);
+// ---- 1c-2. 失效条号同样归一化 ----
+// ⚠ 已标注失效的条文**不得**作为依据引用(端口会把它们排除出 legalBasis 池),
+//   所以失效条号与有效条号必须是同一种格式 —— 否则排除逻辑会失效。
+for (const l of laws) {
+  if (Array.isArray(l.invalidArticles)) {
+    l.invalidArticles = normalizeCitations(l.invalidArticles);
+  }
+}
 
 // ---- 2. 图表: 只收重绘版, 并指向自绘 SVG ----
 const redrawn = read(path.join(ROOT, 'data', 'charts-redrawn.json'));
