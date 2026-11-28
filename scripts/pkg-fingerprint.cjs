@@ -61,6 +61,11 @@ const SKIP_DIRS = new Set([
 const SKIP_REL_DIRS = new Set([
   'public/docs',
   'content/labour-guide/assets/charts',
+  // ⚠ content/labour-guide/data (2026-11-28 版权整改):
+  //   抽取层, 含书内章节正文 —— 只有构建脚本读, 服务器运行时用不到, 不进交付包。
+  //   ⚠ 必须与 scripts/make-zip.cjs 的 EXCLUDE_REL_DIRS 完全一致,
+  //     否则「内容指纹一致」永远误报不匹配, 部署在第 4.5 步直接 err 停。
+  'content/labour-guide/data',
 ]);
 
 const SKIP_FILES = new Set([

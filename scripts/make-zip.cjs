@@ -62,6 +62,15 @@ const EXCLUDE_REL_DIRS = new Set([
   //   ✅ 自绘版式图 content/labour-guide/assets/charts-redrawn/ **不排除** ——
   //     那是我们自己的作品, 站点要用的就是它。
   'content/labour-guide/assets/charts',
+  // ⚠ content/labour-guide/data (2026-11-28 版权整改):
+  //   抽取层: 书内章节正文(chapters.json 987KB) + 图像理解中间产物(_extraction/),
+  //   合计约 2.5MB 的**出版物原文**。
+  //   为什么服务器上不需要它: 只有**构建脚本**读它(build-*.mjs), 构建在本机做;
+  //   运行时(ai/datasets.ts)读的是 datasets/1..4, 不碰 data/。
+  //   → 排除掉, 包里不留书内章节正文。
+  //   ⚠ datasets/1..4 **不排除** —— 那是 AI 端口的检索源, 运行时真的要用。
+  //   ⚠⚠ 打包端与指纹端必须同步改, 否则内容指纹永远对不上, 部署第 4.5 步直接 err 停。
+  'content/labour-guide/data',
 ]);
 const EXCLUDE_FILES = new Set([
   'build.log', 'compliance-saas.zip', 'package-lock.json.bak', '.git-commit-msg.txt',
