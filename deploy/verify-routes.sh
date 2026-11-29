@@ -107,6 +107,36 @@ verify_body_contains() {
   esac
 }
 
+# ⚠ 计数探针: 断言某个片段在页面里**至少出现 N 次**。
+#   用来区分"同一个东西出现一次"和"出现在该出现的所有位置上"——
+#   例如首页的 /labour-guide 入口有 3 处: 导航栏 / 法律合规左侧竖列 / 深色板块按钮。
+#   只查"页面含不含某个词"分辨不了这些: 深色板块的徽章里也写着「劳动用工实务库」,
+#   竖列入口被删了, "含这个词"照样绿。
+verify_body_min_count() {
+  local path="$1"
+  local needle="$2"
+  local min="$3"
+  local body=""
+  local i=0
+  while [ $i -lt 3 ]; do
+    body=$(curl -s "${BASE}${path}" || true)
+    case "$body" in
+      *"$needle"*) break ;;
+    esac
+    i=$((i+1))
+    sleep 2
+  done
+  local n
+  n=$(printf '%s' "$body" | grep -o -F -- "$needle" | wc -l | tr -d ' ')
+  if [ "$n" -ge "$min" ]; then
+    echo -e "  ${GREEN}✓${NC} ${path} 含「${needle}」×${n} (≥${min})"
+    PASS=$((PASS+1))
+  else
+    echo -e "  ${RED}✗${NC} ${path} 含「${needle}」×${n} (期望 ≥${min})"
+    FAIL=$((FAIL+1))
+  fi
+}
+
 echo "验证目标: ${BASE}"
 # --- 公开页面 ---
 verify_path "/" 200
@@ -129,6 +159,10 @@ verify_path "/labour-guide/p1c1" 200
 # ⚠ 首页主推位: 状态码 200 不代表板块真的渲染出来了 —— 首页 200 但「劳动用工实务库」
 #   那块没上线, 用户照样从首页摸不到库。所以要断言首页正文里确实有这段字。
 verify_body_contains "/" "劳动用工实务库"
+# ⚠ 左侧竖列入口: 光看"含「劳动用工实务库」"分辨不出竖列在不在(深色板块的徽章也有这几个字)。
+#   竖列入口在页面上会多出一个 /labour-guide 链接 → 全站首页应该有 3 处:
+#   导航栏 / 法律合规左侧竖列 / 深色板块的「进入劳动用工实务库」按钮。
+verify_body_min_count "/" 'href="/labour-guide"' 3
 # 自绘流程图走 API 路由流式返回(不进 public/, 也不加交付包体积)
 verify_path "/api/labour-guide/chart/chart-01" 200
 # --- 劳动用工问答 API (2026-11-28 新增) ---
