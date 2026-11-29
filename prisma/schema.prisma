@@ -1,5 +1,5 @@
 // Prisma schema for compliance SaaS
-// Vercel 部署: PostgreSQL (推荐 Vercel Postgres / Neon / Supabase)
+// 生产: PostgreSQL (Vercel Postgres / Neon / Supabase / 腾讯云 PG)
 // 本地开发: 也可以用本地 Postgres; 若要继续用 SQLite, 把 provider 改回 "sqlite" + DATABASE_URL=file:./prisma/dev.db
 
 generator client {
@@ -19,13 +19,14 @@ model User {
   email         String    @unique
   emailVerified DateTime?
   image         String?
-  password      String? // 邮箱密码登录(自实�?NextAuth Credentials)
+  password      String? // 邮箱密码登录 (NextAuth Credentials)
   phone         String?   @unique
-  wechatOpenid  String?   @unique // 微信开放平�?openid(扫码登录)
+  wechatOpenid  String?   @unique // 微信开放平台 openid (扫码登录)
   wechatUnionid String?   @unique
-  miniOpenid    String?   @unique // 微信小程�?openid
-  companyName   String?
-  industryCode  String? // 行业代码,用于方法论引�?  role          String    @default("USER") // USER | ADMIN | SUPER_ADMIN
+  miniOpenid    String?   @unique // 微信小程序 openid
+  companyName String?
+  industryCode  String? // 行业代码
+  role          String    @default("USER") // USER | ADMIN | SUPER_ADMIN
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -39,6 +40,12 @@ model User {
   cmsRevisions  CmsRevision[]
   aiConversations AiConversation[]
   contractReviews ContractReview[]
+  legalDocuments  LegalDocument[]
+  caseAnalyses    CaseAnalysis[]
+  aiUsageDaily    AiUsageDaily[]
+  financeModels   FinanceModel[]
+  financeModelRuns FinanceModelRun[]
+  trackEvents     TrackEvent[]
 }
 
 model Account {
@@ -84,7 +91,7 @@ model Subscription {
   userId              String
   user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   planCode            String // ANNUAL_PACK | TRIAL
-  status              String // ACTIVE | EXPIRED | CANCELLED | PENDING
+  status String // ACTIVE | EXPIRED | CANCELLED | PENDING
   startedAt           DateTime  @default(now())
   expiresAt           DateTime
   cancelledAt         DateTime?
@@ -92,12 +99,37 @@ model Subscription {
   wechatOrderNo       String?   @unique
   wechatTransactionId String?   @unique
   paidAt              DateTime?
-  paidAmountCents     Int? // �?  // 含模块清�?JSON),�? ["labour","contract"]
+  paidAmountCents     Int? // 实付金额(分)
+  creditCents         Int     @default(0) // 抵扣金额(分), 由体验包升级年包产生
+  fromSubId           String? // 抵扣来源订阅 ID
   includedModulesJson String    @default("[]")
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
   @@index([userId, status])
+}
+
+// =====================================================
+// 退款记录
+// =====================================================
+// 为什么要有这张表:
+//   微信的退款结果通知会**重复投递**, 而且可能有多笔(先退一部分, 再退剩下的)。
+//   `outRefundNo` 唯一 → 同一笔退款只记一次, 重复投递插不进来 → 累计退款额不会被算重。
+//   累计已退金额直接**从这张表求和**得到(不另存字段), 避免两份数据源对不上。
+model Refund {
+  id             String    @id @default(cuid())
+  outRefundNo    String    @unique // 商户退款单号 —— 幂等键
+  refundId       String? // 微信退款单号
+  outTradeNo     String // 原支付订单号
+  subscriptionId String? // 对应的订阅
+  userId         String? // 对应的用户
+  amountCents    Int // 本次退款金额(分)
+  status         String // SUCCESS | ABNORMAL | CLOSED | CHANGE | UNKNOWN
+  createdAt      DateTime  @default(now())
+
+  @@index([outTradeNo])
+  @@index([userId])
+  @@index([subscriptionId])
 }
 
 // =====================
@@ -106,10 +138,11 @@ model Subscription {
 model Module {
   id          String   @id @default(cuid())
   slug        String   @unique // labour | contract | tax (future)
-  name        String
+  name String
   description String
   category    String // labour | contract | tax | data | finance
-  iconName    String? // lucide 图标�?  orderIndex  Int      @default(0)
+  iconName String? // lucide icon name
+  orderIndex  Int      @default(0)
   enabled     Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -126,7 +159,7 @@ model ModuleVersion {
   moduleId    String
   module      Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   version     String // v1.0.0
-  changelog  String
+  changelog String
   publishedAt DateTime @default(now())
   isActive    Boolean  @default(false)
 
@@ -137,15 +170,29 @@ model ChecklistItem {
   id            String   @id @default(cuid())
   moduleId      String
   module        Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
-  chapter       String // 第几�?  chapterTitle  String
+  chapter       String // chapter number
+  chapterTitle  String
   orderIndex    Int
   title         String // 审核事项
-  keyPoints     String // 审核要点
+  keyPoints String // 审核要点
   legalBasis    String // 法律依据(JSON 数组,适配多部法律)
-  riskLevel     String // HIGH | MID | LOW
-  // 方法论引擎字�?  impactKey     String? // 量化引擎 key:�?'overtime_pay_underpay'
+  riskLevel String // HIGH | MID | LOW
+  // ⚠ 行业归属 (2026-11-27 行业风险类型化改造)
+  //   '' = 通用项 —— 所有行业都显示(现有 79 项一条不删)
+  //   'catering' 等 = 该行业专属项 —— 只在选了该行业的审核里出现
+  //
+  //   ⚠ 为什么是**单值**而不是数组:
+  //     一条审核项只归一个行业, 文案要针对行业定制
+  //     (「餐饮门店的排班」和「制造车间的排班」不是同一回事);
+  //     单值可直接走索引 where: { industryScope: { in: ['', code] } },
+  //     不会像 contains 那样把 'retail' 误匹配成 'retailer'。
+  //
+  //   合法取值见 src/lib/industry-codes.ts 的 INDUSTRY_CODES。
+  industryScope String @default("")
+  // impact engine fields
+  impactKey     String? // 量化引擎 key, e.g. 'overtime_pay_underpay'
   impactFormula String? // 公式:loss_per_year = base_salary * 0.5 * 12
-  // 动态表�?schema(JSON)
+  // 动态表单 schema(JSON)
   answerSchema  String   @default("{}")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -153,6 +200,8 @@ model ChecklistItem {
   answers AuditAnswer[]
 
   @@index([moduleId, chapter, orderIndex])
+  // 按行业筛审核项用(审核页: where: { moduleId, industryScope: { in: ['', code] } })
+  @@index([moduleId, industryScope])
 }
 
 // =====================
@@ -169,9 +218,10 @@ model AuditRun {
   startedAt       DateTime @default(now())
   completedAt     DateTime?
   // 行业假设(方法论量化所需)
-  revenueCents    Int? // 年营�?�?
-  grossMargin     Float? // 毛利�?  headcount       Int? // 员工�?  industryCode    String?
-
+  revenueCents Int? // 年营�?�?
+  grossMargin     Float? // 毛利�?
+  headcount Int? // 员工数
+  industryCode    String?
   answers   AuditAnswer[]
   report    Report?
 
@@ -187,10 +237,9 @@ model AuditAnswer {
   // 用户回答(对应 answerSchema 动态表�?
   answerJson      String   @default("{}")
   // 量化引擎计算结果
-  impactCents     Int? // 风险折算的现金损�?�?
+  impactCents Int? // 风险折算的现金损�?�?
   impactNarrative String? // 文字解释
-  computedAt      DateTime?
-
+  computedAt DateTime?
   @@unique([runId, itemId])
 }
 
@@ -203,12 +252,16 @@ model Report {
   moduleId    String
   module      Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   // 报告内容
-  summaryJson String // 高管摘要结构化数�?  // 量化汇�?  totalImpactCents   Int    @default(0)
+  summaryJson String // 高管摘要结构化数据
+  // 量化汇总
+  totalImpactCents   Int    @default(0)
   highRiskCount      Int    @default(0)
   midRiskCount       Int    @default(0)
   lowRiskCount       Int    @default(0)
-  // 评级:�?�?�?  rating       String
-  // 行业方法论视角下的额外指�?  revenueImpactPct  Float?
+  // 评级:红/黄/绿
+  rating String
+  // 行业方法论视角下的额外指标
+  revenueImpactPct  Float?
   profitImpactPct   Float?
   generatedAt  DateTime @default(now())
 
@@ -224,13 +277,71 @@ model Document {
   reportId     String?
   report       Report?  @relation(fields: [reportId], references: [id], onDelete: SetNull)
   // 底稿 / 摘要 / 完整报告
-  docType      String // WORKING | SUMMARY | FULL
+  docType String // WORKING | SUMMARY | FULL
   format       String // PDF | DOCX
-  storageKey   String // 对象存储 key / 本地路径
+  storageKey String // 对象存储 key / 本地路径
   sizeBytes    Int?
   generatedAt  DateTime @default(now())
 
   @@index([userId, docType])
+}
+
+// =====================
+// 财务模型 (2026-11-14)
+// =====================
+// 客户只录入/导入原始经营数据, 平台负责算经营状况。
+//
+// 设计:
+//   FinanceModel      = 当前状态(可编辑的「活文档」)
+//   FinanceModelRun   = 每次计算的结果快照(留痕, 便于回看"上次算出来是什么")
+//
+// 为什么 Run 要留快照:
+//   假设值是会被改的(改增长率、改预测年数)。只存最新结果的话,
+//   用户三个月后回来看"我上次算的那个数"就没了, 也无法解释诊断结论怎么来的。
+model FinanceModel {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String   @default("我的财务模型")
+  // 金额单位: 元 | 万元 | 亿元 (只影响展示, 引擎内部单位无关)
+  unit      String   @default("元")
+  // 历史年份, 如 ["2022","2023","2024"]
+  yearsJson String   @default("[]")
+  // 科目 → 年份 → 金额: { "revenue": { "2023": 12000000 } }
+  valuesJson String  @default("{}")
+  // 预测假设: { "forecast_years": 3, "window": 5, "revenue_growth": "auto" }
+  assumptionsJson String @default("{}")
+  createdAt DateTime @default(now())
+  // ⚠ 2026-11-18: 必须带 @updatedAt —— 否则 Prisma 不会自动刷新它,
+  //   而「我的财务模型」列表是 orderBy updatedAt desc 排的
+  //   → 少了它, 列表排的其实是「最先创建的」, 不是「最近改的」。
+  updatedAt DateTime @default(now()) @updatedAt
+
+  runs FinanceModelRun[]
+
+  @@index([userId, updatedAt])
+}
+
+model FinanceModelRun {
+  id        String       @id @default(cuid())
+  modelId   String
+  model     FinanceModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // light = 简表分析, full = 三表联动
+  mode      String       @default("light")
+  // 关键指标摘要(看板卡片用)
+  summaryJson String     @default("{}")
+  // 引擎完整结果(逐年三表 + 指标 + 比率 + 校验)
+  resultJson  String
+  // 诊断结论
+  diagnosticsJson String @default("[]")
+  // 三表是否闭环(资产 = 负债 + 权益)
+  balanceOk   Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([modelId, createdAt])
+  @@index([userId, createdAt])
 }
 
 // =====================
@@ -286,7 +397,8 @@ model AiConversation {
   id        String   @id @default(cuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String   // 自动从首条消息截�?  createdAt DateTime @default(now())
+  title     String   // 自动从首条消息截取
+  createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   messages AiChatMessage[]
@@ -299,8 +411,7 @@ model AiChatMessage {
   conversationId String
   conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   role           String // user | assistant
-  content        String
-  // 关联到报�?审核(可�? �?AI 回答有上下文)
+  content String // 关联到报�?审核(可�? �?AI 回答有上下文)
   relatedReportId String?
   relatedRunId    String?
   tokensIn        Int?
@@ -318,18 +429,184 @@ model ContractReview {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   // 批量审阅�? 一�?batchId 关联多条
-  batchId   String?
+  batchId String?
   fileName  String
   fileSize  Int
   fileKind  String // docx | pdf | text | image
-  pages     Int?
+  pages Int?
   textLength Int
   reviewJson String  // 完整 AI 审阅 JSON
-  rating     String?
+  contractText String? // 合同原文, 导出带修订模式的 docx 时需要
+  rating String?
   riskCount  Int     @default(0)
   impactCents Int    @default(0)
   createdAt  DateTime @default(now())
 
   @@index([userId, createdAt])
   @@index([batchId])
+}
+
+// =====================
+// 要素式诉状 + 文书起草 + 案件分析
+// =====================
+model LegalTemplate {
+  id          String   @id @default(cuid())
+  category    String   // civil | admin | criminal | execution | state-compensation | ip | maritime | environmental
+  subCategory String   // 离婚 / 民间借贷 / 买卖合同 等
+  name        String   // 显示名
+  slug        String   @unique
+  description String
+  // 表单 schema: [{ key, label, type, required, options, placeholder, hint, group }]
+  formSchema  String   // JSON
+  // AI prompt 模板, 用 {{key}} 替换
+  promptTemplate String
+  iconName    String?  // lucide icon
+  orderIndex  Int      @default(0)
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  documents LegalDocument[]
+
+  @@index([category, orderIndex])
+}
+
+model LegalDocument {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateId   String?
+  template     LegalTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  title        String
+  // 表单填写内容 (JSON)
+  formData     String   @default("{}")
+  // AI 生成的文书
+  generatedText String?
+  // 关联 docx 存储 key (本地路径 / 对象存储)
+  docxStorageKey String?
+  // 类型: yaosu(要素式) | draft(文书起草) | case_analysis(案件分析)
+  docType      String
+  status       String   @default("COMPLETED") // COMPLETED | FAILED | GENERATING
+  tokensIn     Int?
+  tokensOut    Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  caseAnalyses CaseAnalysis[]
+
+  @@index([userId, docType, createdAt])
+}
+
+model CaseAnalysis {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // 输入
+  caseDescription String
+  caseType        String? // 案由
+  // 输出 (JSON): { overview, similarCases, legalBasis, strategy }
+  resultJson      String
+  // 关联的我的文书
+  documentId   String?
+  document     LegalDocument? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  // 是否使用真实判例 (备案通过后切换)
+  realDatabase  Boolean  @default(false)
+  tokensIn     Int?
+  tokensOut    Int?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// =====================
+// AI 日配额 (2026-11-08, 问题 #5)
+// =====================
+// 目的: 给「会烧 LLM 额度」的接口加一道**账号级**的每日次数上限。
+//
+// 为什么不用内存计数:
+//   生产是 PM2 cluster (instances: max), 每个 worker 进程各有一份内存,
+//   内存计数会被放大 N 倍 —— 限流形同虚设。写进数据库才是跨进程一致的。
+//
+// 为什么必须有:
+//   订阅门禁 (#1) 只解决「过期账号能不能用」, 解决不了「有效账号能不能无限刷」。
+//   一个付费账号(甚至一个试用账号)被脚本化调用, 一样能把 LLM 额度烧穿。
+//
+// day 存 YYYY-MM-DD (本地时区), 配合 @@unique([userId, day]) 做幂等累加。
+model AiUsageDaily {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day       String   // YYYY-MM-DD
+  calls     Int      @default(0) // 已消耗的 LLM 调用次数(带权重)
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@unique([userId, day])
+  @@index([day])
+}
+
+// =====================
+// 转化漏斗埋点 (2026-11-14)
+// =====================
+// 目的: 给「引流获客 + 转化率分析」打地基。
+// 现在还没有投放渠道, 但漏斗必须**先有数据**, 等渠道一开就能对比。
+//
+// 设计取舍:
+//   - 不存 IP。IP 是个人信息, 且生产已有 RateLimit 表按 IP 计数, 没必要再存一份。
+//   - 不存 PII。props 里绝不放邮箱 / 公司名 / 手机号。
+//   - visitorId 是浏览器里的随机串, 用来把「登录前的匿名行为」和「登录后」串起来,
+//     它不与任何身份绑定, 也不跨设备。
+//   - day 存 YYYY-MM-DD, 按天聚合不用做日期运算(同 AiUsageDaily 的做法)。
+//   - userId 可空: 落地页访客还没注册, 事件也要能记。
+//
+// 事件名字典在 src/lib/track-events.ts(单一数据源), 漏斗定义也在那里。
+model TrackEvent {
+  id        String   @id @default(cuid())
+  event     String   // 事件名, 见 src/lib/track-events.ts
+  day       String   // YYYY-MM-DD
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  visitorId String?  // 匿名访客标识(浏览器随机 cookie)
+  path      String?  // 页面路径
+  slug      String?  // 模块 slug
+  source    String?  // utm_source
+  medium    String?  // utm_medium
+  campaign  String?  // utm_campaign
+  referrer  String?
+  propsJson String   @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([event, day])
+  @@index([userId, createdAt])
+  @@index([visitorId, createdAt])
+  @@index([day])
+}
+
+// =====================
+// IP 频率限制计数 (2026-11-08, 问题 #5)
+// =====================
+// 固定窗口计数: key = `${scope}:${ip}`, windowStart = 窗口起点, count = 窗口内计数。
+// 放数据库而不是内存: 生产是 PM2 cluster 多实例, 内存计数会被放大 N 倍。
+model RateLimit {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  count       Int      @default(0)
+  windowStart DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([windowStart])
+}
+
+// =====================
+// 图形验证码 (2026-11-08, 问题 #5)
+// =====================
+// 答案只存 SHA-256 哈希, 校验通过即删除 → 天然一次性, 且跨进程安全。
+model Captcha {
+  id         String   @id
+  answerHash String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([expiresAt])
 }
