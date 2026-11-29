@@ -28,8 +28,14 @@ export type ChatFn = (
 export type PortRunResult<O> = {
   ok: boolean;
   output?: O;
-  /** validate 报出的问题; 空数组 = 通过 */
+  /** validate 报出的**硬问题**; 空数组 = 通过。硬问题非空 = ok:false = 422 */
   problems: string[];
+  /**
+   * softIssues 报出的**软问题**(措辞不到位/答得不全)。
+   * ⚠ 软问题**不会**让 ok 变成 false —— 它只用来触发一次自修复重试。
+   *   重试后仍有软问题, 答案**照常返回**。
+   */
+  softIssues?: string[];
   /** 本次用到的原文依据(供审计/展示引用) */
   sources: SourceRef[];
   /** 原始模型输出(便于排查) */
@@ -74,8 +80,12 @@ export type RunPortOptions<I = unknown> = {
    * ⚠ 最多重试 **1 次**(内部用 `_repaired` 标记, 不会递归失控)。
    *   重试会**再调一次模型**, 但**不额外扣用户配额** —— 那次失败是我们的责任。
    * ⚠ 重试**仍然经过 beforeSend**: 出口断言每次都跑, 修复不会绕过守门。
+   *
+   * ⚠ 2026-11-29: 回调签名扩成 `(problems, softIssues)`。
+   *   problems = **硬问题**(validate 报的, 会导致 422);
+   *   softIssues = **软问题**(措辞类, 不会导致 422, 只是让模型再答一遍更清楚)。
    */
-  repair?: (problems: string[]) => I | null;
+  repair?: (problems: string[], softIssues: string[]) => I | null;
 };
 
 export async function runPort<I, O>(
@@ -109,23 +119,27 @@ export async function runPort<I, O>(
     const problems = [`模型输出不是合法 JSON: ${(e as Error).message}`];
     if (opts.throwOnInvalid) throw new Error(problems.join('; '));
     // ⚠ JSON 坏掉也是**可修复**的 —— 同样把问题回喂给模型重答一次。
-    const repaired = await tryRepair(port, input, opts, problems);
+    const repaired = await tryRepair(port, input, opts, problems, []);
     if (repaired) return repaired;
     return { ok: false, problems, sources: context.sources, raw, context };
   }
 
   const problems = port.validate(output, context);
+  // ⚠ 软问题(措辞类) —— **不判红**, 只用来触发一次自修复重试。
+  //   重试后仍有软问题, 下面的 ok 仍然是 true(硬问题为空), 答案照常返回。
+  const softIssues = port.softIssues ? port.softIssues(output, context) : [];
   if (problems.length && opts.throwOnInvalid) {
     throw new Error(`端口 ${port.id} 校验不通过:\n- ${problems.join('\n- ')}`);
   }
-  if (problems.length) {
-    const repaired = await tryRepair(port, input, opts, problems);
+  if (problems.length || softIssues.length) {
+    const repaired = await tryRepair(port, input, opts, problems, softIssues);
     if (repaired) return repaired;
   }
   return {
     ok: problems.length === 0,
     output,
     problems,
+    softIssues,
     sources: context.sources,
     raw,
     context,
@@ -142,11 +156,12 @@ async function tryRepair<I, O>(
   input: I,
   opts: RunPortOptions<I>,
   problems: string[],
+  softIssues: string[],
 ): Promise<PortRunResult<O> | null> {
   if (!opts.repair) return null;
   // ⚠ 只重试一次: 用一个内部标记, 防止 repair 回调本身再触发 repair。
   if ((input as { _repaired?: boolean })._repaired) return null;
-  const nextInput = opts.repair(problems);
+  const nextInput = opts.repair(problems, softIssues);
   if (!nextInput) return null;
   const marked = { ...(nextInput as object), _repaired: true } as I;
   return runPort(port, marked, { ...opts, repair: undefined });

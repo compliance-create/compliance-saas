@@ -112,6 +112,14 @@ export type PortPromptContext = {
    *   两者决定要不要做档位校验(否则正常问题会被误判成 422)。
    */
   question?: string;
+  /**
+   * 依据材料里的**禁止性结论**(2026-11-29 新增, 展示层端口用)。
+   * ⚠ 为什么要单独带出来: 「不满三个月的合同不得约定试用期」这类结论在
+   *   【依据材料】里只是一句话, 模型漏掉它**不会**被 validate 判红
+   *   (判红 = 整条回答 422 = 功能不可用), 但漏掉对短合同的用户很要紧。
+   *   → 放进 ctx 是为了**软检查**: 检出漏写 → 触发自修复重试 → 重写一遍。
+   */
+  prohibitions?: string[];
 };
 
 export type PortDefinition<I, O> = {
@@ -122,6 +130,19 @@ export type PortDefinition<I, O> = {
   buildContext: (input: I) => PortPromptContext;
   rules: string[];
   validate: (output: O, ctx: PortPromptContext) => string[];
+  /**
+   * ⚠ **软检查**(2026-11-29 新增, 可选)。
+   *
+   * 与 validate 的分工:
+   *   · validate  -> **硬问题**: 事实错/自相矛盾/编造 -> 判红 -> 422
+   *   · softIssues -> **软问题**: 措辞不到位/答得不全 -> **不判红**,
+   *     只用来触发一次自修复重试; 重试后仍有问题也**照常返回答案**。
+   *
+   * ⚠ 为什么不把软问题塞进 validate:
+   *   措辞不顺不是"不可用"。判红会把一个好答案变成 422 ——
+   *   误伤的代价远大于漏放(2026-11-28 已经吃过一次这个亏)。
+   */
+  softIssues?: (output: O, ctx: PortPromptContext) => string[];
 };
 
 /** 金额编造探测: 输出里出现"¥/￥/万元/元/万/亿 + 数字"就报出来 */

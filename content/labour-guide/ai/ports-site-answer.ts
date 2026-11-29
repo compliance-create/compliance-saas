@@ -529,6 +529,176 @@ export function isTierQuestion(question: string): boolean {
   return /最长|最多|上限|多久|多长时间|多长|最久|最高|几个月|多几个月/.test(String(question ?? ''));
 }
 
+// =====================================================
+// 措辞一致性 —— 软问题检查 (2026-11-29)
+// =====================================================
+// ⚠⚠ 为什么单独搞一层「软问题」, 而不是塞进 validate:
+//   validate 判红 = 整条回答 422 = **用户什么也拿不到**(功能不可用)。
+//   措辞不顺、漏写一条禁止性结论 —— 这些是"可修复"的问题, 不是"不可用"。
+//   → 判红会把好答案变成 422, 误伤代价远大于漏放(2026-11-28 已吃过这个亏)。
+//   → 所以: **软问题不判红**, 只用来触发一次自修复重试; 重试后仍有问题也照常返回。
+//
+// ⚠ 提示词里的「第一句必须是取决于」与「禁止性结论也要一并写」此前**只写在 rules 里**,
+//   validate 的 10 条检查一条都没管 —— 模型没照做时无人拦截, 守卫照样全绿。
+//   本模块就是那两条规则的**机械 counterpart**。
+// =====================================================
+
+/**
+ * 条件限定语 —— 答案里出现这些, 说明它已经说清"取决于什么"。
+ * ⚠ 只收**真正的条件措辞**, 不收"分档""具体如下"这类弱信号 ——
+ *   弱信号会让"上限 + 完整分档"的答案也被误报。
+ */
+const CONDITION_MARKER =
+  /(取决于|视合同期限|视期限|视情况|以合同期限为准|按合同期限|根据合同期限|以期限为准|按期限长短)/;
+
+/** 禁止性措辞 */
+const PROHIBITION_KEYWORD = /(不得|不能|不可以|不允许|禁止|无权)/;
+
+/**
+ * 软检查一次最多带多少条禁止性结论。
+ * ⚠ 软问题会整条进重试提示语 —— 条数太多会把提示语淹没, 也放大误报面。
+ */
+export const MAX_PROHIBITIONS = 6;
+
+/**
+ * 从**材料**里抽出"禁止性结论"的分句。
+ *
+ * ⚠⚠ 只喂**表现(issue)**文本, ���**不喂建议动作(action)**:
+ *   action 里会出现"把禁止约定试用期的几种情形写进合同审核要点"这种**元叙述** ——
+ *   它提到"禁止", 但它不是一条法律结论, 拿它去要求模型复述会得到莫名其妙的重试。
+ *   (实测 2026-11-29: 这正是第一版抽取会误报的地方。)
+ */
+export function extractProhibitions(issueTexts: string[]): string[] {
+  const out: string[] = [];
+  for (const t of issueTexts) {
+    for (const raw of String(t ?? '').split(/[；;。！!？?\n]/)) {
+      const c = raw.trim();
+      if (!c) continue;
+      // ⚠ 必须"禁止性动词 + 后续内容"才算结论; 孤零零一个"禁止"不算
+      if (!/(不得|不能|不可以|不允许|禁止|无权)[^，。；;、]{2,24}/.test(c)) continue;
+      out.push(c);
+    }
+  }
+  return [...new Set(out)];
+}
+
+/** 这条禁止性结论, 在答案里算不算写到了 */
+function prohibitionCovered(answer: string, clause: string): boolean {
+  const a = answer.replace(/\s+/g, '');
+  const c = clause.replace(/\s+/g, '');
+  // 路径① 核心动词短语原样出现(允许模型换个主语/换数字)
+  const after = c.replace(/^.*?(不得|不能|不可以|不允许|禁止|无权)/, '');
+  if (after.length >= 3 && a.includes(after)) return true;
+  // 路径② 换了说法: 数字 + 禁止性措辞 都在答案里
+  if (PROHIBITION_KEYWORD.test(a)) {
+    const nums = c.match(/[零一二两三四五六七八九十百]{1,3}(?=个月|年|天|日|周)|(?<=[^\d])\d+(?=[^\d])/g);
+    if (nums && nums.some((n) => a.includes(n))) return true;
+  }
+  return false;
+}
+
+/**
+ * 答案里**第一个**"作为法律上限说出来的数字"的位置。
+ * ⚠ 与 extractLimitClaims 同一套口径: 标记后面必须紧跟数字才算上限声明。
+ *   所以"试用期最长取决于合同期限"里的"最长"**不算**上限声明(后面是"取决于")。
+ */
+function firstStrictClaimPos(answer: string): number {
+  const a = answer.replace(/\s+/g, '');
+  const re = /(最多|最长|至多|不得超过|不超过|不得多于|不得高于|上限)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(a))) {
+    const tail = a.slice(m.index + m[0].length, m.index + m[0].length + 14);
+    if (/^(?:为|是|在|得|即|最多|仅|只|应|该)?[零一二两三四五六七八九十百\d]+/.test(tail)) {
+      return m.index;
+    }
+  }
+  return -1;
+}
+
+/**
+ * 检出答案的**措辞问题**(软问题)。返回空数组 = 措辞没问题。
+ *
+ * ⚠⚠ 只在**通用档位问题**(问上限但没点具体合同期限)上生效 —— 见函数体里的说明。
+ *
+ * 检三类:
+ *   ① 上限式导语: 先给一个最大值, 再说"取决于什么"。
+ *      规则原文:「第一句必须是"取决于<条件>"…只写"最长为X"属于错答」。
+ *      生产实测(2026-11-29)的实际形态:
+ *        「试用期最长为六个月，取决于合同期限：三个月以上、不满一年的最长一个月；…」
+ *        —— 限定语与上限同句、内容完整, 但顺序把上限放在了最前面。
+ *   ①b 压根没说这个上限取决于什么(材料有 ≥2 档时)。
+ *   ② 漏写禁止性结论: 材料里写了"不得约定", 答案里没写。
+ *      ⚠ 禁止性结论只取**同一条既写了档位上限的材料**里的那些,
+ *        否则问"产假最长多少天"也会被要求复述陪产假条款(实测误报)。
+ */
+export function detectToneIssues(answer: string, ctx: PortPromptContext): string[] {
+  const issues: string[] = [];
+  const a = String(answer ?? '').replace(/\s+/g, '');
+  if (!a) return issues;
+
+  const question = ctx.question ?? '';
+  const qDurations = extractQuestionDurations(question);
+  // ⚠⚠ **通用档位问题** = 问上限/多久, 但**没有**点具体合同期限。
+  //   三类措辞检查**全部**挂在这个闸下:
+  //   · 问"一年期合同试用期最长多久"时, 答案只需给"一年以上、不满三年"那一档,
+  //     要求它写"取决于合同期限"(①/①b)或复述禁止性结论(②)都是**过度要求** ——
+  //     实测(2026-11-29)正是这么误报过一次。
+  //   · 提示词里对应的两条要求也只在通用档位场景下成立:
+  //     rule「第一句必须是取决于<条件>」与 rule「问题里出现具体期限时先说明落在哪一档」
+  //     是**互斥场景**, 不是同一场景的两种说法。
+  const isGeneralTierQuestion = isTierQuestion(question) && qDurations.length === 0;
+  if (!isGeneralTierQuestion) return issues;
+
+  // ---------- 材料自己的档位上限(归一化口径与数字白名单一致) ----------
+  const tierLimits = (ctx.tierTable ?? []).filter((t) => t.limitMonths != null);
+  const tierLimitTokens = new Set(tierLimits.map((t) => t.limitToken));
+  /** 答案里出现的"作为上限说出来的"档位数字 */
+  const answerClaims = extractLimitClaims(a);
+  /** 答案里**确实在讲这个档位** = 出现了材料档位里的某个上限数字 */
+  const mentionsTierLimit = answerClaims.some((c) => tierLimitTokens.has(c.token));
+
+  // ---------- ① 上限式导语 ----------
+  const claimPos = firstStrictClaimPos(a);
+  const condPos = a.search(CONDITION_MARKER);
+  if (claimPos >= 0 && condPos >= 0 && claimPos < condPos) {
+    issues.push(
+      '第一句先给了上限(「最长/最多为X」), 再说「取决于什么」—— ' +
+        '请把条件限定语放到最前面, 形如「取决于合同期限: 三个月以上、不满一年的最长一个月; …」',
+    );
+  }
+
+  // ---------- ①b 压根没说这个上限取决于什么 ----------
+  // ⚠ 只在"材料确实有 ≥2 档上限"时才提 —— 材料只有一档时, 本来就没有"取决于什么"。
+  // ⚠ 答案里已经**逐档给了区间**的(形如"三个月以上不满一年的最长一个月")不报 ——
+  //   它已经让用户知道每档各有条件, 再逼它写"取决于"属于过度要求。
+  const answerTiers = extractTierStatements(a);
+  const answerHasInterval = answerTiers.some((t) => t.interval != null);
+  if (tierLimitTokens.size >= 2 && answerClaims.length > 0 && condPos < 0 && !answerHasInterval) {
+    issues.push(
+      '只给了一个上限, 没说它「取决于什么」—— 请先说清适用条件(如"取决于合同期限"), ' +
+        '再逐档列出各档上限',
+    );
+  }
+
+  // ---------- ② 漏写禁止性结论 ----------
+  // ⚠⚠ 再加两道闸, 少一道就会张冠李戴:
+  //   ① 只在**答案确实在讲这个档位**时查 —— 否则问"工资多久发一次"
+  //      也会被要求复述试用期条款, 那是跑题不是严谨;
+  //   ② 禁止性结论本身只来自**同一条既写了档位上限的材料**(见 buildContext)。
+  if (tierLimitTokens.size > 0 && mentionsTierLimit) {
+    for (const clause of ctx.prohibitions ?? []) {
+      if (!prohibitionCovered(a, clause)) {
+        issues.push(
+          `漏掉了依据材料里的禁止性结论「${clause}」—— 对短合同/特定情形, ` +
+            `「根本不能约定」比「最长几个月」更要紧, 请一并写上`,
+        );
+      }
+    }
+  }
+
+  return issues;
+}
+
 /**
  * 把一个法条的条号拆成「仍在生效」与「已标注失效」两组 —— **纯函数**。
  *
@@ -547,6 +717,48 @@ export function splitArticlesByValidity(law: {
     valid: articles.filter((a) => !invalidSet.has(a)),
     invalid: articles.filter((a) => invalidSet.has(a)),
   };
+}
+
+/**
+ * 自修复重试时, 回喂给模型的提示语。
+ *
+ * ⚠⚠ **硬问题与软问题必须分开说**:
+ *   对软问题说"未通过内容校验"会让模型以为**内容错了** —— 它可能因此把
+ *   本来正确的结论改错(比如把"最长六个月, 取决于合同期限"改成不含条件的版本)。
+ *   那比不改更糟。
+ *   → 硬问题说"未通过内容校验"; 软问题说"内容本身没有被判为错误, 只是措辞可以更好"。
+ *
+ * ⚠ 抽成**纯函数**是为了可测: 守卫与真模型回归都调它,
+ *   不用在路由里抄一遍 —— 抄一遍就会出现"路由抄漏了, 守卫却全绿"。
+ */
+export function buildRepairHint(problems: string[], softIssues: string[]): string {
+  const hard = Array.isArray(problems) ? problems : [];
+  const soft = Array.isArray(softIssues) ? softIssues : [];
+  const lines: string[] = [];
+  if (hard.length) {
+    lines.push('你上一条回答未通过内容校验, 原因如下:');
+    for (const p of hard) lines.push(`- ${p}`);
+  }
+  if (soft.length) {
+    if (hard.length) lines.push('');
+    lines.push('你上一条回答的措辞有以下可以改进的地方(内容本身没有被判为错误):');
+    for (const s of soft) lines.push(`- ${s}`);
+  }
+  lines.push('');
+  lines.push('请**重新完整回答**, 并遵守:');
+  lines.push('1) 逐档列出时**原样使用**【依据材料】里的区间限定语(如"三个月以上、不满一年"), 不要压缩成"不满一年""一至三年";');
+  lines.push('2) 问题里点了具体合同期限时, 先说明它落在哪一档(用【依据材料】里的原话), 再给那一档的上限;');
+  lines.push('3) 材料里分了几档就要列几档, 不要只给一个最大值;');
+  lines.push('4) 材料里写明的"不得约定"类结论也要一并写进去;');
+  lines.push('5) 回答"最长/最多/多久"这类问题时, **第一句先说条件限定语**(如"取决于合同期限:"), 再逐档给数值 —— 不要先把上限抛出来。');
+  // ⚠⚠ JSON 坏掉是**格式问题**, 不是内容问题 —— 只说"未通过内容校验"等于没告诉模型改什么。
+  //   实测(2026-11-29 真模型回归): 模型把 JSON 包在 ```json 代码块里、或在 JSON 后面又接了
+  //   别的文字, 解析直接失败; 重试时它会**原样重复**同样的坏格式 -> 白白再烧一次模型调用。
+  if (hard.some((p) => /不是合法 JSON/.test(p))) {
+    lines.push('6) **只输出一个 JSON 对象**(形如 {"answer":"...","sourceIds":[],"legalBasis":[]}), ');
+    lines.push('   不要用 ``` 代码块包起来, 不要在 JSON 前后写任何说明文字或 markdown 标题。');
+  }
+  return lines.join('\n');
 }
 
 export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput> = {
@@ -582,10 +794,26 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
     const sourceTexts: Record<string, string> = {};
     const blocks: string[] = [];
     const allowed: string[] = [];
+    // ⚠ 禁止性结论只从**表现(issue)**里抽 —— action 里是"元叙述"
+    //   (如"把禁止约定试用期的几种情形写进合同审核要点"), 不是法律结论。
+    //   实测(2026-11-29 全量扫描 37 条风险): issue 抽出的 21 条全是法律结论,
+    //   action 抽出的 9 条全是"把…写进…"这类程序描述。
+    const prohibitionTexts: string[] = [];
 
     for (const h of hits) {
       const r = h.risk;
       allowed.push(r.id);
+      // ⚠⚠ 只有**同一条材料里既写了档位上限、又写了禁止性结论**时,
+      //   才要求答案把两者都写出来。
+      //   理由: 「不满三个月的合同不得约定试用期」必须与「试用期上限分档」一起讲,
+      //   但它跟"产假多少天""年终奖能不能发"毫无关系。
+      //   实测(2026-11-29 全量扫描): issue 里能抽出 21 条禁止性分句,
+      //   其中绝大多数属于**别的维度**(如"单位无权单方面否定员工的休假权利")——
+      //   不加这道闸, 问"产假最长多少天"也会被要求复述陪产假条款 = 张冠李戴。
+      const hitTier = extractTierStatements(`${r.topic} ${r.issue}`);
+      if (hitTier.some((t) => t.limitMonths != null)) {
+        prohibitionTexts.push(r.issue);
+      }
       // ⚠ 照抄检测的基准 = **展示层自己的文本**(我们自己的话, 照抄不侵权)
       sourceTexts[r.id] = `${r.topic} ${r.issue} ${r.action}`;
       sources.push({
@@ -762,7 +990,29 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
       chapterIds,
       tierTable,
       question: input.question,
+      // ⚠ 禁止性结论 = 软检查的**唯一**基准。
+      //   只从命中条目的**表现(issue)**里抽(action 是元叙述, 抽了会误报)。
+      //   限量 6 条: 软问题会整条进重试提示语, 太多会让提示语淹没重点,
+      //   也把误报面放大 —— 命中前 6 条已经是相关度最高的那几条。
+      prohibitions: extractProhibitions(prohibitionTexts).slice(0, MAX_PROHIBITIONS),
     };
+  },
+
+  /**
+   * ⚠ **软问题**(措辞一致性)—— **不判红**, 只触发一次自修复重试。
+   *
+   * ⚠⚠ 为什么这两条要单独做一层:
+   *   端口 rules 里写着「第一句必须是『取决于<条件>』」「材料里的禁止性结论也要一并写」,
+   *   但 validate 的 10 条检查**一条都没管** —— 模型没照做时守卫照样全绿。
+   *   (这正是"规则写在提示词里 = 建议, 不是机械保障"的典型案例。)
+   *
+   * ⚠⚠ 为什么**不**放进 validate:
+   *   措辞不到位 ≠ 不可用。判红 = 整条回答 422 = 用户什么也拿不到。
+   *   误伤代价远大于漏放 —— 所以软问题只用来**让模型重答一遍**,
+   *   重试后仍有问题也照常返回答案。
+   */
+  softIssues(output: SiteAnswerOutput, ctx: PortPromptContext): string[] {
+    return detectToneIssues(output.answer ?? '', ctx);
   },
 
   validate(output: SiteAnswerOutput, ctx: PortPromptContext) {
