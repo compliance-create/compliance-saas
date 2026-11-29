@@ -35,6 +35,10 @@
  *     ⑭ 前端组件打错地址/页面不渲染 -> 必须报红(防"假上线")
  *     ⑮ 守卫放行时假模型**会被调用**(对照组, 证明 fail closed 那条不是恒绿)
  *     ⑯ 去掉失效标记后条号回到有效组 -> 证明失效排除**由标记驱动**, 不是写死的
+ *   2026-11-29 新增(措辞一致性软检查):
+ *     ⑰ 措辞问题**不判红** -> 只触发一次自修复重试, 重试后仍有问题也照常返回答案
+ *     ⑱ 硬问题**仍然**判红 -> 证明软通道没把硬通道一起放行
+ *     ⑲ 软检查被换成恒空桩 / 丢掉 softIssues 参数 / 改从 action 抽禁止性结论 -> 必须报红
  *
  * ⚠ 为什么自己编译 TS:
  *   本机 tsx 的 esbuild 二进制平台不匹配, 跑不起来。
@@ -267,6 +271,106 @@ function checkFrontendWiring(compSrc, pageSrcs) {
   return problems;
 }
 
+/**
+ * 端口的**软检查**必须真的接上, 而且不能是恒空桩。
+ *
+ * ⚠⚠ 为什么单独查:
+ *   「规则写在提示词里 = 建议, 只有写进检查的才是机械保障」。
+ *   上一轮实测: 提示词里明明白白写着「第一句必须是『取决于<条件>』」,
+ *   validate 的 10 条检查却**一条都没管** —— 模型没照做时守卫照样全绿。
+ *   所以"挂了 softIssues 但函数体是 `return []`"和"没挂"必须同样报红。
+ *
+ * @param {string} portSrc 端口源码
+ * @returns {string[]} 问题清单
+ */
+function checkSoftIssuesWiring(portSrc) {
+  const problems = [];
+  const s = stripComments(portSrc);
+  const m = s.match(/\n\s*softIssues\s*\([\s\S]*?\)\s*:\s*string\[\]\s*\{([\s\S]*?)\n\s*\},/);
+  if (!m) {
+    problems.push('端口没有挂 softIssues(措辞软检查)');
+    return problems;
+  }
+  if (!/detectToneIssues\s*\(/.test(m[1])) {
+    problems.push('softIssues 没有调用 detectToneIssues —— 挂了但没干活(恒空桩)');
+  }
+  return problems;
+}
+
+/**
+ * 适配层的 repair 回调必须**同时**接收硬问题与软问题。
+ * @param {string} llmSrc 适配层源码
+ * @returns {string[]} 问题清单
+ */
+function checkRepairSignature(llmSrc) {
+  const s = stripComments(llmSrc);
+  const m = s.match(/repair\?\s*:\s*\(([^)]*)\)\s*=>/);
+  if (!m) return ['适配层里找不到 repair 回调的签名'];
+  const problems = [];
+  if (!/problems/.test(m[1])) problems.push('repair 回调没有接收 problems(硬问题)');
+  if (!/softIssues/.test(m[1])) problems.push('repair 回调没有接收 softIssues(软问题)');
+  return problems;
+}
+
+/**
+ * 路由的 repair 回调必须把硬/软问题**分开提示**。
+ *
+ * ⚠ 为什么: 对软问题说"未通过内容校验"会让模型以为内容错了,
+ *   可能反而把正确的结论改错 —— 那比不改更糟。
+ *
+ * @param {string} routeSrc 路由源码
+ * @returns {string[]} 问题清单
+ */
+function checkRepairSoftHandling(routeSrc) {
+  const problems = [];
+  const s = stripComments(routeSrc);
+  const i = s.indexOf('repair:');
+  if (i < 0) {
+    problems.push('路由没有 repair 回调');
+    return problems;
+  }
+  const seg = s.slice(i, i + 1500);
+  const pm = seg.match(/repair\s*:\s*\(([^)]*)\)/);
+  if (!pm) {
+    problems.push('repair 回调的签名解析不出来');
+    return problems;
+  }
+  if (!/problems/.test(pm[1])) problems.push('repair 回调没有接收 problems(硬问题)');
+  if (!/softIssues/.test(pm[1])) {
+    problems.push('repair 回调没有接收 softIssues —— 措辞问题会被当成"未通过校验"来提示');
+  }
+  const body = seg.slice(pm.index + pm[0].length);
+  // ⚠ 提示语必须走 `buildRepairHint()`(纯函数, 守卫与真模型回归共用同一份) ——
+  //   路由里自己抄一份的话, 抄漏了守卫照样全绿。
+  if (!/buildRepairHint\s*\(/.test(body)) {
+    problems.push('repair 回调没有用 buildRepairHint() 生成提示语(自己抄一份 = 抄漏了没人知道)');
+  }
+  return problems;
+}
+
+/**
+ * 禁止性结论只能从**表现(issue)**里抽, 不能从**建议动作(action)**里抽。
+ *
+ * ⚠ 为什么: action 里是"把禁止约定试用期的几种情形写进合同审核要点"这种
+ *   **元叙述** —— 它提到"禁止", 但它不是一条法律结论。
+ *   实测(2026-11-29 全量扫描 37 条风险): issue 抽出的 21 条全是法律结论,
+ *   action 抽出的 9 条全是程序描述。
+ *
+ * @param {string} portSrc 端口源码
+ * @returns {string[]} 问题清单
+ */
+function checkProhibitionSource(portSrc) {
+  const problems = [];
+  const s = stripComments(portSrc);
+  if (/prohibitionTexts\.push\([^)]*\.action/.test(s)) {
+    problems.push('禁止性结论从 action 里抽了 —— action 是元叙述, 会误报');
+  }
+  if (!/prohibitionTexts\.push\([^)]*\.issue/.test(s)) {
+    problems.push('禁止性结论没有从 issue 里抽');
+  }
+  return problems;
+}
+
 // =====================================================
 // 1. 静态断言
 // =====================================================
@@ -432,7 +536,7 @@ if (!compiled) {
 }
 
 const requireCjs = createRequire(path.join(OUT, 'noop.js'));
-const { PORT_SITE_ANSWER, splitArticlesByValidity, splitLegalBasis } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'ports-site-answer.js'));
+const { PORT_SITE_ANSWER, splitArticlesByValidity, splitLegalBasis, buildRepairHint } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'ports-site-answer.js'));
 const { assertPromptIsSiteSafe, assertOutboundGate, outboundCorpusStats, outboundCorpusTexts } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'outbound-guard.js'));
 const { normalizeCn } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'ports.js'));
 const { runPort } = requireCjs(path.join(OUT, 'content', 'labour-guide', 'ai', 'adapters', 'llm.js'));
@@ -1218,6 +1322,224 @@ check(
   '反证⑰ 通过: 没有 repair 回调时不会重试(只调一次)',
   rpCalls3 === 1 && !rpResNoRepair.ok,
   `调用 ${rpCalls3} 次`,
+);
+
+// =====================================================
+// 11. 措辞一致性软检查(2026-11-29)
+// =====================================================
+//
+// ⚠⚠ 这一节守的是**上一轮发现的缺口**:
+//   提示词里写着「第一句必须是『取决于<条件>』」「材料里的禁止性结论也要一并写」,
+//   但 validate 的 10 条检查**一条都没管** —— 模型没照做时守卫照样全绿。
+//
+// ⚠⚠ 本节的**核心纪律**: 措辞问题**不判红**。
+//   判红 = 整条回答 422 = 用户什么也拿不到。
+//   措辞不到位是"可修复"的问题 -> 只触发**一次**自修复重试,
+//   重试后仍有问题也**照常返回答案**。
+//
+// ⚠⚠ 纪律本身也要被守: 下面的反证证明
+//   ① 软问题确实不进 problems(不会变成 422);
+//   ② 硬问题**仍然**判红(软通道没有把硬通道一起放行);
+//   ③ 软检查被换成恒空桩时静态检测必须报红。
+// =====================================================
+console.log('\n=== 11. 措辞一致性(软问题不判红, 只触发一次自修复重试) ===');
+
+// ---------- 静态 ----------
+const softWiring = checkSoftIssuesWiring(portSrc);
+check('端口挂上了措辞软检查并真的调用 detectToneIssues', softWiring.length === 0, softWiring.join('; '));
+
+const repairSig = checkRepairSignature(llmSrc);
+check('适配层的 repair 回调同时接收 problems 与 softIssues', repairSig.length === 0, repairSig.join('; '));
+
+const routeSoft = checkRepairSoftHandling(routeSrc);
+check('路由的 repair 回调把硬问题与软问题分开提示', routeSoft.length === 0, routeSoft.join('; '));
+
+// ⚠ 提示语本身: 软问题**不许**被说成"未通过内容校验"
+//   (模型会以为内容错了, 可能反而把正确结论改错 —— 那比不改更糟)
+const hintHard = buildRepairHint(['answer: 出现依据材料里没有的数字「12月」'], []);
+check(
+  '提示语: 硬问题被明确说成"未通过内容校验"',
+  /未通过内容校验/.test(hintHard),
+  hintHard.slice(0, 80),
+);
+const hintSoft = buildRepairHint([], ['第一句先给了上限, 再说「取决于什么」']);
+check(
+  '提示语: 软问题**不**被说成"未通过内容校验"',
+  !/未通过内容校验/.test(hintSoft),
+  hintSoft.slice(0, 80),
+);
+check(
+  '提示语: 软问题被说成"内容本身没有被判为错误"',
+  /没有被判为错误/.test(hintSoft),
+  hintSoft.slice(0, 120),
+);
+check(
+  '提示语: 软问题的具体内容被回喂给了模型',
+  hintSoft.includes('第一句先给了上限'),
+  hintSoft.slice(0, 120),
+);
+check(
+  '提示语: 硬软同时存在时两类都说到',
+  /未通过内容校验/.test(buildRepairHint(['硬问题'], ['软问题'])) &&
+    /没有被判为错误/.test(buildRepairHint(['硬问题'], ['软问题'])),
+);
+// ⚠ JSON 坏掉是**格式问题**: 只说"未通过内容校验"等于没告诉模型改什么,
+//   实测(2026-11-29 真模型回归): 重试时模型会原样重复同样的坏格式, 白烧一次调用。
+const hintJson = buildRepairHint(['模型输出不是合法 JSON: Unexpected token'], []);
+check(
+  '提示语: JSON 格式坏掉时给出可执行的格式要求',
+  /只输出一个 JSON 对象/.test(hintJson) && /不要用 ``` 代码块/.test(hintJson),
+  hintJson.slice(-160),
+);
+check(
+  '提示语: 非 JSON 失败时不加格式要求(不制造噪声)',
+  !/只输出一个 JSON 对象/.test(buildRepairHint(['answer: 出现编造数字'], [])),
+);
+
+const prohibitionSrc = checkProhibitionSource(portSrc);
+check('禁止性结论只从表现(issue)里抽, 不从建议动作(action)里抽', prohibitionSrc.length === 0, prohibitionSrc.join('; '));
+
+// ---------- 反证: 静态检测必须能报红 ----------
+check(
+  '反证㉗ 通过: 软检查被换成恒空桩会被检出',
+  checkSoftIssuesWiring(portSrc.replace(/return\s+detectToneIssues\([^)]*\);/, 'return [];')).length > 0,
+);
+check(
+  '反证㉘ 通过: repair 回调丢掉 softIssues 参数会被检出',
+  checkRepairSignature(
+    llmSrc.replace(/repair\?\s*:\s*\(problems:\s*string\[\],\s*softIssues:\s*string\[\]\)/, 'repair?: (problems: string[])'),
+  ).length > 0,
+);
+check(
+  '反证㉙ 通过: 路由忽略 softIssues 会被检出',
+  checkRepairSoftHandling(routeSrc.replace(/softIssues/g, 'ignoredSoftIssues')).length > 0,
+);
+check(
+  '反证㉚ 通过: 禁止性结论改从 action 里抽会被检出',
+  checkProhibitionSource(portSrc.replace(/prohibitionTexts\.push\(r\.issue\)/, 'prohibitionTexts.push(r.action)')).length > 0,
+);
+
+// ---------- 运行时 ----------
+const TIER_Q = '试用期最长多久';
+const ctxTone = PORT_SITE_ANSWER.buildContext({ question: TIER_Q, chapterId: 'p1c5' });
+
+/** 生产实测(2026-11-29)的真实答案形态: 内容全对, 只是把上限放在了最前面 */
+const REAL_ANSWER =
+  '试用期最长为六个月，取决于合同期限：三个月以上、不满一年的最长一个月；' +
+  '一年以上、不满三年的最长两个月；三年以上或无固定期限的最长六个月；且不超过合同期限三分之一。';
+/** 措辞合规 + 带上了禁止性结论 */
+const TONE_GOOD_ANSWER =
+  '取决于合同期限：三个月以上、不满一年的最长一个月；一年以上、不满三年的最长两个月；' +
+  '三年以上或无固定期限的最长六个月；且不超过合同期限三分之一。' +
+  '另外，不满三个月的合同不得约定试用期。';
+
+const toneOut = (answer) => ({
+  answer,
+  sourceIds: [],
+  legalBasis: [],
+  chapterIds: [],
+  relatedToolIds: [],
+  relatedChartIds: [],
+  disclaimer: '以上内容依据现行劳动法律法规整理, 不构成个案法律意见。',
+});
+
+// ---------- 正例 1: 措辞合规 -> 不该触发重试 ----------
+let toneCalls = 0;
+const resToneGood = await runPort(PORT_SITE_ANSWER, { question: TIER_Q, chapterId: 'p1c5' }, {
+  chat: async () => {
+    toneCalls++;
+    return JSON.stringify(toneOut(TONE_GOOD_ANSWER));
+  },
+});
+check('正例: 措辞合规的答案不触发重试(模型只被调一次)', toneCalls === 1, `实际 ${toneCalls} 次`);
+check('正例: 措辞合规时软问题为空', (resToneGood.softIssues || []).length === 0, JSON.stringify(resToneGood.softIssues || []));
+check('正例: 措辞合规时 ok=true', resToneGood.ok === true);
+
+// ---------- 正例 2: 措辞不端 -> 触发一次重试, 重答后合规 ----------
+let toneCalls2 = 0;
+let toneGuard = 0;
+const toneMsgs = [];
+const resToneRetry = await runPort(PORT_SITE_ANSWER, { question: TIER_Q, chapterId: 'p1c5' }, {
+  chat: async (messages) => {
+    toneCalls2++;
+    toneMsgs.push(messages);
+    return JSON.stringify(toneOut(toneCalls2 === 1 ? REAL_ANSWER : TONE_GOOD_ANSWER));
+  },
+  beforeSend: () => {
+    toneGuard++;
+  },
+  repair: (problems, softIssues) => ({
+    question: TIER_Q,
+    chapterId: 'p1c5',
+    repairHint: `上一条有问题: ${[...(problems || []), ...(softIssues || [])].join('; ')}`,
+  }),
+});
+check('措辞不端会触发一次自修复重试', toneCalls2 === 2, `实际 ${toneCalls2} 次`);
+check('重试后软问题清空', (resToneRetry.softIssues || []).length === 0, JSON.stringify(resToneRetry.softIssues || []));
+check('重试后 ok=true(不 422)', resToneRetry.ok === true);
+check('重试仍走守门钩子(修复不绕过守门)', toneGuard === 2, `守门钩子只跑了 ${toneGuard} 次`);
+check(
+  '重试时把软问题回喂给了模型',
+  String(toneMsgs[1]?.[1]?.content ?? '').includes('上一条有问题'),
+  '重试没有把软问题回喂给模型',
+);
+
+// ---------- 正例 3: 重试后仍不端 -> 仍返回答案(不 422), 且只重试一次 ----------
+let toneCalls3 = 0;
+const resStillBad = await runPort(PORT_SITE_ANSWER, { question: TIER_Q, chapterId: 'p1c5' }, {
+  chat: async () => {
+    toneCalls3++;
+    return JSON.stringify(toneOut(REAL_ANSWER));
+  },
+  repair: (problems, softIssues) => ({ question: TIER_Q, chapterId: 'p1c5', repairHint: '重答' }),
+});
+check('重试后仍有软问题时 ok 仍为 true(不判红)', resStillBad.ok === true, `problems: ${resStillBad.problems.join(' | ')}`);
+check('重试后仍有软问题时答案照常返回', resStillBad.output?.answer === REAL_ANSWER);
+check('重试后仍有软问题时只重试一次', toneCalls3 === 2, `实际 ${toneCalls3} 次`);
+check(
+  '软问题不进 problems(不会变成 422)',
+  resStillBad.problems.length === 0,
+  resStillBad.problems.join(' | '),
+);
+
+// ---------- ⚠ 核心纪律: 措辞问题不判红 ----------
+const toneHard = PORT_SITE_ANSWER.validate(toneOut(REAL_ANSWER), ctxTone);
+check('⚠ 措辞问题不判红(validate 对它没有硬问题)', toneHard.length === 0, toneHard.join('; '));
+
+// 反证㉕: 硬问题**仍然**判红 —— 证明软通道没有把硬通道一起放行
+const toneHardReal = PORT_SITE_ANSWER.validate(toneOut('试用期最长12个月。'), ctxTone);
+check('反证㉛ 通过: 硬问题仍然判红(软通道没把硬通道也放行)', toneHardReal.length > 0, toneHardReal.join('; '));
+
+// ---------- 检出能力: 漏写禁止性结论 / 上限在前 ----------
+const missingProhibition = TONE_GOOD_ANSWER.replace(/另外，不满三个月的合同不得约定试用期。/, '');
+const issuesMissingPro = PORT_SITE_ANSWER.softIssues(toneOut(missingProhibition), ctxTone);
+check(
+  '漏写禁止性结论会被检出',
+  issuesMissingPro.length > 0 && issuesMissingPro.some((x) => /禁止性结论/.test(x)),
+  issuesMissingPro.join('; '),
+);
+const issuesOrder = PORT_SITE_ANSWER.softIssues(toneOut(REAL_ANSWER), ctxTone);
+check(
+  '上限式导语会被检出',
+  issuesOrder.length > 0 && issuesOrder.some((x) => /上限/.test(x)),
+  issuesOrder.join('; '),
+);
+
+// ---------- 误报面: 别的维度 / 具体档位, 都不该产生软问题 ----------
+for (const [q, ans] of [
+  ['工资多久发一次', '工资应当以货币形式按月支付给劳动者本人，每月至少发放一次。'],
+  ['产假最长多少天', '产假天数按当地规定执行，具体天数需查询当地政策。'],
+  ['年休假最长多少天', '年休假天数按工龄分段核算。'],
+]) {
+  const c = PORT_SITE_ANSWER.buildContext({ question: q });
+  const issues = PORT_SITE_ANSWER.softIssues(toneOut(ans), c);
+  check(`误报面: 「${q}」不产生软问题`, issues.length === 0, issues.join('; '));
+}
+const ctxSpecific = PORT_SITE_ANSWER.buildContext({ question: '一年期合同试用期最长多久', chapterId: 'p1c5' });
+check(
+  '误报面: 具体档位问题不产生软问题(答案只需给那一档)',
+  PORT_SITE_ANSWER.softIssues(toneOut('一年期合同试用期最长2个月。'), ctxSpecific).length === 0,
+  PORT_SITE_ANSWER.softIssues(toneOut('一年期合同试用期最长2个月。'), ctxSpecific).join('; '),
 );
 
 // =====================================================

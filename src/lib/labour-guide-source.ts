@@ -23,6 +23,7 @@ export {
   PORT_SITE_ANSWER,
   searchSiteSafeRisks,
   splitLegalBasis,
+  buildRepairHint,
   type SiteAnswerInput,
   type SiteAnswerOutput,
   type SiteSafeHit,

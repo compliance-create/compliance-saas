@@ -42,7 +42,13 @@ import { consumeAiQuota } from '@/lib/ai-quota';
 import { guardWrite, API_AI_WRITE_RULE } from '@/lib/api-guard';
 import { trackEvent } from '@/lib/track-server';
 
-import { PORT_SITE_ANSWER, runPort, assertOutboundGate, splitLegalBasis } from '@/lib/labour-guide-source';
+import {
+  PORT_SITE_ANSWER,
+  runPort,
+  assertOutboundGate,
+  splitLegalBasis,
+  buildRepairHint,
+} from '@/lib/labour-guide-source';
 
 const schema = z.object({
   question: z.string().min(4).max(500),
@@ -125,21 +131,18 @@ export async function POST(req: Request) {
         //   档位校验正确地判了红 —— 但与其把**可修复**的输出丢掉, 不如让它重答。
         //   ⚠ 最多重试一次(内部标记, 不会递归失控); 重试**不额外扣配额**(失败是我们的责任);
         //     重试**仍走 beforeSend** —— 出口断言每次都跑, 修复不会绕过守门。
-        repair: (problems) => ({
+        //
+        // ⚠⚠ 2026-11-29: 回调扩成 `(problems, softIssues)` —— 两类问题**分开说**。
+        //   · problems = **硬问题**(validate 报的) -> 会导致 422;
+        //   · softIssues = **软问题**(措辞类) -> **不会**导致 422, 只是让模型再答一遍更清楚。
+        //   ⚠ 提示语由 `buildRepairHint()` 生成(纯函数, 守卫与真模型回归共用同一份):
+        //     对软问题说"未通过内容校验"会让模型以为内容错了, 可能反而把正确结论改错。
+        repair: (problems, softIssues) => ({
           question,
           chapterId,
           topK,
           context,
-          repairHint: [
-            '你上一条回答未通过内容校验, 原因如下:',
-            ...problems.map((p) => `- ${p}`),
-            '',
-            '请**重新完整回答**, 并遵守:',
-            '1) 逐档列出时**原样使用**【依据材料】里的区间限定语(如"三个月以上、不满一年"), 不要压缩成"不满一年""一至三年";',
-            '2) 问题里点了具体合同期限时, 先说明它落在哪一档(用【依据材料】里的原话), 再给那一档的上限;',
-            '3) 材料里分了几档就要列几档, 不要只给一个最大值;',
-            '4) 材料里写明的"不得约定"类结论也要一并写进去。',
-          ].join('\n'),
+          repairHint: buildRepairHint(problems, softIssues),
         }),
       },
     );
