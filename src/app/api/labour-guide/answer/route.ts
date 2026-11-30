@@ -166,6 +166,30 @@ export async function POST(req: Request) {
 
     const out = result.output!;
 
+    // ⚠⚠ **自修复重试的可观测性**(2026-11-30)。
+    //   为什么要单独记:
+    //     "重试成功"和"根本没重试"在返回值上**长得一模一样** —— 都是 ok=true + 有答案。
+    //     于是"软检查在生产上到底触发过没有"只能靠猜。
+    //   → 这里同时留三个痕迹: 埋点(进库/后台页) + 服务端日志(PM2) + 响应体字段(给验收脚本)。
+    //   ⚠ 埋点失败**绝不能**影响主流程 —— trackEvent 自己吞异常, 这里也不加 try。
+    if (result.repaired) {
+      const hardCount = result.repaired.problems.length;
+      const softCount = result.repaired.softIssues.length;
+      console.log(
+        `[labour-guide/answer] 触发自修复重试 user=${user.id} 硬问题=${hardCount} 软问题=${softCount}`,
+      );
+      await trackEvent({
+        event: 'labour_guide_answer_repaired',
+        props: {
+          userId: user.id,
+          hardCount,
+          softCount,
+          // ⚠ 只带第一条原因的前 120 字 —— 完整文本进日志就够了, 不往埋点表塞长文本。
+          firstReason: String(result.repaired.softIssues[0] ?? result.repaired.problems[0] ?? '').slice(0, 120),
+        },
+      });
+    }
+
     // ⚠ 越界的法条引用**不阻断**, 但要显式标出来 —— 前端据此降级展示,
     //   用户能看出"这条法条本站没有依据卡片"。
     const { unverified: legalBasisUnverified } = splitLegalBasis(out.legalBasis, result.context!);
@@ -190,6 +214,12 @@ export async function POST(req: Request) {
       relatedChartIds: out.relatedChartIds,
       disclaimer: out.disclaimer,
       quota: { remaining: quota.remaining, limit: quota.limit },
+      // ⚠ 自修复重试痕迹(诊断用): null = 本次没重试。
+      //   ⚠ **只给计数, 不给文本** —— 文本进埋点表和日志, 响应体保持轻量。
+      //   ⚠ 前端可以忽略这个字段; 它是给验收脚本/排障用的。
+      repaired: result.repaired
+        ? { hard: result.repaired.problems.length, soft: result.repaired.softIssues.length }
+        : null,
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

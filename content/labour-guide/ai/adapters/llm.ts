@@ -36,6 +36,26 @@ export type PortRunResult<O> = {
    *   重试后仍有软问题, 答案**照常返回**。
    */
   softIssues?: string[];
+  /**
+   * ⚠⚠ 本次是否**发生过**自修复重试, 以及**第一次**触发重试的原因(2026-11-30 新增)。
+   *
+   * ⚠ 为什么必须有它:
+   *   「修复成功」和「没修」在**返回值上长得一样** —— 都是 ok=true、都有答案。
+   *   于是"软检查到底有没有在生产上触发过"根本看不出来:
+   *   重试成功 → 输出好看、配额扣 1; 没触发 → 输出好看、配额也扣 1。
+   *   → 没有这个字段, 就只能靠"输出变了"来**猜**重试发生过。
+   *
+   * ⚠ 记的是**第一次**的原因: 重试本身可能又产生新的问题(那是第二层),
+   *   两层混在一起就看不出"当初为什么重试"。
+   *
+   * ⚠ 这是**只读诊断信息**, 不参与 ok 判定 —— 它出现与否都不影响答案能不能返回。
+   */
+  repaired?: {
+    /** 第一次触发重试时的硬问题(会判红) */
+    problems: string[];
+    /** 第一次触发重试时的软问题(不判红, 只是让模型重答一遍) */
+    softIssues: string[];
+  };
   /** 本次用到的原文依据(供审计/展示引用) */
   sources: SourceRef[];
   /** 原始模型输出(便于排查) */
@@ -120,7 +140,8 @@ export async function runPort<I, O>(
     if (opts.throwOnInvalid) throw new Error(problems.join('; '));
     // ⚠ JSON 坏掉也是**可修复**的 —— 同样把问题回喂给模型重答一次。
     const repaired = await tryRepair(port, input, opts, problems, []);
-    if (repaired) return repaired;
+    // ⚠ 记下"为什么重试" —— 否则 JSON 失败重试过的事实在外面完全看不见。
+    if (repaired) return { ...repaired, repaired: { problems, softIssues: [] } };
     return { ok: false, problems, sources: context.sources, raw, context };
   }
 
@@ -133,7 +154,9 @@ export async function runPort<I, O>(
   }
   if (problems.length || softIssues.length) {
     const repaired = await tryRepair(port, input, opts, problems, softIssues);
-    if (repaired) return repaired;
+    // ⚠⚠ 记下**第一次**为什么重试 —— 这是"软检查在生产上到底有没有触发"的唯一证据。
+    //   没有它, "重试成功"和"没重试"在返回值上完全一样, 外面根本分不出来。
+    if (repaired) return { ...repaired, repaired: { problems, softIssues } };
   }
   return {
     ok: problems.length === 0,
