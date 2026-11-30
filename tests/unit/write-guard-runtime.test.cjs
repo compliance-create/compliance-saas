@@ -170,7 +170,15 @@ Module._resolveFilename = function (request, parent, ...rest) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
       else if (e.name === 'route.ts') {
-        const src = fs.readFileSync(p, 'utf8');
+        const raw = fs.readFileSync(p, 'utf8');
+        // ⚠⚠ 静态顺序检查必须**先剥掉注释**再做 (2026-11-30 实测踩到):
+        //   labour-guide/answer/route.ts 开头有一段"门禁顺序"说明注释,
+        //   里面写着「② 限流 guardWrite(AI 规则) -> 429」——
+        //   而真正的调用在第 79 行(requireUser 在第 67 行, 顺序完全正确)。
+        //   不剥注释的话, src.indexOf('guardWrite(') 命中的是**注释里那一句**,
+        //   位置比鉴权早 -> 守卫把一个完全正确的路由判成「守卫排在鉴权前面」。
+        //   → 这种假阳性比没有守卫更糟: 训练所有人忽略它。
+        const src = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
         const i = src.indexOf('guardWrite(');
         if (i === -1) continue;
         const rel = path.relative(apiDir, p).split(path.sep).join('/');

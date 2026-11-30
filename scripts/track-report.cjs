@@ -54,7 +54,11 @@ function loadEnv() {
 
 /** 漏斗定义 —— 和 src/lib/track-events.ts 保持一致(单测会逐项比对) */
 const FUNNEL = [
-  { key: 'acquire', label: '获客', events: ['landing_view', 'pricing_view', 'cta_click', 'industry_index_view', 'industry_view', 'case_view', 'method_view', 'partner_check_view', 'signup_view'] },
+  // ⚠ 与 src/lib/track-events.ts 的 FUNNEL_STAGES **逐项一致** ——
+  //   tests/unit/track-events.test.cjs 会比对两边的 key / 名称 / 事件集合,
+  //   对不上直接判红。实务库是公开可读的获客页 -> 获客级;
+  //   实务库 AI 问答要有有效订阅才能用 -> 激活级。
+  { key: 'acquire', label: '获客', events: ['landing_view', 'pricing_view', 'cta_click', 'industry_index_view', 'industry_view', 'case_view', 'method_view', 'partner_check_view', 'labour_guide_view', 'signup_view'] },
   { key: 'signup', label: '注册', events: ['signup_view', 'signup_completed', 'signup_failed'] },
   {
     key: 'activate',
@@ -67,6 +71,7 @@ const FUNNEL = [
       'contract_reviewed',
       'finance_run',
       'export_clicked',
+      'labour_guide_answer',
     ],
   },
   { key: 'pay', label: '付费意图', events: ['paywall_hit', 'upgrade_clicked', 'checkout_started'] },
@@ -97,6 +102,15 @@ const EVENT_LABELS = {
   paywall_hit: '撞到付费门禁',
   upgrade_clicked: '点击升级',
   checkout_started: '发起支付',
+  // ---------- 劳动用工实务库 (2026-11-28 / 2026-11-30) ----------
+  // ⚠ 这四条**必须**与 src/lib/track-events.ts 的 TRACK_EVENTS 同名同说明,
+  //   否则事件明细里查不到(报表按 EVENT_LABELS 渲染)。
+  labour_guide_view: '劳动用工实务库浏览',
+  labour_guide_answer: '实务库 AI 问答',
+  // ⚠ 诊断用事件, 不进漏斗阶段: 回答没通过内容校验, 说明提示词或端口有问题。
+  labour_guide_answer_invalid: '实务库 AI 问答未通过校验',
+  // ⚠ 诊断用事件: 触发了自修复重试 —— 没它就看不出软检查在生产上触发过没有。
+  labour_guide_answer_repaired: '实务库 AI 问答触发自修复重试',
 };
 
 /**

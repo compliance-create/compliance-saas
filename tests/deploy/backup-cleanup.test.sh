@@ -24,8 +24,23 @@
 #   2. 把清理范围写成当前 APP_DIR → 守卫必须红
 #
 # 用法: bash tests/deploy/backup-cleanup.test.sh
+#
+# ⚠⚠ 2026-11-30 实测修的坑: **Windows 上 `find` 不是 Unix 的 find**
+#   `bash xxx.sh`(非登录 shell)时 PATH 里 `/c/Windows/system32/find` 排在
+#   GNU find 前面 —— 那是 Windows 的**文本搜索工具**:
+#     find <dir> -type f  →  "FIND: Parameter format not correct"
+#   而 deploy.sh 的计数写法把 stderr 用 2>/dev/null 吞掉了 →
+#   **文件计数恒为 0** → 安全阀的 `0 >= 0` 恒真 → 备份里的 storage/ 被无条件删掉
+#   → 守卫误报「当前数据被误删 / 安全阀没起作用」。
+#   (同一个脚本在服务器上跑: GNU find 4.8, 21/21 全绿 —— 生产逻辑本身没问题。)
+#   → 所以每个 runner 开头都加 `PATH="/usr/bin:$PATH"` 把 GNU find 提到最前面。
+#     ⚠ 必须是**加 PATH**而不是改抽出来的代码 —— 改代码就等于测的不是线上那一份了。
 # ============================================================
 set -u
+# ⚠⚠ Windows 上 `find` 不是 Unix 的 find(详见文件头的说明) ——
+#   这里把 GNU find 提到 PATH 最前面, **本文件自己**的 find 调用也才能算数。
+#   (runner 里的 PATH 也会继承到这里, 但各自也写了一遍, 保持 runner 自洽。)
+PATH="/usr/bin:$PATH"
 BASE="$(cd "$(dirname "$0")/../.." && pwd)"
 DEPLOY="$BASE/deploy/deploy.sh"
 
@@ -140,6 +155,7 @@ run_cleanup() {
   cat > "$SB/run.sh" <<RUNNER
 #!/usr/bin/env bash
 set -u
+PATH="/usr/bin:\$PATH"
 APP_DIR="$SB/app"
 STORAGE_STASH="$SB/stash"
 BACKUP_DIR=""
@@ -272,6 +288,7 @@ else
     cat > "$SB4/run.sh" <<RUNNER
 #!/usr/bin/env bash
 set -u
+PATH="/usr/bin:\$PATH"
 APP_DIR="$SB4/app"
 STORAGE_STASH="$SB4/stash"
 BACKUP_DIR=""
@@ -319,6 +336,7 @@ else
   cat > "$SB4/run.sh" <<RUNNER
 #!/usr/bin/env bash
 set -u
+PATH="/usr/bin:\$PATH"
 APP_DIR="$SB4/app"
 STORAGE_STASH="$SB4/stash"
 BACKUP_DIR=""
@@ -357,6 +375,7 @@ else
     cat > "$SB5/run.sh" <<RUNNER
 #!/usr/bin/env bash
 set -u
+PATH="/usr/bin:\$PATH"
 APP_DIR="$SB5/app"
 STORAGE_STASH="$SB5/stash"
 BACKUP_DIR=""

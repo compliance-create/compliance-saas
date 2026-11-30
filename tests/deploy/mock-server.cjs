@@ -5,49 +5,101 @@
 //   mode = good   → 全部返回期望的状态码
 //   mode = broken → /cases 返回 500(模拟"页面挂了但部署还在报绿")
 //
-// 期望的状态码(和 deploy/verify-routes.sh 里的清单一致):
+// ⚠ 为什么这里要**逐条登记**, 而不是"没登记就一律 200"(2026-11-30 修):
+//   原来未登记的路径都返回 200。2026-11-28 给 deploy/verify-routes.sh 加了 6 条新探针
+//   (正文含「劳动用工实务库」/ 竖列入口计数 / GET 问答接口 405 / 未登录 POST 401 /
+//   两处「AI 问答」区块), 假服务器一条都没建模 ——
+//   于是反向测试连续两次全套件都红在同一处, 但报出来的是「统计不对」,
+//   真正的信息(哪 6 条探针挂了)被淹没在噪音里, 没人查出根因。
+//   现在改成**白名单**: 没登记的路径一律 404 ——
+//   脚本加一条新探针而这里没跟上 → good 模式立刻变红 → 逼着补登记。
+//   配套: tests/deploy/verify-routes.test.sh 的期望条数**从脚本里推导**, 不再写死。
+//
+// 期望的状态码(与 deploy/verify-routes.sh 里的清单一一对应):
 //   普通页面 200, /admin/track 307, POST /api/track 204,
 //   财务模型导出接口(未登录) 401, 支付状态接口(未登录) 401,
-//   微信支付回调(只有 POST) 用 GET 探 → 405
+//   微信支付回调(只有 POST) 用 GET 探 → 405,
+//   劳动用工问答接口(只有 POST) 用 GET 探 → 405 / 未登录 POST → 401。
 const http = require('http');
 
 const port = Number(process.argv[2] || 34100);
 const mode = process.argv[3] || 'good';
 
+// 首页正文: 必须含「劳动用工实务库」, 且要有 3 处 /labour-guide 链接
+// (真实首页: 导航栏 / 法律合规左侧竖列 / 深色板块的「进入劳动用工实务库」按钮)
+const HOME_BODY = [
+  '<html><body>',
+  '<h1>众泉咨询 · 劳动用工实务库</h1>',
+  '<nav><a href="/labour-guide">劳动用工实务库</a></nav>',
+  '<aside><a href="/labour-guide">劳动用工实务库</a></aside>',
+  '<div><a href="/labour-guide">进入劳动用工实务库</a></div>',
+  '</body></html>',
+].join('\n');
+
+// 章节页正文: 必须含「AI 问答」区块(前端入口真的上线了)
+const GUIDE_BODY = [
+  '<html><body>',
+  '<h1>劳动用工实务库 · 第1章</h1>',
+  '<section><h2>AI 问答</h2><p>把问题写下来, 给出可核对的结论。</p></section>',
+  '</body></html>',
+].join('\n');
+
+const PLAIN = '<html><body>ok</html></body>';
+
+// 「方法 + 路径」→ 期望响应。
+// ⚠ 这张表就是 deploy/verify-routes.sh 的镜像 —— 那边加一条, 这边必须加一条。
+const ROUTES = {
+  // --- 公开页面 ---
+  'GET /': { status: 200, body: HOME_BODY },
+  'GET /pricing': { status: 200, body: PLAIN },
+  'GET /login': { status: 200, body: PLAIN },
+  'GET /method': { status: 200, body: PLAIN },
+  'GET /register': { status: 200, body: PLAIN },
+  'GET /marketing/privacy': { status: 200, body: PLAIN },
+  'GET /marketing/terms': { status: 200, body: PLAIN },
+  // --- 获客落地页 ---
+  'GET /industries': { status: 200, body: PLAIN },
+  'GET /industries/catering': { status: 200, body: PLAIN },
+  'GET /cases': { status: 200, body: PLAIN },
+  'GET /cases/labour-overtime-hourly-rate': { status: 200, body: PLAIN },
+  'GET /partner-check': { status: 200, body: PLAIN },
+  // --- 劳动用工实务库 ---
+  'GET /labour-guide': { status: 200, body: GUIDE_BODY },
+  'GET /labour-guide/p1c1': { status: 200, body: GUIDE_BODY },
+  // 自绘流程图走 API 路由流式返回
+  'GET /api/labour-guide/chart/chart-01': { status: 200, body: PLAIN },
+  // 问答接口只导出 POST → GET 应 405; 未登录 POST 应 401
+  'GET /api/labour-guide/answer': { status: 405, headers: { allow: 'POST' } },
+  'POST /api/labour-guide/answer': { status: 401, body: 'unauthorized' },
+  // --- 后台漏斗看板: 未登录应跳登录 ---
+  'GET /admin/track': { status: 307, headers: { location: '/login' } },
+  // --- 财务模型导出接口(未登录 401) ---
+  'GET /api/finance/models/deploy-probe/export': { status: 401, body: 'unauthorized' },
+  // --- 支付相关接口(未登录 401 / 只导出 POST → GET 405) ---
+  'GET /api/billing/status': { status: 401, body: 'unauthorized' },
+  'GET /api/wechat/pay/notify': { status: 405, headers: { allow: 'POST' } },
+  // --- 埋点接收端(白名单外事件名 → 204 且不写库) ---
+  'POST /api/track': { status: 204 },
+};
+
 const server = http.createServer((req, res) => {
   const path = req.url.split('?')[0];
-  if (req.method === 'POST' && path === '/api/track') {
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-  if (path === '/admin/track') {
-    res.writeHead(307, { location: '/login' });
-    res.end();
-    return;
-  }
-  if (/^\/api\/finance\/models\/[^/]+\/export$/.test(path)) {
-    res.writeHead(401);
-    res.end('unauthorized');
-    return;
-  }
-  if (path === '/api/billing/status') {
-    res.writeHead(401);
-    res.end('unauthorized');
-    return;
-  }
-  if (path === '/api/wechat/pay/notify') {
-    res.writeHead(405, { allow: 'POST' });
-    res.end('method not allowed');
-    return;
-  }
-  if (mode === 'broken' && path === '/cases') {
+  if (mode === 'broken' && req.method === 'GET' && path === '/cases') {
     res.writeHead(500);
     res.end('boom');
     return;
   }
-  res.writeHead(200, { 'content-type': 'text/html' });
-  res.end('<html>ok</html>');
+  const route = ROUTES[req.method + ' ' + path];
+  if (!route) {
+    // 没登记 = 假服务器没跟上 verify-routes.sh 的新探针 → 404, 让反向测试变红。
+    // (绝不能"没登记就 200" —— 那会让新探针的期望状态码变成一句空话)
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    res.end('mock server: not registered → ' + req.method + ' ' + path);
+    return;
+  }
+  const headers = Object.assign({ 'content-type': 'text/html' }, route.headers || {});
+  res.writeHead(route.status, headers);
+  res.end(route.body || '');
 });
 
 server.listen(port, '127.0.0.1', () => {
