@@ -4,6 +4,14 @@
 # 重点断言: seed 子进程真的收到了 SEED_DEMO_PASSWORD
 # ============================================================
 set -u
+# ⚠⚠ Windows 上 `find` 不是 Unix 的 find(详见 backup-cleanup.test.sh 的说明):
+#   PATH 里 `/c/Windows/system32/find`(文本搜索工具)排在 GNU find 前面,
+#   `find <dir> -type f -name '*.docx'` 报 "FIND: Parameter format not correct",
+#   stderr 被 2>/dev/null 吞掉 → 计数恒为 0 → 清理脚本报「清掉 0 个」,
+#   而且 **-delete 也不生效** → 合同原件留在备份目录里。
+#   → 把 GNU find 提到 PATH 最前面; 被测脚本是子进程, 会继承这个 PATH。
+#   (2026-11-30 实测: 同一个脚本在服务器(GNU find 4.8)上 42/42 全绿。)
+PATH="/usr/bin:$PATH"
 
 BASE="$(cd "$(dirname "$0")" && pwd)"
 # 用例目录放临时目录, 不往项目里写垃圾
@@ -11,6 +19,19 @@ WORK="${TMPDIR:-/tmp}/zq-patch-test"
 SRC="$BASE/../../deploy/patch-post-deploy.sh"
 PASS=0
 FAIL=0
+
+# ⚠⚠⚠ 兜底护栏(第一层): **真实 crontab** 开跑前存一份, 跑完对账。
+#   假 crontab 装上了不代表万无一失 —— 万一脚本里还有别的路径写到真 crontab,
+#   这一层能抓住, 并把原样恢复回去。
+#   ⚠ 必须用**绝对路径**记录 crontab 的位置: 跑到一半 PATH 会被换成假 crontab,
+#     那时再 `crontab -l` 读到的是假存储, 对账就成了自己骗自己。
+REAL_CRONTAB_BIN="$(command -v crontab 2>/dev/null || true)"
+CRON_SNAPSHOT="$WORK/real-crontab.before"
+if [ -n "$REAL_CRONTAB_BIN" ]; then
+  "$REAL_CRONTAB_BIN" -l > "$CRON_SNAPSHOT" 2>/dev/null || : > "$CRON_SNAPSHOT"
+else
+  : > "$CRON_SNAPSHOT"
+fi
 
 ok()   { PASS=$((PASS+1)); echo "  PASS  $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL  $1"; [ -n "${2:-}" ] && echo "        $2"; }
@@ -35,6 +56,28 @@ setup_case() { # name env_content
   cp "$BASE/fakebin/npx" "$CASE/fakebin/npx"
   cp "$BASE/fakebin/crontab" "$CASE/fakebin/crontab"
   chmod +x "$CASE/fakebin/npx" "$CASE/fakebin/crontab"
+  # ⚠⚠⚠ 第二层护栏: 假 crontab 必须**真的装上**, 装不上就**直接退出**(2026-11-30 真实事故)
+  #   事故经过: 在服务器上只拷了部分测试文件 → cp 静默失败 →
+  #     $CASE/fakebin 目录在, 但里面**没有** crontab → PATH 查找**穿透**到真实的
+  #     /usr/bin/crontab → 测试把**生产 crontab** 写成了沙箱路径:
+  #       */30 ... cd /tmp/zq-patch-test/cases/t7/app ... # compliance-saas-cleanup
+  #       0 3  ... cd /tmp/zq-patch-test/cases/t7/app ... # compliance-saas-backup
+  #     生产每 30 分钟清理 + 每日 03:00 数据库备份两条 cron 全被指到测试沙箱。
+  #   为什么危险: cp 失败不会让 `set -u` 报错(那不是变量未定义), 脚本照跑,
+  #     而且**看起来全绿**(42/42)—— 守卫自己把生产搞坏了还报成功。
+  #   → 绝不允许降级: 假 crontab 装不上 = 立即退出, 一个用例都不跑。
+  if [ ! -x "$CASE/fakebin/crontab" ]; then
+    echo ""
+    echo "❌❌ 假 crontab 没装上($CASE/fakebin/crontab) —— 拒绝运行。"
+    echo "   继续跑的话, PATH 查找会穿透到**真实的 crontab**, 把生产 crontab 写坏。"
+    echo "   (2026-11-30 真实事故: 生产两条 cron 被指到 /tmp 测试沙箱)"
+    exit 1
+  fi
+  if [ ! -x "$CASE/fakebin/npx" ]; then
+    echo ""
+    echo "❌❌ 假 npx 没装上($CASE/fakebin/npx) —— 拒绝运行(否则会真的调 npx/seed)。"
+    exit 1
+  fi
   printf 'console.log("cleanup ok");\n' > "$CASE/app/scripts/cleanup.cjs"
   printf '%s' "$2" > "$CASE/app/.env"
   printf 'DATABASE_URL=postgresql://compliance:xxx@localhost:5432/compliance\n' > "$CASE/secrets.env"
@@ -181,6 +224,21 @@ assert_has "$DEPLOY_SH" '|| true' "T8.10 deploy.sh 取类别用 || true"
 
 echo ""
 echo "════════════════════════════════"
+# ⚠⚠⚠ 兜底护栏(第一层)的对账: 真实 crontab 有没有被改?
+#   被改了 = 假 crontab 没拦住 → 必须**恢复原样**并把这一项判红。
+#   「看起来全绿但生产被改坏」是最不能接受的结果, 所以这一层独立于用例断言。
+if [ -n "$REAL_CRONTAB_BIN" ]; then
+  CRON_AFTER="$WORK/real-crontab.after"
+  "$REAL_CRONTAB_BIN" -l > "$CRON_AFTER" 2>/dev/null || : > "$CRON_AFTER"
+  if ! diff -q "$CRON_SNAPSHOT" "$CRON_AFTER" >/dev/null 2>&1; then
+    bad "★ 真实 crontab 被本测试改了 —— 已恢复原样" "$(diff "$CRON_SNAPSHOT" "$CRON_AFTER" 2>/dev/null | head -8)"
+    echo "        真实 crontab 当前内容:"
+    sed 's/^/          /' "$CRON_AFTER" | head -10
+    echo "        ⚠ 假 crontab 没拦住 → 查 tests/deploy/fakebin/crontab 是否装上了"
+  else
+    ok "★ 真实 crontab 没被本测试改动(兜底护栏)"
+  fi
+fi
 echo "  通过 $PASS / 失败 $FAIL / 共 $((PASS+FAIL))"
 echo "════════════════════════════════"
 [ "$FAIL" -eq 0 ]
