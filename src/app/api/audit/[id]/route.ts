@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth-helpers';
+import { trackEvent } from '@/lib/track-server';
+import { guardWrite, API_AI_WRITE_RULE } from '@/lib/api-guard';
 import {
   computeImpact,
   deriveAssumptions,
@@ -26,6 +28,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } catch {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
+  // ⚠ 2026-11-19 低风险 #14: 业务写接口的通用限流(见 src/lib/api-guard.ts)
+  const limited = await guardWrite(req, 'audit', user.id, API_AI_WRITE_RULE);
+  if (limited) return limited;
   const body = await req.json();
   const parsed = answerSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -132,6 +137,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     await prisma.auditRun.update({
       where: { id: run.id },
       data: { status: 'COMPLETED', completedAt: new Date() },
+    });
+    // 转化漏斗: 完成一次审核(最硬的"用起来"信号)
+    await trackEvent({
+      event: 'audit_completed',
+      userId: user.id,
+      slug: run.moduleId,
+      props: { rating },
     });
     return NextResponse.json({ ok: true, reportId: report.id, rating, summary });
   }

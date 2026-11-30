@@ -41,8 +41,6 @@ export function DownloadButton({ reportId }: { reportId: string }) {
       {urls.docx && (
         <a
           href={urls.docx}
-          target="_blank"
-          rel="noreferrer"
           className="text-xs text-brand-600 underline flex items-center gap-1"
         >
           <Download className="h-3 w-3" />
@@ -52,8 +50,6 @@ export function DownloadButton({ reportId }: { reportId: string }) {
       {urls.pdf && (
         <a
           href={urls.pdf}
-          target="_blank"
-          rel="noreferrer"
           className="text-xs text-brand-600 underline flex items-center gap-1"
         >
           <Download className="h-3 w-3" />

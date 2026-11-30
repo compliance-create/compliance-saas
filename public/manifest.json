@@ -1,0 +1,48 @@
+{
+  "name": "众泉咨询法商宝典",
+  "short_name": "法商宝典",
+  "description": "小微企业合规 SaaS - 劳动/合同/税务全合规审核 + AI 量化分析",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#fdf2f4",
+  "theme_color": "#0c1a30",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "categories": ["business", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "合规模块",
+      "short_name": "审核",
+      "url": "/dashboard/modules",
+      "description": "劳动/合同/税务合规审核"
+    },
+    {
+      "name": "AI 合同审阅",
+      "short_name": "AI 审合同",
+      "url": "/ai/contract-review",
+      "description": "AI 智能审阅合同"
+    }
+  ]
+}

@@ -1,106 +1,28 @@
-'use client';
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { signIn } from 'next-auth/react';
-import Link from 'next/link';
+import { getPlan } from '@/lib/plans';
+import { TrackPageView } from '@/components/track/TrackPageView';
+import RegisterForm from './register-form';
 
+/**
+ * 注册页(服务端组件)
+ *
+ * ⚠ 为什么要拆成「RSC 薄壳 + 客户端表单」(2026-11-19 · 报告 #15 口径统一):
+ *   试用天数要显示**实际生效**的天数, 唯一数据源是 src/lib/plans.ts
+ *   (读 env TRIAL_DAYS, 默认 3)。客户端组件里非 NEXT_PUBLIC_ 的
+ *   process.env 不会被打进包 —— 在客户端直接取会拿到默认值, 与服务端渲染
+ *   出来的天数不一致 → hydration mismatch。
+ *   所以这里在服务端读出真实天数, 当 props 传给客户端表单。
+ *
+ * ⚠ 埋点组件放在**页面文件**里, 不放在表单子组件里:
+ *   渠道落地页守卫(channel-landing-guard.test.cjs)是按「页面文件里有没有
+ *   <TrackPageView event=...>」来判定投放落地页有没有获客级埋点的 ——
+ *   埋点标记属于「页面」, 表单只是页面的一部分。
+ */
 export default function RegisterPage() {
-  const router = useRouter();
-  const [form, setForm] = useState({
-    email: '',
-    password: '',
-    name: '',
-    companyName: '',
-    industryCode: 'general',
-  });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    const res = await fetch('/api/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form),
-    });
-    if (!res.ok) {
-      const j = await res.json().catch(() => ({}));
-      setError(j.error?.formErrors?.[0] ?? '注册失败');
-      setLoading(false);
-      return;
-    }
-    // 自动登录
-    const r2 = await signIn('credentials', {
-      email: form.email,
-      password: form.password,
-      redirect: false,
-    });
-    setLoading(false);
-    if (r2?.error) {
-      setError('注册成功, 自动登录失败, 请手动登录');
-      router.push('/login');
-    } else {
-      router.push('/dashboard');
-    }
-  }
-
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-md card p-8">
-        <h1 className="text-2xl font-semibold text-slate-900">免费试用 7 天</h1>
-        <p className="mt-1 text-sm text-slate-500">无需信用卡, 立即拿到劳动+合同模块全部能力</p>
-        <form onSubmit={onSubmit} className="mt-6 space-y-4">
-          <div>
-            <label className="label">邮箱</label>
-            <input
-              className="input"
-              type="email"
-              required
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className="label">密码(≥ 8 位)</label>
-            <input
-              className="input"
-              type="password"
-              required
-              minLength={8}
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className="label">姓名</label>
-            <input
-              className="input"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className="label">公司 / 店铺名称</label>
-            <input
-              className="input"
-              value={form.companyName}
-              onChange={(e) => setForm({ ...form, companyName: e.target.value })}
-            />
-          </div>
-          {error && <div className="text-sm text-risk-high">{error}</div>}
-          <button type="submit" className="btn-primary w-full" disabled={loading}>
-            {loading ? '注册中...' : '注册并开始试用'}
-          </button>
-        </form>
-        <div className="mt-4 text-center text-sm">
-          已有账号?{' '}
-          <Link href="/login" className="text-brand-600 hover:underline">
-            登录
-          </Link>
-        </div>
-      </div>
-    </main>
+    <>
+      {/* 转化漏斗: 打开注册页 */}
+      <TrackPageView event="signup_view" />
+      <RegisterForm trialDays={getPlan('TRIAL').durationDays} />
+    </>
   );
 }

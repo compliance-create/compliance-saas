@@ -33,6 +33,16 @@ NEXTAUTH_SECRET=$(openssl rand -base64 32 | tr -d '\n')
 DB_PASSWORD=$(openssl rand -base64 24 | tr -d '\n' | tr '/' '_' | tr '+' '-')
 log "已生成 NEXTAUTH_SECRET + DB_PASSWORD (随机 32/24 字节)"
 
+# ⚠⚠ 模型服务商的 API Key **绝不能硬编码在本脚本里** (2026-11-30 修正)
+#   本脚本会随部署包上传、并被公开仓库收录 → 硬编码 = 把生产密钥发到 GitHub。
+#   (实测: 这里曾写着真实的 GLM_API_KEY, 是靠「拿生产 .env 的真值逐文件反查」才抓到的;
+#    一般的 grep 'GLM_API_KEY=' 扫描只会看到一个正常赋值, 根本发现不了。)
+#   正确口径: 密钥由**使用者**在部署时提供, 脚本只负责接收和写进 .env。
+#   留空 = 不启用 AI 问答功能(其余功能不受影响)。
+read -rp "GLM_API_KEY (可留空; 留空则不启用 AI 问答): " GLM_API_KEY
+GLM_API_KEY=${GLM_API_KEY:-}
+[ -n "$GLM_API_KEY" ] && log "GLM_API_KEY 已提供" || warn "GLM_API_KEY 留空 → AI 问答功能不启用"
+
 # ---------- 2. 安装基础依赖 ----------
 log "=== 2/8 安装 Node 20 + PostgreSQL + nginx + PM2 ==="
 export DEBIAN_FRONTEND=noninteractive
@@ -97,7 +107,7 @@ NEXTAUTH_URL=https://REPLACE_WITH_YOUR_DOMAIN
 NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
 DATABASE_URL=postgresql://compliance:${DB_PASSWORD}@localhost:5432/compliance?schema=public
 NEXT_TELEMETRY_DISABLED=1
-GLM_API_KEY=cd9ef97d59484acea9ca56cbb24b1fd9.cS7JJCRarTrWPQgk
+GLM_API_KEY=${GLM_API_KEY}
 GLM_MODEL=glm-4-flash
 GLM_BASE_URL=https://open.bigmodel.cn/api/paas/v4
 LLM_PROVIDER=glm

@@ -1,0 +1,20 @@
+#!/bin/bash
+# fake crontab: 用文件当 crontab 存储, 只支持 -l 和 -
+# 行为对齐真实 crontab:
+#   - 没有 crontab 时 `crontab -l` 退出码 1 (真实是 "no crontab for root")
+#   - 有 crontab 但内容为空时退出码 0, 无输出
+STORE="$(cd "$(dirname "$0")" && pwd)/crontab.txt"
+case "$1" in
+  -l)
+    if [ -f "$STORE" ]; then cat "$STORE"; exit 0; fi
+    echo "no crontab for root" >&2
+    exit 1
+    ;;
+  -)
+    cat > "$STORE"
+    ;;
+  *)
+    echo "fake crontab: unsupported args: $*" >&2
+    exit 2
+    ;;
+esac

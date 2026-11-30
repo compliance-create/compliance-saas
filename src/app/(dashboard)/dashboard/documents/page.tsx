@@ -42,10 +42,10 @@ export default async function DocumentsPage() {
                     {d.generatedAt.toISOString().slice(0, 16).replace('T', ' ')}
                   </td>
                   <td className="py-2">
+                    {/* ⚠ 2026-11-19 安全整改: 不再用 storageKey 直连文件,
+                        改走带归属校验的下载接口(文件已移出 public/, 不再静态对外服务) */}
                     <a
-                      href={d.storageKey}
-                      target="_blank"
-                      rel="noreferrer"
+                      href={`/api/documents/${d.id}/download`}
                       className="text-brand-600 hover:underline"
                     >
                       下载

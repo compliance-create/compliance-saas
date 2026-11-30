@@ -1,0 +1,1534 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>众泉咨询法商宝典 — 运营宣传 & 使用方案 v1.0</title>
+<style>
+  /* ============ 全局变量 (品牌色) ============ */
+  :root {
+    --brand-red:    #c0395c;
+    --brand-red-d:  #8c1f3b;
+    --brand-black:  #1a1a1a;
+    --brand-ink:    #2a2a2a;
+    --brand-gold:   #d4a017;
+    --brand-gold-l: #f0c75e;
+    --brand-paper:  #fbf7ee;
+    --brand-line:   #e5dcc0;
+    --brand-gray:   #6b6b6b;
+    --brand-gray-l: #f5f5f5;
+  }
+
+  /* ============ 页面设置 (A4) ============ */
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Source Han Sans CN", "思源黑体", sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.7;
+    color: var(--brand-ink);
+    background: #fff;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* ============ 页面容器 ============ */
+  .page {
+    width: 210mm;
+    height: 297mm;
+    padding: 22mm 20mm 20mm 20mm;
+    page-break-after: always;
+    position: relative;
+    overflow: hidden;
+    background: #fff;
+  }
+  .page:last-child { page-break-after: auto; }
+
+  /* 页脚 (页码) */
+  .page-footer {
+    position: absolute;
+    bottom: 12mm;
+    left: 20mm;
+    right: 20mm;
+    font-size: 8.5pt;
+    color: var(--brand-gray);
+    display: flex;
+    justify-content: space-between;
+    border-top: 1px solid var(--brand-line);
+    padding-top: 4mm;
+  }
+  .page-footer .brand {
+    color: var(--brand-gold);
+    font-weight: 600;
+  }
+
+  /* ============ 封面 ============ */
+  .cover {
+    background: linear-gradient(135deg, #0e0e0e 0%, #1a1a1a 50%, #2a1a0e 100%);
+    color: #fbf7ee;
+    padding: 35mm 20mm 25mm 20mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+  }
+  .cover::before {
+    content: "";
+    position: absolute;
+    top: 25mm;
+    right: 20mm;
+    width: 80mm;
+    height: 80mm;
+    border: 2px solid var(--brand-gold);
+    border-radius: 50%;
+    opacity: 0.18;
+  }
+  .cover::after {
+    content: "";
+    position: absolute;
+    bottom: -20mm;
+    left: -20mm;
+    width: 100mm;
+    height: 100mm;
+    background: radial-gradient(circle, var(--brand-red) 0%, transparent 60%);
+    opacity: 0.18;
+  }
+  .cover .logo {
+    font-size: 18pt;
+    color: var(--brand-gold);
+    font-weight: 600;
+    letter-spacing: 4px;
+  }
+  .cover .logo .red {
+    color: var(--brand-red);
+    margin-right: 6px;
+  }
+  .cover .tag {
+    margin-top: 10mm;
+    display: inline-block;
+    padding: 2mm 6mm;
+    border: 1px solid var(--brand-gold);
+    color: var(--brand-gold);
+    font-size: 9pt;
+    width: fit-content;
+    letter-spacing: 2px;
+  }
+  .cover h1 {
+    font-size: 38pt;
+    line-height: 1.25;
+    color: #fbf7ee;
+    margin: 20mm 0 8mm 0;
+    font-weight: 700;
+    letter-spacing: 2px;
+  }
+  .cover h1 .gold { color: var(--brand-gold); }
+  .cover h1 .red  { color: var(--brand-red); }
+  .cover .subtitle {
+    font-size: 14pt;
+    color: var(--brand-gold-l);
+    margin-bottom: 12mm;
+    letter-spacing: 6px;
+    font-weight: 300;
+  }
+  .cover .summary {
+    font-size: 11pt;
+    line-height: 1.9;
+    color: #d4cfc0;
+    max-width: 140mm;
+  }
+  .cover .meta {
+    display: flex;
+    justify-content: space-between;
+    border-top: 1px solid #3a2f1a;
+    padding-top: 6mm;
+    font-size: 9pt;
+    color: #aaa;
+    position: relative;
+    z-index: 2;
+  }
+  .cover .meta div { display: flex; flex-direction: column; }
+  .cover .meta .label { color: var(--brand-gold); font-size: 8pt; margin-bottom: 1mm; letter-spacing: 2px; }
+  .cover .meta .value { color: #fbf7ee; font-weight: 500; }
+
+  /* ============ 通用组件 ============ */
+  h2.chapter-title {
+    font-size: 22pt;
+    color: var(--brand-black);
+    margin-bottom: 6mm;
+    padding-bottom: 3mm;
+    border-bottom: 3px solid var(--brand-gold);
+    position: relative;
+  }
+  h2.chapter-title::before {
+    content: attr(data-num);
+    color: var(--brand-gold);
+    font-size: 14pt;
+    margin-right: 4mm;
+    font-weight: 300;
+    letter-spacing: 2px;
+  }
+
+  h3 {
+    font-size: 13pt;
+    color: var(--brand-red);
+    margin: 6mm 0 2mm 0;
+    padding-left: 3mm;
+    border-left: 3px solid var(--brand-gold);
+  }
+
+  h4 {
+    font-size: 11pt;
+    color: var(--brand-black);
+    margin: 4mm 0 1mm 0;
+    font-weight: 600;
+  }
+
+  p {
+    margin-bottom: 2.5mm;
+    text-align: justify;
+  }
+
+  ul, ol {
+    margin: 0 0 3mm 6mm;
+  }
+  li { margin-bottom: 1.5mm; }
+
+  strong { color: var(--brand-red); font-weight: 600; }
+  em { color: var(--brand-gold-d, var(--brand-gold)); font-style: normal; font-weight: 600; }
+
+  /* ============ 表格 ============ */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 3mm 0 4mm 0;
+    font-size: 9.5pt;
+  }
+  th {
+    background: var(--brand-black);
+    color: var(--brand-gold);
+    padding: 2.5mm 3mm;
+    text-align: left;
+    font-weight: 600;
+    border: 1px solid var(--brand-black);
+  }
+  td {
+    padding: 2mm 3mm;
+    border: 1px solid var(--brand-line);
+    vertical-align: top;
+  }
+  tr:nth-child(even) td { background: var(--brand-gray-l); }
+  td.label {
+    background: var(--brand-paper);
+    font-weight: 600;
+    color: var(--brand-black);
+    width: 28%;
+  }
+
+  /* ============ Callout (重点提示框) ============ */
+  .callout {
+    background: var(--brand-paper);
+    border-left: 4px solid var(--brand-gold);
+    padding: 4mm 5mm;
+    margin: 4mm 0;
+    font-size: 10pt;
+  }
+  .callout.red {
+    border-left-color: var(--brand-red);
+    background: #fdf2f4;
+  }
+  .callout .title {
+    color: var(--brand-red);
+    font-weight: 600;
+    margin-bottom: 1mm;
+    letter-spacing: 1px;
+  }
+  .callout.gold .title { color: var(--brand-gold); }
+
+  /* ============ 数字 KPI 网格 ============ */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3mm;
+    margin: 4mm 0;
+  }
+  .kpi {
+    background: var(--brand-black);
+    color: #fbf7ee;
+    padding: 4mm 3mm;
+    text-align: center;
+    border-bottom: 3px solid var(--brand-gold);
+  }
+  .kpi .num {
+    font-size: 20pt;
+    color: var(--brand-gold);
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .kpi .label {
+    font-size: 8.5pt;
+    color: #d4cfc0;
+    margin-top: 1mm;
+    letter-spacing: 1px;
+  }
+  .kpi.red { border-bottom-color: var(--brand-red); }
+  .kpi.red .num { color: var(--brand-red); }
+
+  /* ============ 目录 ============ */
+  .toc-item {
+    display: flex;
+    align-items: baseline;
+    padding: 3mm 0;
+    border-bottom: 1px dashed var(--brand-line);
+  }
+  .toc-item .num {
+    color: var(--brand-gold);
+    font-weight: 600;
+    width: 14mm;
+    font-size: 11pt;
+  }
+  .toc-item .name {
+    flex: 1;
+    color: var(--brand-black);
+    font-size: 11pt;
+    font-weight: 500;
+  }
+  .toc-item .page {
+    color: var(--brand-gray);
+    font-size: 10pt;
+    font-family: "Consolas", monospace;
+  }
+  .toc-item.group {
+    background: var(--brand-black);
+    color: var(--brand-gold);
+    padding: 2.5mm 4mm;
+    margin: 3mm 0 1mm 0;
+    border: none;
+  }
+  .toc-item.group .name { color: var(--brand-gold); }
+  .toc-item.group .num  { color: var(--brand-red); }
+
+  /* ============ 简易条形图 (CSS) ============ */
+  .bar-chart { margin: 4mm 0; }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 1.5mm;
+    font-size: 9.5pt;
+  }
+  .bar-row .label { width: 50mm; color: var(--brand-black); }
+  .bar-row .bar {
+    height: 6mm;
+    background: linear-gradient(90deg, var(--brand-gold), var(--brand-red));
+    margin-right: 2mm;
+  }
+  .bar-row .val {
+    color: var(--brand-red);
+    font-weight: 600;
+    font-family: "Consolas", monospace;
+  }
+
+  /* ============ 时间线 ============ */
+  .timeline {
+    position: relative;
+    margin: 4mm 0;
+    padding-left: 8mm;
+  }
+  .timeline::before {
+    content: "";
+    position: absolute;
+    left: 3mm;
+    top: 2mm;
+    bottom: 2mm;
+    width: 1.5pt;
+    background: var(--brand-gold);
+  }
+  .tl-item {
+    position: relative;
+    margin-bottom: 5mm;
+  }
+  .tl-item::before {
+    content: "";
+    position: absolute;
+    left: -7mm;
+    top: 1.5mm;
+    width: 4mm;
+    height: 4mm;
+    background: var(--brand-red);
+    border: 2px solid var(--brand-gold);
+    border-radius: 50%;
+  }
+  .tl-item .when {
+    font-size: 9pt;
+    color: var(--brand-gold);
+    font-weight: 600;
+    letter-spacing: 1px;
+  }
+  .tl-item .what {
+    font-size: 10.5pt;
+    color: var(--brand-black);
+    font-weight: 600;
+    margin: 0.5mm 0;
+  }
+  .tl-item .desc { font-size: 9.5pt; color: var(--brand-gray); }
+
+  /* ============ 价格卡 ============ */
+  .price-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3mm;
+    margin: 4mm 0;
+  }
+  .price-card {
+    border: 1px solid var(--brand-line);
+    padding: 4mm 3mm;
+    text-align: center;
+    background: #fff;
+  }
+  .price-card.recommended {
+    background: var(--brand-black);
+    color: #fbf7ee;
+    border: 2px solid var(--brand-gold);
+    transform: scale(1.04);
+  }
+  .price-card .name {
+    font-size: 12pt;
+    font-weight: 600;
+    color: var(--brand-black);
+    margin-bottom: 2mm;
+  }
+  .price-card.recommended .name { color: var(--brand-gold); }
+  .price-card .price {
+    font-size: 22pt;
+    color: var(--brand-red);
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .price-card .price small { font-size: 10pt; color: var(--brand-gray); font-weight: 400; }
+  .price-card.recommended .price small { color: #d4cfc0; }
+  .price-card .tag {
+    display: inline-block;
+    background: var(--brand-gold);
+    color: var(--brand-black);
+    font-size: 7.5pt;
+    padding: 0.5mm 2mm;
+    margin-bottom: 2mm;
+    letter-spacing: 1px;
+  }
+  .price-card ul {
+    list-style: none;
+    margin: 3mm 0 0 0;
+    text-align: left;
+    font-size: 9pt;
+  }
+  .price-card li {
+    padding: 1mm 0;
+    border-bottom: 1px dashed var(--brand-line);
+  }
+  .price-card.recommended li { border-color: #3a2f1a; }
+  .price-card.recommended li::before { content: "✓ "; color: var(--brand-gold); font-weight: 600; }
+  .price-card li::before { content: "✓ "; color: var(--brand-red); font-weight: 600; }
+
+  /* ============ 流程步骤 ============ */
+  .steps {
+    counter-reset: step;
+    margin: 3mm 0;
+  }
+  .step {
+    display: flex;
+    margin-bottom: 3mm;
+    align-items: flex-start;
+  }
+  .step::before {
+    counter-increment: step;
+    content: counter(step);
+    flex-shrink: 0;
+    width: 8mm;
+    height: 8mm;
+    background: var(--brand-red);
+    color: #fff;
+    border-radius: 50%;
+    text-align: center;
+    line-height: 8mm;
+    font-weight: 700;
+    font-size: 11pt;
+    margin-right: 4mm;
+  }
+  .step .title {
+    font-size: 10.5pt;
+    font-weight: 600;
+    color: var(--brand-black);
+    margin-bottom: 0.5mm;
+  }
+  .step .desc {
+    font-size: 9.5pt;
+    color: var(--brand-gray);
+    line-height: 1.5;
+  }
+
+  /* ============ 特殊: 目录页 装饰 ============ */
+  .toc-header {
+    text-align: center;
+    margin-bottom: 12mm;
+  }
+  .toc-header .small {
+    color: var(--brand-gold);
+    font-size: 10pt;
+    letter-spacing: 8px;
+  }
+  .toc-header h1 {
+    font-size: 30pt;
+    color: var(--brand-black);
+    margin-top: 2mm;
+    font-weight: 700;
+  }
+  .toc-header h1 .gold { color: var(--brand-gold); }
+  .toc-header .en {
+    color: var(--brand-gray);
+    font-size: 9pt;
+    margin-top: 2mm;
+    letter-spacing: 4px;
+  }
+
+  /* ============ 信息卡 (box) ============ */
+  .info-box {
+    background: var(--brand-black);
+    color: #fbf7ee;
+    padding: 5mm 5mm;
+    margin: 3mm 0;
+  }
+  .info-box .label {
+    color: var(--brand-gold);
+    font-size: 8.5pt;
+    letter-spacing: 2px;
+  }
+  .info-box .val {
+    color: #fbf7ee;
+    font-size: 11pt;
+    margin-top: 1mm;
+    font-weight: 500;
+  }
+
+  /* ============ 风险矩阵 ============ */
+  .risk-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2mm;
+    margin: 3mm 0;
+  }
+  .risk {
+    padding: 3mm;
+    border: 1px solid var(--brand-line);
+    text-align: center;
+    font-size: 9pt;
+  }
+  .risk .level {
+    font-size: 10pt;
+    font-weight: 700;
+    margin-bottom: 1mm;
+  }
+  .risk.high   { background: #fde2e6; border-color: var(--brand-red); }
+  .risk.high .level { color: var(--brand-red); }
+  .risk.mid    { background: #fff4d6; border-color: var(--brand-gold); }
+  .risk.mid .level  { color: #b07d00; }
+  .risk.low    { background: #e6f4d6; border-color: #6ba03c; }
+  .risk.low .level  { color: #4d7026; }
+
+  /* ============ 二维码占位 ============ */
+  .qr {
+    width: 28mm; height: 28mm;
+    background: var(--brand-gray-l);
+    border: 1px dashed var(--brand-gray);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--brand-gray);
+    font-size: 7pt;
+    text-align: center;
+  }
+
+  /* ============ 工具链接块 ============ */
+  a { color: var(--brand-red); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* ============ Footer Cover ============ */
+  .cover-footer {
+    position: absolute;
+    bottom: 18mm;
+    left: 20mm;
+    right: 20mm;
+    font-size: 8.5pt;
+    color: #6b6b6b;
+    letter-spacing: 1px;
+    z-index: 2;
+  }
+</style>
+</head>
+<body>
+
+<!-- ===================== 封面 ===================== -->
+<section class="page cover">
+  <div>
+    <div class="logo"><span class="red">众</span>众泉咨询法商宝典</div>
+    <div class="tag">ZHONGQUAN · FASHANG BAODIAN</div>
+    <h1>运营宣传 <span class="red">&amp;</span><br><span class="gold">使用方案</span></h1>
+    <div class="subtitle">小微 · 个体工商户 合规 SaaS 实战手册</div>
+    <p class="summary">
+      一份从<strong>产品定位、市场分析、定价策略、运营节奏</strong>到<strong>用户使用全流程</strong>的完整方案。
+      面向众泉咨询法商宝典 v1.0 正式上线阶段, 服务小微企业及个体工商户,
+      覆盖劳动合规、合同审核、税务计算、要素式诉状、AI 案件分析五大模块。
+    </p>
+  </div>
+
+  <div class="meta">
+    <div>
+      <span class="label">DOCUMENT</span>
+      <span class="value">运营宣传 &amp; 使用方案</span>
+    </div>
+    <div>
+      <span class="label">VERSION</span>
+      <span class="value">v1.0 · 2026.09</span>
+    </div>
+    <div>
+      <span class="label">ICP</span>
+      <span class="value">津ICP备 XXX 号</span>
+    </div>
+  </div>
+  <div class="cover-footer">众泉咨询服务（天津）有限公司</div>
+</section>
+
+<!-- ===================== 目录 ===================== -->
+<section class="page">
+  <div class="toc-header">
+    <div class="small">CONTENTS</div>
+    <h1>目 <span class="gold">录</span></h1>
+    <div class="en">ZHONGQUAN · FASHANG BAODIAN · OPERATIONS PLAN</div>
+  </div>
+
+  <div class="toc-item group"><div class="num">PART 1</div><div class="name">产品与市场</div><div class="page">P03 — P06</div></div>
+  <div class="toc-item"><div class="num">01</div><div class="name">第 1 章 · 公司与产品概述</div><div class="page">P03</div></div>
+  <div class="toc-item"><div class="num">02</div><div class="name">第 2 章 · 目标市场与客户分析</div><div class="page">P04</div></div>
+  <div class="toc-item"><div class="num">03</div><div class="name">第 3 章 · 核心功能模块详解</div><div class="page">P05</div></div>
+
+  <div class="toc-item group"><div class="num">PART 2</div><div class="name">运营与变现</div><div class="page">P07 — P10</div></div>
+  <div class="toc-item"><div class="num">04</div><div class="name">第 4 章 · 三阶段运营策略</div><div class="page">P07</div></div>
+  <div class="toc-item"><div class="num">05</div><div class="name">第 5 章 · 宣传推广方案</div><div class="page">P08</div></div>
+  <div class="toc-item"><div class="num">06</div><div class="name">第 6 章 · 定价方案</div><div class="page">P09</div></div>
+
+  <div class="toc-item group"><div class="num">PART 3</div><div class="name">执行与保障</div><div class="page">P09 — P12</div></div>
+  <div class="toc-item"><div class="num">07</div><div class="name">第 7 章 · 用户使用指南</div><div class="page">P09</div></div>
+  <div class="toc-item"><div class="num">08</div><div class="name">第 8 章 · 团队与 12 个月预算</div><div class="page">P10</div></div>
+  <div class="toc-item"><div class="num">09</div><div class="name">第 9 章 · 风险与合规</div><div class="page">P11</div></div>
+  <div class="toc-item"><div class="num">10</div><div class="name">附录 · 联系方式</div><div class="page">P12</div></div>
+
+  <div class="callout" style="margin-top: 6mm;">
+    <div class="title">使用说明</div>
+    本方案分两部分: <strong>运营宣传</strong>(前 6 章) 面向市场 / 销售 / 渠道, 介绍产品定位、定价与推广;
+    <strong>使用方案</strong>(后 4 章 + 附录) 面向客户 / 客服, 介绍用户从注册到使用全流程。
+    建议客户经理 / 销售熟读第 3、5、6 章, 客服熟读第 7 章。
+  </div>
+
+  <div class="page-footer">
+    <span class="brand">众泉咨询法商宝典</span>
+    <span>运营宣传 &amp; 使用方案 · v1.0</span>
+    <span>P02</span>
+  </div>
+</section>
+
+<!-- ===================== 第 1 章 ===================== -->
+<section class="page">
+  <h2 class="chapter-title" data-num="01">公司与产品概述</h2>
+
+  <h3>1.1 公司简介</h3>
+  <p>
+    <strong>众泉咨询服务（天津）有限公司</strong> 是一家专注为小微企业及个体工商户提供合规 SaaS 服务的科技公司,
+    主营"众泉咨询法商宝典"在线平台。 公司以"让合规不再贵"为使命, 把传统律所 ¥3-10 万/年的法务顾问服务,
+    通过 AI + 标准化产品矩阵, 压缩到 <strong>¥99-5980/年</strong>, 普惠到 7800 万个体工商户 + 4000 万小微企业。
+  </p>
+
+  <h3>1.2 产品定位</h3>
+  <table>
+    <tr><td class="label">产品名</td><td>众泉咨询法商宝典</td></tr>
+    <tr><td class="label">域名</td><td>zqzxf sbd.cn (主) / zhongquanzixunfashangbaodian.cn (备用)</td></tr>
+    <tr><td class="label">服务器</td><td>腾讯云北京机房 (公网 IP 152.136.101.56)</td></tr>
+    <tr><td class="label">技术栈</td><td>Next.js 14 + Prisma + PostgreSQL + NextAuth 5 + PM2 + nginx</td></tr>
+    <tr><td class="label">ICP 备案</td><td>津ICP备 XXX 号 (2026-09-08 通过管局审核)</td></tr>
+    <tr><td class="label">支付通道</td><td>微信支付 V3 (已对接, 备案号下来立即上线)</td></tr>
+    <tr><td class="label">品牌色</td><td>红 #c0395c · 黑 #1a1a1a · 金 #d4a017</td></tr>
+  </table>
+
+  <h3>1.3 核心价值主张</h3>
+  <div class="kpi-grid">
+    <div class="kpi"><div class="num">63</div><div class="label">要素式诉状模板</div></div>
+    <div class="kpi red"><div class="num">7</div><div class="label">诉状大类覆盖</div></div>
+    <div class="kpi"><div class="num">5</div><div class="label">核心功能模块</div></div>
+    <div class="kpi red"><div class="num">99元</div><div class="label">起订年费</div></div>
+  </div>
+
+  <h3>1.4 与传统律所的差异</h3>
+  <table>
+    <tr><th>维度</th><th>传统律所</th><th>众泉法商宝典</th></tr>
+    <tr>
+      <td class="label">年费</td>
+      <td>¥30,000 — 100,000</td>
+      <td><strong>¥99 — 5,980</strong> (降本 90%)</td>
+    </tr>
+    <tr>
+      <td class="label">响应时间</td>
+      <td>24-48 小时</td>
+      <td><strong>即时</strong> (AI 7×24 + 人工 4h)</td>
+    </tr>
+    <tr>
+      <td class="label">覆盖范围</td>
+      <td>1 名律师专长</td>
+      <td><strong>5 大模块</strong> (劳动/合同/税务/诉状/AI)</td>
+    </tr>
+    <tr>
+      <td class="label">文书模板</td>
+      <td>无 / 按次写</td>
+      <td><strong>63 份官方诉状模板</strong> + AI 智能生成</td>
+    </tr>
+    <tr>
+      <td class="label">上手成本</td>
+      <td>高 (需懂法律术语)</td>
+      <td><strong>低</strong> (填表式操作, 无门槛)</td>
+    </tr>
+  </table>
+
+  <div class="callout gold">
+    <div class="title">产品差异化护城河</div>
+    市面上 <strong>63 份官方要素式诉状模板</strong> 没有第二家有; 加上<strong>AI 案件分析 + 行业方法论量化</strong>,
+    构成 3-6 个月内难以复制的壁垒。
+  </div>
+
+  <div class="page-footer">
+    <span class="brand">众泉咨询法商宝典</span>
+    <span>第 1 章 · 公司与产品概述</span>
+    <span>P03</span>
+  </div>
+</section>
+
+<!-- ===================== 第 2 章 ===================== -->
+<section class="page">
+  <h2 class="chapter-title" data-num="02">目标市场与客户分析</h2>
+
+  <h3>2.1 目标客户全景</h3>
+  <div class="kpi-grid">
+    <div class="kpi"><div class="num">7800万</div><div class="label">在册个体工商户</div></div>
+    <div class="kpi red"><div class="num">4000万</div><div class="label">小微企业</div></div>
+    <div class="kpi"><div class="num">86%</div><div class="label">从事服务业</div></div>
+    <div class="kpi red"><div class="num">8.4年</div><div class="label">持续经营中位数</div></div>
+  </div>
+
+  <h3>2.2 客户分层与付费意愿</h3>
+  <table>
+    <tr><th>客户类型</th><th>痛点 Top 3</th><th>付费意愿</th><th>决策周期</th></tr>
+    <tr>
+      <td class="label">小微企业<br>(员工&lt;50)</td>
+      <td>劳动合规 / 合同 / 税务</td>
+      <td>¥3,000-8,000/年 (33.3%+33.3%)</td>
+      <td>1-2 周</td>
+    </tr>
+    <tr>
+      <td class="label">个体工商户<br>(夫妻店为主)</td>
+      <td>欠款催收 / 员工纠纷 / 报税</td>
+      <td>¥500-2,000/年 (心理临界点)</td>
+      <td>当天 (事件触发)</td>
+    </tr>
+    <tr>
+      <td class="label">下沉市场新主体</td>
+      <td>合规启蒙 / 基础文书</td>
+      <td>¥99-499/年 (入门档)</td>
+      <td>立即 (免费工具转化)</td>
+    </tr>
+  </table>
+
+  <h3>2.3 真实痛点分布 (来自浙江 / 福建 / 拉萨等多地调研)</h3>
+  <div class="bar-chart">
+    <div class="bar-row"><div class="label">劳动合同 / 劳动用工</div><div class="bar" style="width: 75%;"></div><div class="val">63-75%</div></div>
+    <div class="bar-row"><div class="label">合同审核 / 商业合同</div><div class="bar" style="width: 60%;"></div><div class="val">58-60%</div></div>
+    <div class="bar-row"><div class="label">欠款催收 / 应收账款</div><div class="bar" style="width: 48%;"></div><div class="val">47-54%</div></div>
+    <div class="bar-row"><div class="label">税务合规 / 免税政策</div><div class="bar" style="width: 35%;"></div><div class="val">35-40%</div></div>
+    <div class="bar-row"><div class="label">知识产权 / 商标</div><div class="bar" style="width: 28%;"></div><div class="val">24-29%</div></div>
+  </div>
+
+  <h3>2.4 行业市场基准</h3>
+  <table>
+    <tr><th>指标</th><th>2025-2026 公开数据</th></tr>
+    <tr><td class="label">中国法律服务市场规模</td><td>2025 年 320 亿 → 2026 年 1200 亿</td></tr>
+    <tr><td class="label">年复合增长率 (CAGR)</td><td>22-28% (2025-2030)</td></tr>
+    <tr><td class="label">中小微合规 SaaS 渗透率</td><td>&lt; 20% (增长空间巨大)</td></tr>
+    <tr><td class="label">未配法律顾问比例</td><td>68% 中小微没配, 72% 因价格</td></tr>
+    <tr><td class="label">2026 Q1 新设经营主体</td><td>509.8 万户 (新增市场)</td></tr>
+    <tr><td class="label">下沉市场个体/企业比</td><td>209:100 (vs 一二线 85:100)</td></tr>
+  </table>
+
+  <div class="callout red">
+    <div class="title">关键洞察</div>
+    个体工商户 + 小微 = <strong>1.18 亿户</strong>。愿付年费 3000 以上的有效 SAM ≈ <strong>150-300 万</strong>。
+    第一年 SOM (可触达市场份额) ≈ <strong>3000-5000 付费用户</strong>, ARR ¥600-1200 万。
+  </div>
+
+  <div class="page-footer">
+    <span class="brand">众泉咨询法商宝典</span>
+    <span>第 2 章 · 目标市场与客户分析</span>
+    <span>P04</span>
+  </div>
+</section>
+
+<!-- ===================== 第 3 章 ===================== -->
+<section class="page">
+  <h2 class="chapter-title" data-num="03">核心功能模块详解</h2>
+
+  <h3>3.1 五大模块总览</h3>
+  <table>
+    <tr><th>模块</th><th>核心能力</th><th>目标客群</th><th>付费定位</th></tr>
+    <tr>
+      <td class="label">劳动合规</td>
+      <td>合同模板、风险评估、离职计算、工伤处理</td>
+      <td>小微 + 个体工商户</td>
+      <td><strong>核心付费</strong></td>
+    </tr>
+    <tr>
+      <td class="label">合同审核</td>
+      <td>AI 风险扫描、条款对比、起草建议</td>
+      <td>小微 + 个体工商户</td>
+      <td><strong>核心付费</strong></td>
+    </tr>
+    <tr>
+      <td class="label">要素式诉状</td>
+      <td>63 份官方模板 / 7 大类 / AI 生成 / docx 导出</td>
+      <td>小微 (纠纷后)</td>
+      <td>差异化</td>
+    </tr>
+    <tr>
+      <td class="label">AI 案件分析</td>
+      <td>要素拆解、判例模拟、胜诉率参考</td>
+      <td>小微 (诉讼前)</td>
+      <td>增值服务</td>
+    </tr>
+    <tr>
+      <td class="label">税务合规</td>
+      <td>增值税免征、小微利 5%/10%、印花税 5 类</td>
+      <td>全部</td>
+      <td>引流模块</td>
+    </tr>
+  </table>
+
+  <h3>3.2 要素式诉状 (差异化护城河)</h3>
+  <p>已集成用户提供的 <strong>63 份官方 docx 模板</strong>, 按类别分布:</p>
+  <div class="kpi-grid">
+    <div class="kpi"><div class="num">17</div><div class="label">民商事</div></div>
+    <div class="kpi red"><div class="num">17</div><div class="label">行政诉讼</div></div>
+    <div class="kpi"><div class="num">9</div><div class="label">知识产权</div></div>
+    <div class="kpi red"><div class="num">9</div><div class="label">执行类</div></div>
+  </div>
+  <p style="margin-top: 3mm;">+ 刑事附带民事 4 / 海事纠纷 4 / 环境资源 3。覆盖 <strong>纠纷后 95% 场景</strong>。</p>
+
+  <h3>3.3 行业方法论量化</h3>
+  <p>
+    独家"行业合规风险图谱", 把"小餐饮 / 小零售 / 小服务 / 个体加工"等行业的合规点量化为
+    <strong>行业专属 checklist + 评分卡</strong>, 老板一眼看懂自己行业"该做哪些事 / 风险多大"。
+  </p>
+
+  <h3>3.4 技术能力对比 (vs 同行)</h3>
+  <table>
+    <tr><th>能力</th><th>法大大 / e签宝</th><th>众泉法商宝典</th></tr>
+    <tr>
+      <td class="label">电子签 / 合同管理</td>
+      <td>✅ 行业领先 (主营)</td>
+      <td>⚠️ 规划中 (接 API)</td>
+    </tr>
+    <tr>
+      <td class="label">要素式诉状模板</td>
+      <td>❌ 无</td>
+      <td><strong>✅ 63 份官方模板</strong></td>
+    </tr>
+    <tr>
+      <td class="label">AI 案件分析</td>
+      <td>❌ 无</td>
+      <td><strong>✅ 模拟判例 + 胜诉率</strong></td>
+    </tr>
+    <tr>
+      <td class="label">小微/个体户专属</td>
+      <td>❌ 大客户为主</td>
+      <td><strong>✅ 核心定位</strong></td>
+    </tr>
+    <tr>
+      <td class="label">行业方法论</td>
+      <td>❌ 无</td>
+      <td><strong>✅ 独家</strong></td>
+    </tr>
+  </table>
+
+  <div class="callout">
+    <div class="title">一句话总结</div>
+    法大大 / e签宝 = "签合同"; 众泉 = "<strong>签合同 + 写诉状 + AI 判案 + 行业合规 + 税务</strong>"。
+    你的护城河不在"签", 在 "<strong>全场景合规</strong>"。
+  </div>
+
+  <div class="page-footer">
+    <span class="brand">众泉咨询法商宝典</span>
+    <span>第 3 章 · 核心功能模块详解</span>
+    <span>P05</span>
+  </div>
+</section>
+
+<!-- ===================== 第 4 章 ===================== -->
+<section class="page">
+  <h2 class="chapter-title" data-num="04">三阶段运营策略</h2>
+
+  <h3>4.1 阶段一 · 备案期 → 留资期 (2026-09 至今)</h3>
+  <div class="timeline">
+    <div class="tl-item">
+      <div class="when">DAY 0-7</div>
+      <div class="what">备案号下来 + 部署 63 模板</div>
+      <div class="desc">SSL 上线 / 首页加备案号 / 63 模板导入 / 微信支付上线</div>
+    </div>
+    <div class="tl-item">
+      <div class="when">DAY 1-30</div>
+      <div class="what">内容种草 + 留资到微信</div>
+      <div class="desc">抖音/视频号/知乎每周 3 条, 客服微信承接, 目标 200 留资</div>
+    </div>
+    <div class="tl-item">
+      <div class="when">DAY 7-30</div>
+      <div class="what">律所 / 园区合作谈判</div>
+      <div class="desc">互换合作 / 批量采购 / 渠道分成 谈下 1-2 个</div>
+    </div>
+    <div class="tl-item">
+      <div class="when">DAY 15-30</div>
+      <div class="what">增值电信业务许可证申请</div>
+      <div class="desc">备案通过 30 天内必须办, 工信部强制</div>
+    </div>
+  </div>
+
+  <h3>4.2 阶段二 · 上线初期 (2026-10 至 12, 冲首单)</h3>
+  <div class="timeline">
+    <div class="tl-item">
+      <div class="when">WEEK 1-2</div>
+      <div class="what">¥99 体验包上线</div>
+      <div class="desc">拉新 100-300 个体验用户, 10-20% 转化付费</div>
+    </div>
+    <div class="tl-item">
+      <div class="when">WEEK 3-4</div>
+      <div class="what">抖音爆款 1 个</div>
+      <div class="desc">劳动纠纷 / 个体户欠款 选题, 引流 200-500 留资</div>
+    </div>
+    <div class="tl-item">
+      <div class="when">WEEK 5-8</div>
+      <div class="what">律所 / 园区签约 1 个</div>
+      <div class="desc">一次带来 20-50 个付费用户</div>
+    </div>
+    <div class="tl-item">
+      <div class="when">WEEK 9-12</div>
+      <div class="what">老客带新客机制</div>
+      <div class="desc">老客推荐新客各得 1 个月, 裂变增长</div>
+    </div>
+  </div>
+
+  <h3>4.3 阶段三 · 规模化期 (2027-Q1 至 Q4)</h3>
+  <div class="timeline">
+    <div class="tl-item">
+      <div class="when">2027 Q1</div>
+      <div class="what">月新增 10-20 付费</div>
+      <div class="desc">累计 60-100 付费, ARR 15-50 万</div>
+    </div>
+    <div class="tl-item">
+      <div class="when">2027 Q2</div>
+      <div class="what">启动等保测评</div>
+      <div class="desc">接政府/律协/园区/银行订单, 单笔 30-100 付费</div>
+    </div>
+    <div class="tl-item">
+      <div class="when">2027 Q3</div>
+      <div class="what">"年付 +3 月"锁客</div>
+      <div class="desc">续约率 60%+, LTV 提升</div>
+    </div>
+    <div class="tl-item">
+      <div class="when">2027 Q4</div>
+      <div class="what">启动"分销代理"</div>
+      <div class="desc">律所 + 财税公司合作分成 30%, 月新增 20-30</div>
+    </div>
+  </div>
+
+  <h3>4.4 12 个月目标拆解</h3>
+  <table>
+    <tr><th>阶段</th><th>时间</th><th>付费用户</th><th>ARR</th><th>关键指标</th></tr>
+    <tr><td class="label">备案期</td><td>2026-09</td><td>0</td><td>¥0</td><td>留资 200 / 备案号</td></tr>
+    <tr><td class="label">上线初期</td><td>2026-10 ~ 12</td><td>20-30</td><td>¥4-15 万</td><td>¥99 体验转化率</td></tr>
+    <tr><td class="label">规模化 Q1</td><td>2027-Q1</td><td>60-100</td><td>¥15-50 万</td><td>老客续约率</td></tr>
+    <tr><td class="label">规模化 Q2-Q4</td><td>2027-Q2 ~ Q4</td><td>100-300</td><td>¥30-100 万</td><td>等保 / 分销</td></tr>
+  </table>
+
+  <div class="page-footer">
+    <span class="brand">众泉咨询法商宝典</span>
+    <span>第 4 章 · 三阶段运营策略</span>
+    <span>P07</span>
+  </div>
+</section>
+
+<!-- ===================== 第 5 章 ===================== -->
+<section class="page">
+  <h2 class="chapter-title" data-num="05">宣传推广方案</h2>
+
+  <h3>5.1 渠道矩阵</h3>
+  <div class="kpi-grid">
+    <div class="kpi"><div class="num">4</div><div class="label">内容渠道</div></div>
+    <div class="kpi red"><div class="num">3</div><div class="label">合作渠道</div></div>
+    <div class="kpi"><div class="num">1</div><div class="label">付费渠道</div></div>
+    <div class="kpi red"><div class="num">7</div><div class="label">触达矩阵</div></div>
+  </div>
+
+  <h3>5.2 内容渠道 (免费为主)</h3>
+  <table>
+    <tr><th>渠道</th><th>内容形式</th><th>频率</th><th>目标</th></tr>
+    <tr>
+      <td class="label">抖音</td>
+      <td>60 秒口播 (老板视角)</td>
+      <td>每周 3 条</td>
+      <td>月涨粉 1000+ / 单条爆款引流 200-500</td>
+    </tr>
+    <tr>
+      <td class="label">视频号</td>
+      <td>同步抖音</td>
+      <td>每周 3 条</td>
+      <td>微信生态触达</td>
+    </tr>
+    <tr>
+      <td class="label">知乎</td>
+      <td>图文长答 (SEO 友好)</td>
+      <td>每周 1 篇</td>
+      <td>长尾搜索流量, 6-12 个月见效</td>
+    </tr>
+    <tr>
+      <td class="label">小红书</td>
+      <td>图文 + 笔记 (个体户视角)</td>
+      <td>每周 2 条</td>
+      <td>女性老板触达</td>
+    </tr>
+  </table>
+
+  <h3>5.3 合作渠道 (B 端获客)</h3>
+  <table>
+    <tr><th>合作方</th><th>合作模式</th><th>预期效果</th></tr>
+    <tr>
+      <td class="label">律所</td>
+      <td>互换: 律所提供专业兜底, 你提供工具引流<br>分成: 老客转介绍各得 30%</td>
+      <td>单次合作 20-50 付费用户</td>
+    </tr>
+    <tr>
+      <td class="label">园区 / 工商联</td>
+      <td>批量采购: 园区出钱, 企业免费用</td>
+      <td>单次 50-200 付费用户</td>
+    </tr>
+    <tr>
+      <td class="label">财税公司 / 代办点</td>
+      <td>分销: 30% 佣金分成</td>
+      <td>月新增 20-30 付费</td>
+    </tr>
+  </table>
+
+  <h3>5.4 内容选题 (前 10 条)</h3>
+  <ol>
+    <li><strong>个体户不签劳动合同, 赔多少?</strong> (劳动合规)</li>
+    <li><strong>增值税月销 10 万以下, 到底免不免?</strong> (税务)</li>
+    <li><strong>客户赖账不还, 微信聊天记录能不能当证据?</strong> (合同/诉状)</li>
+    <li><strong>商标被别人注册了, 还能要回来吗?</strong> (知识产权)</li>
+    <li><strong>员工主动辞职, 公司要不要付经济补偿金?</strong> (劳动合规)</li>
+    <li><strong>个体户怎么开发票? 5 万以下免征是真的吗?</strong> (税务)</li>
+    <li><strong>客户拖欠货款, 先发律师函还是直接起诉?</strong> (诉状)</li>
+    <li><strong>租店铺遇到拆迁, 押金能要回来吗?</strong> (合同/民商)</li>
+    <li><strong>小餐饮办食品经营许可证, 需要什么材料?</strong> (行业方法论)</li>
+    <li><strong>夫妻店要不要做公司? 个转企有什么好处?</strong> (工商/税务)</li>
+  </ol>
+
+  <h3>5.5 推广预算 (低投入路线)</h3>
+  <table>
+    <tr><th>项目</th><th>金额</th><th>备注</th></tr>
+    <tr><td class="label">内容制作</td><td>¥0</td><td>founder 自拍 + 兼职剪辑 ¥500/月</td></tr>
+    <tr><td class="label">平台投放</td><td>¥0 (起步)</td><td>跑通 ROI 后再投, 单条爆款 ¥200-500</td></tr>
+    <tr><td class="label">合作分成</td><td>¥0-3 万/月</td><td>按效果分成, 不预付</td></tr>
+    <tr><td class="label">客服承接</td><td>¥4-5 千/月</td><td>1 个兼职客服</td></tr>
+    <tr><td class="label"><strong>月度合计</strong></td><td><strong>¥0.5-3 万</strong></td><td>远低于传统获客成本</td></tr>
+  </table>
+
+  <div class="page-footer">
+    <span class="brand">众泉咨询法商宝典</span>
+    <span>第 5 章 · 宣传推广方案</span>
+    <span>P08</span>
+  </div>
+</section>
+
+<!-- ===================== 第 6 章 ===================== -->
+<section class="page">
+  <h2 class="chapter-title" data-num="06">定价方案</h2>
+
+  <h3>6.1 三档定价 (主推结构)</h3>
+  <div class="price-grid">
+    <div class="price-card">
+      <div class="tag">引流</div>
+      <div class="name">体验包</div>
+      <div class="price">¥99<small>/年</small></div>
+      <ul>
+        <li>5 份合同审核</li>
+        <li>3 次劳动法咨询</li>
+        <li>5 次税务计算</li>
+        <li>5 个诉状模板查看</li>
+        <li>7 天免费试用</li>
+      </ul>
+    </div>
+    <div class="price-card recommended">
+      <div class="tag">★ 主力 ★</div>
+      <div class="name">经营版</div>
+      <div class="price">¥1,980<small>/年</small></div>
+      <ul>
+        <li>全模块无限次访问</li>
+        <li>50 个合同模板</li>
+        <li>20 次人工客服</li>
+        <li>10 次 AI 案件分析</li>
+        <li>63 份诉状模板</li>
+        <li>专属客户经理</li>
+      </ul>
+    </div>
+    <div class="price-card">
+      <div class="tag">高客单</div>
+      <div class="name">企业版</div>
+      <div class="price">¥5,980<small>/年</small></div>
+      <ul>
+        <li>全模块 + 3 子账号</li>
+        <li>无限 AI 案件分析</li>
+        <li>季度法务体检报告</li>
+        <li>1 次律师面谈/年</li>
+        <li>VIP 客服 4h 响应</li>
+        <li>API 接入 (规划中)</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>6.2 定价逻辑</h3>
+  <table>
+    <tr><th>客单价</th><th>对应客户</th><th>调研数据依据</th></tr>
+    <tr>
+      <td class="label">¥99 (体验包)</td>
+      <td>个体工商户 / 初创</td>
+      <td>心理临界点 &lt; ¥200, 99% 接受</td>
+    </tr>
+    <tr>
+      <td class="label">¥1,980 (经营版)</td>
+      <td>小微 / 5 人以下</td>
+      <td>33.3% 愿付 3000 以下, ¥1980 = 心理舒适区</td>
+    </tr>
+    <tr>
+      <td class="label">¥5,980 (企业版)</td>
+      <td>10-50 人小微</td>
+      <td>33.3% 愿付 3000-8000, ¥5980 = 高感知价值</td>
+    </tr>
+  </table>
+
+  <h3>6.3 100 付费用户收入预测</h3>
+  <table>
+    <tr><th>客单价分布</th><th>用户数</th><th>小计 ARR</th></tr>
+    <tr><td class="label">¥99 体验包</td><td>20 人</td><td>¥1,980</td></tr>
+    <tr><td class="label">¥1,980 经营版 (主推)</td><td>70 人</td><td>¥138,600</td></tr>
+    <tr><td class="label">¥5,980 企业版</td><td>10 人</td><td>¥59,800</td></tr>
+    <tr><td class="label"><strong>合计</strong></td><td><strong>100 人</strong></td><td><strong>¥200,380 / 年</strong></td></tr>
+  </table>
+
+  <h3>6.4 促销策略</h3>
+  <ul>
+    <li><strong>老客带新客</strong>: 各得 1 个月, 100 老客 → 200 新客</li>
+    <li><strong>年付优惠</strong>: 一次性付清送 3 个月, 锁住现金流</li>
+    <li><strong>首单早鸟</strong>: 备案期 ¥99 终身锁定 1 年老客价</li>
+    <li><strong>批量折扣</strong>: 律所 / 园区批量采购 8 折</li>
+  </ul>
+
+  <div class="callout red">
+    <div class="title">真实预期</div>
+    第一年 100 个付费 = <strong>ARR ¥20 万</strong>; 12 个月规模化后 300 个付费 = <strong>ARR ¥60-100 万</strong>。
+    关键变量 = <strong>获客渠道打通</strong> + <strong>客服承接</strong>, 不是产品本身。
+  </div>
+
+  <div class="page-footer">
+    <span class="brand">众泉咨询法商宝典</span>
+    <span>第 6 章 · 定价方案</span>
+    <span>P09</span>
+  </div>
+</section>
+
+<!-- ===================== 第 7 章 ===================== -->
+<section class="page">
+  <h2 class="chapter-title" data-num="07">用户使用指南</h2>
+
+  <h3>7.1 注册流程 (3 步搞定)</h3>
+  <div class="steps">
+    <div class="step">
+      <div>
+        <div class="title">第 1 步 · 访问官网</div>
+        <div class="desc">浏览器打开 zqzxf sbd.cn, 点击右上角"免费注册"</div>
+      </div>
+    </div>
+    <div class="step">
+      <div>
+        <div class="title">第 2 步 · 手机号验证</div>
+        <div class="desc">输入手机号 + 短信验证码 + 设置密码 (支持微信扫码登录)</div>
+      </div>
+    </div>
+    <div class="step">
+      <div>
+        <div class="title">第 3 步 · 完善企业信息</div>
+        <div class="desc">填企业名称 / 行业 / 员工数 (用于行业方法论量化推荐)</div>
+      </div>
+    </div>
+  </div>
+
+  <h3>7.2 三大典型使用场景</h3>
+
+  <h4>场景 A · 签劳动合同 (老板必做)</h4>
+  <ol>
+    <li>进入"劳动合规"模块 → "劳动合同"</li>
+    <li>选择员工类型 (销售/技术/管理层/普通)</li>
+    <li>填写员工信息 + 岗位 + 薪资</li>
+    <li>系统自动生成合同, 在线预览</li>
+    <li>下载 docx / 直接微信发给员工签</li>
+  </ol>
+
+  <h4>场景 B · 审核一份采购合同 (采购必做)</h4>
+  <ol>
+    <li>进入"合同审核"模块 → 上传 docx/PDF</li>
+    <li>AI 自动扫描 (30 秒内完成): 风险点 / 缺失条款 / 不公平条款</li>
+    <li>查看风险等级 (高/中/低) + 修改建议</li>
+    <li>一键导出审核报告 (docx)</li>
+  </ol>
+
+  <h4>场景 C · 写一份起诉状 (纠纷后)</h4>
+  <ol>
+    <li>进入"要素式诉状" → 选择大类 (民商/行政/知产...)</li>
+    <li>选择具体模板 (63 份官方模板之一)</li>
+    <li>填表: 法院/原告/被告/诉讼请求/事实理由/证据</li>
+    <li>AI 生成完整诉状, 预览 + 修改</li>
+    <li>下载 docx 打印, 提交法院</li>
+  </ol>
+
+  <h3>7.3 常见问题 FAQ</h3>
+  <table>
+    <tr><th>问题</th><th>解答</th></tr>
+    <tr>
+      <td class="label">Q1: 我不会用, 怎么办?</td>
+      <td>客服微信 1v1, 5 分钟教会; 视频号有使用教程</td>
+    </tr>
+    <tr>
+      <td class="label">Q2: 生成的诉状能直接用吗?</td>
+      <td>模板 100% 来自官方, 填表后可直接用; 复杂案件建议咨询律师</td>
+    </tr>
+    <tr>
+      <td class="label">Q3: 我是个人, 不是公司能用吗?</td>
+      <td>✅ 个体工商户 / 个人独资 / 夫妻店 都支持</td>
+    </tr>
+    <tr>
+      <td class="label">Q4: 付费后能开发票吗?</td>
+      <td>✅ 电子发票自动开, 微信卡包接收</td>
+    </tr>
+    <tr>
+      <td class="label">Q5: 第二年忘记续费, 数据会丢吗?</td>
+      <td>❌ 不会, 数据保留 3 年, 续费后立即恢复</td>
+    </tr>
+  </table>
+
+  <h3>7.4 续费与升级</h3>
+  <ul>
+    <li>到期前 7 天 + 当天, 微信/短信双重提醒</li>
+    <li>续费 9 折, 升级 ¥99→¥1980 补差价即可</li>
+    <li>老客推荐新客, 各得 1 个月免费</li>
+  </ul>
+
+  <div class="page-footer">
+    <span class="brand">众泉咨询法商宝典</span>
+    <span>第 7 章 · 用户使用指南</span>
+    <span>P09</span>
+  </div>
+</section>
+
+<!-- ===================== 第 8 章 ===================== -->
+<section class="page">
+  <h2 class="chapter-title" data-num="08">团队与 12 个月预算</h2>
+
+  <h3>8.1 核心团队 (精简 + 外包)</h3>
+  <table>
+    <tr><th>角色</th><th>人数</th><th>形式</th><th>职责</th></tr>
+    <tr>
+      <td class="label">创始人 / 全栈</td>
+      <td>1</td>
+      <td>全职 (founder)</td>
+      <td>产品 / 技术 / 销售 / 内容</td>
+    </tr>
+    <tr>
+      <td class="label">客户成功</td>
+      <td>1</td>
+      <td>兼职 / 全职</td>
+      <td>客服 / 续费 / 转介绍</td>
+    </tr>
+    <tr>
+      <td class="label">内容剪辑</td>
+      <td>1</td>
+      <td>兼职</td>
+      <td>抖音/视频号 剪辑</td>
+    </tr>
+    <tr>
+      <td class="label">律师顾问 (兜底)</td>
+      <td>1-2</td>
+      <td>分成 / 项目制</td>
+      <td>复杂案件兜底 + 培训</td>
+    </tr>
+  </table>
+
+  <h3>8.2 12 个月运营预算</h3>
+  <div class="kpi-grid">
+    <div class="kpi"><div class="num">¥36万</div><div class="label">人力 (12月)</div></div>
+    <div class="kpi red"><div class="num">¥6万</div><div class="label">云服务</div></div>
+    <div class="kpi"><div class="num">¥3万</div><div class="label">内容/推广</div></div>
+    <div class="kpi red"><div class="num">¥45万</div><div class="label">总投入</div></div>
+  </div>
+
+  <h3>8.3 预算明细</h3>
+  <table>
+    <tr><th>项目</th><th>月均</th><th>12 月合计</th><th>备注</th></tr>
+    <tr><td class="label">founder 工资</td><td>¥15,000</td><td>¥180,000</td><td>创始人基本保障</td></tr>
+    <tr><td class="label">客服 (兼职)</td><td>¥4,000</td><td>¥48,000</td><td>上线后第 2 月起聘</td></tr>
+    <tr><td class="label">律师顾问</td><td>¥5,000</td><td>¥60,000</td><td>项目制, 复杂案件才付费</td></tr>
+    <tr><td class="label">腾讯云</td><td>¥500</td><td>¥6,000</td><td>已有, 仅续费</td></tr>
+    <tr><td class="label">微信支付费率</td><td>¥1,000</td><td>¥12,000</td><td>按交易额 0.6%</td></tr>
+    <tr><td class="label">内容/剪辑</td><td>¥1,500</td><td>¥18,000</td><td>外包剪辑</td></tr>
+    <tr><td class="label">办公 / 其他</td><td>¥3,000</td><td>¥36,000</td><td>办公 / 通讯 / 杂费</td></tr>
+    <tr><td class="label">法务代办</td><td>¥5,000</td><td>¥60,000</td><td>ICP 经营许可 + 公安备案</td></tr>
+    <tr><td class="label"><strong>合计</strong></td><td><strong>¥35,000</strong></td><td><strong>¥420,000</strong></td><td>—</td></tr>
+  </table>
+
+  <h3>8.4 ROI 测算 (12 个月)</h3>
+  <table>
+    <tr><th>指标</th><th>保守</th><th>中性</th><th>乐观</th></tr>
+    <tr>
+      <td class="label">付费用户</td>
+      <td>30</td>
+      <td>100</td>
+      <td>200</td>
+    </tr>
+    <tr>
+      <td class="label">ARR</td>
+      <td>¥6 万</td>
+      <td>¥20 万</td>
+      <td>¥60 万</td>
+    </tr>
+    <tr>
+      <td class="label">投入</td>
+      <td>¥45 万</td>
+      <td>¥45 万</td>
+      <td>¥50 万</td>
+    </tr>
+    <tr>
+      <td class="label">净收益</td>
+      <td>-¥39 万</td>
+      <td>-¥25 万</td>
+      <td>+¥10 万</td>
+    </tr>
+  </table>
+
+  <div class="callout red">
+    <div class="title">财务现实</div>
+    第一年大概率 <strong>不盈利</strong>, 这是 SaaS 行业正常节奏 (法狗狗/一点享法前 18 个月也亏损)。
+    关键看 <strong>12 月底用户数 + 续约率</strong>, 13-18 月进入盈利期。
+  </div>
+
+  <div class="page-footer">
+    <span class="brand">众泉咨询法商宝典</span>
+    <span>第 8 章 · 团队与 12 个月预算</span>
+    <span>P10</span>
+  </div>
+</section>
+
+<!-- ===================== 第 9 章 ===================== -->
+<section class="page">
+  <h2 class="chapter-title" data-num="09">风险与合规</h2>
+
+  <h3>9.1 风险等级矩阵</h3>
+  <div class="risk-grid">
+    <div class="risk high">
+      <div class="level">🔴 高 · 30 天内必须办</div>
+      <div>增值电信业务许可证 (ICP 经营许可)</div>
+    </div>
+    <div class="risk high">
+      <div class="level">🔴 高 · 30 天内必须办</div>
+      <div>公安备案</div>
+    </div>
+    <div class="risk mid">
+      <div class="level">🟡 中 · 1 年内办</div>
+      <div>等保二级 (有客户问再做)</div>
+    </div>
+    <div class="risk mid">
+      <div class="level">🟡 中 · 内容合规</div>
+      <div>不挂"免费法律咨询"避免超经营范围</div>
+    </div>
+    <div class="risk low">
+      <div class="level">🟢 低 · 长期</div>
+      <div>3 要素式诉状合规性 (来源官方)</div>
+    </div>
+    <div class="risk low">
+      <div class="level">🟢 低 · 持续</div>
+      <div>AI 案件分析免责声明</div>
+    </div>
+  </div>
+
+  <h3>9.2 合规清单 (备案后 30 天内)</h3>
+  <table>
+    <tr><th>事项</th><th>办</th><th>期限</th><th>成本</th></tr>
+    <tr>
+      <td class="label">ICP 经营许可</td>
+      <td>🔴 必办</td>
+      <td>30 天内</td>
+      <td>0-3 万 (代办)</td>
+    </tr>
+    <tr>
+      <td class="label">公安备案</td>
+      <td>🔴 必办</td>
+      <td>30 天内</td>
+      <td>0 (在线办)</td>
+    </tr>
+    <tr>
+      <td class="label">首页底部备案号 + 链接</td>
+      <td>🔴 必加</td>
+      <td>立即</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td class="label">公司经营范围增项"法律咨询"</td>
+      <td>🟡 建议</td>
+      <td>1 周内</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td class="label">用户协议 + 隐私政策</td>
+      <td>🔴 必加</td>
+      <td>立即</td>
+      <td>0</td>
+    </tr>
+  </table>
+
+  <h3>9.3 数据安全 (基础防护)</h3>
+  <ul>
+    <li>✅ HTTPS 全站加密 (SSL 证书)</li>
+    <li>✅ 密码 bcrypt 加密存储</li>
+    <li>✅ 数据库每日自动备份 (腾讯云)</li>
+    <li>✅ NextAuth 5 会话管理</li>
+    <li>✅ API 路由 RBAC 权限控制</li>
+    <li>⚠️ 等保测评 (1 年后, 接大客户再做)</li>
+  </ul>
+
+  <h3>9.4 内容合规边界</h3>
+  <div class="callout">
+    <div class="title">可做</div>
+    普法 / 合同模板 / 工具 / 案例分析 / 文书生成 / 行业风险提示 / AI 辅助 / 标准化服务
+  </div>
+  <div class="callout red">
+    <div class="title">不做 (避免超经营范围)</div>
+    ❌ 直接代理诉讼 ❌ 出具律师函 ❌ 写"案件胜诉率保证" ❌ 线下"代写文书"收费 ❌ 任何"律所"宣传
+  </div>
+
+  <h3>9.5 备案期已通过项 (✅ 2026-09-08)</h3>
+  <ul>
+    <li>✅ 域名 ICP 备案 (津ICP备 XXX 号)</li>
+    <li>✅ 短信核验 (工信部已确认)</li>
+    <li>✅ 腾讯云初审 (已过)</li>
+    <li>✅ 天津管局终审 (已过)</li>
+  </ul>
+
+  <div class="page-footer">
+    <span class="brand">众泉咨询法商宝典</span>
+    <span>第 9 章 · 风险与合规</span>
+    <span>P11</span>
+  </div>
+</section>
+
+<!-- ===================== 附录 ===================== -->
+<section class="page">
+  <h2 class="chapter-title" data-num="10">附录 · 联系方式</h2>
+
+  <h3>A.1 公司信息</h3>
+  <div class="info-box">
+    <div class="label">COMPANY</div>
+    <div class="val">众泉咨询服务（天津）有限公司</div>
+  </div>
+  <div class="info-box">
+    <div class="label">PRODUCT</div>
+    <div class="val">众泉咨询法商宝典</div>
+  </div>
+  <div class="info-box">
+    <div class="label">DOMAIN</div>
+    <div class="val">zqzxf sbd.cn (主) / zhongquanzixunfashangbaodian.cn (备用)</div>
+  </div>
+  <div class="info-box">
+    <div class="label">SERVER</div>
+    <div class="val">腾讯云北京机房 · 公网 IP 152.136.101.56</div>
+  </div>
+  <div class="info-box">
+    <div class="label">ICP</div>
+    <div class="val">津ICP备 XXX 号-1 (2026-09-08 通过)</div>
+  </div>
+
+  <h3>A.2 联系方式 (待补充)</h3>
+  <table>
+    <tr><th>渠道</th><th>联系方式</th><th>用途</th></tr>
+    <tr>
+      <td class="label">客服微信</td>
+      <td>[ 备案号下来后立即补充 ]</td>
+      <td>售前咨询 / 售后 / 续费</td>
+    </tr>
+    <tr>
+      <td class="label">商务合作</td>
+      <td>[ 律所 / 园区 / 财税公司对接 ]</td>
+      <td>批量采购 / 分销代理</td>
+    </tr>
+    <tr>
+      <td class="label">备案负责人</td>
+      <td>15022XXXX770 (备案期核验用)</td>
+      <td>管局核验 / 紧急事务</td>
+    </tr>
+    <tr>
+      <td class="label">服务时间</td>
+      <td>工作日 9:00-18:00 / 节假日值班微信</td>
+      <td>—</td>
+    </tr>
+  </table>
+
+  <h3>A.3 文档版本</h3>
+  <table>
+    <tr><th>版本</th><th>日期</th><th>变更</th></tr>
+    <tr>
+      <td class="label">v1.0</td>
+      <td>2026-09-11</td>
+      <td>首版, 备案通过后上线版本</td>
+    </tr>
+  </table>
+
+  <div class="callout gold" style="margin-top: 8mm;">
+    <div class="title">写在最后</div>
+    本方案是"众泉咨询法商宝典"上线初期的实战手册, 随着业务发展会持续更新。
+    核心原则: <strong>先跑通, 再优化; 先小单, 再大单; 先留资, 再付费; 先内容, 再投放</strong>。
+    备案期 = 蓄势期, 上线 = 起跑线。 加油 💪
+  </div>
+
+  <div style="text-align: center; margin-top: 12mm; padding-top: 6mm; border-top: 2px solid var(--brand-gold);">
+    <div style="color: var(--brand-gold); font-size: 11pt; letter-spacing: 6px; font-weight: 600;">众泉咨询法商宝典</div>
+    <div style="color: var(--brand-gray); font-size: 8pt; margin-top: 1mm;">ZHONGQUAN · FASHANG BAODIAN</div>
+    <div style="color: var(--brand-gray); font-size: 8pt; margin-top: 1mm;">© 2026 众泉咨询服务（天津）有限公司</div>
+  </div>
+
+  <div class="page-footer">
+    <span class="brand">众泉咨询法商宝典</span>
+    <span>附录 · 联系方式</span>
+    <span>P12</span>
+  </div>
+</section>
+
+</body>
+</html>

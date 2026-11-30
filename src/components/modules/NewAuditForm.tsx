@@ -1,6 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { INDUSTRY_CODES, INDUSTRY_LABELS, resolveIndustryCode } from '@/lib/industry-codes';
+import { readIndustryCookie } from '@/lib/industry-cookie';
 
 export function NewAuditForm({ moduleSlug }: { moduleSlug: string }) {
   const router = useRouter();
@@ -14,6 +16,21 @@ export function NewAuditForm({ moduleSlug }: { moduleSlug: string }) {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // ⚠ 从行业落地页进来时预填所属行业 (?industry=catering)
+  //   用 useEffect 而不是 useState 的初始值: 后者会让 SSR 渲染的是 'general'、
+  //   客户端首帧是真实行业 → hydration 不一致警告。
+  //
+  // ⚠⚠⚠ 2026-11-27 加 cookie 兜底: 未登录跳转会把 ?industry= **整个丢掉**
+  //   (requireUser() 里 `redirect('/login')` 不带原路径) → 用户登录后从侧边栏进模块,
+  //   URL 里没有行业 → 表单退回 'general' → 6 个行业看到的是同一份 79 项清单。
+  //   cookie 记的是「最近看过的行业」, 跨登录跳转不丢。
+  //   回落顺序(query → cookie)统一走 resolveIndustryCode, 别在这儿自己写。
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get('industry');
+    const code = resolveIndustryCode({ query: raw, cookie: readIndustryCookie() });
+    if (code !== 'general') setForm((f) => ({ ...f, industryCode: code }));
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -50,18 +67,24 @@ export function NewAuditForm({ moduleSlug }: { moduleSlug: string }) {
           />
         </div>
         <div>
-          <label className="label">行业代码</label>
+          <label className="label">所属行业</label>
           <select
             className="input"
             value={form.industryCode}
             onChange={(e) => setForm({ ...form, industryCode: e.target.value })}
           >
-            <option value="general">通用 / 服务 / 零售</option>
-            <option value="manufacturing">制造业</option>
-            <option value="construction">建筑/工程</option>
-            <option value="tech">互联网/科技</option>
-            <option value="food">餐饮/食品</option>
+            {/* ⚠ 选项从 industry-codes.ts 单一数据源来。
+                之前这里是写死的 5 个, 和落地页的 6 个行业对不上
+                (food ≠ catering, 而且缺 retail / service 两个行业根本选不到)。 */}
+            {INDUSTRY_CODES.map((code) => (
+              <option key={code} value={code}>
+                {INDUSTRY_LABELS[code]}
+              </option>
+            ))}
           </select>
+          <p className="mt-1 text-xs text-slate-500">
+            选了行业, 审核清单会额外带上该行业的专属风险项(通用项一条不少)。
+          </p>
         </div>
         <div>
           <label className="label">年营收(元)</label>

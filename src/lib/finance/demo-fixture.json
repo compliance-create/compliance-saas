@@ -1,0 +1,37 @@
+{
+  "name": "验收用示例模型",
+  "unit": "万元",
+  "years": ["2023", "2024"],
+  "values": {
+    "revenue": { "2023": 3400, "2024": 3900 },
+    "cogs": { "2023": 1800, "2024": 2000 },
+    "selling_expense": { "2023": 400, "2024": 450 },
+    "admin_expense": { "2023": 300, "2024": 320 },
+    "cash": { "2023": 500, "2024": 600 },
+    "accounts_receivable": { "2023": 600, "2024": 700 },
+    "accounts_payable": { "2023": 400, "2024": 450 },
+    "inventory": { "2023": 500, "2024": 520 },
+    "fixed_assets": { "2023": 1000, "2024": 1000 },
+    "share_capital": { "2023": 500, "2024": 500 },
+    "retained_earnings": { "2023": 200, "2024": 250 },
+    "other_liabilities": { "2023": 1500, "2024": 1620 }
+  },
+  "assumptions": {
+    "forecast_years": 2,
+    "industry": "manufacturing",
+    "compliance": {
+      "annual_exposure": 300,
+      "remediation": 500,
+      "label": "验收测试写入(非真实审核数据)",
+      "source_report_id": "acceptance-probe"
+    },
+    "revenue_lines": [
+      {
+        "name": "验收演示驱动线(非真实经营数据)",
+        "baseQty": 120,
+        "basePrice": 35,
+        "periodFactor": 1
+      }
+    ]
+  }
+}

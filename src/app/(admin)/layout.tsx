@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import Link from 'next/link';
-import { Users, ShieldCheck, Receipt, FileText, Activity } from 'lucide-react';
+import { Users, ShieldCheck, Receipt, FileText, Activity, TrendingUp } from 'lucide-react';
 import { requireAdmin } from '@/lib/auth-helpers';
 
 const adminNav = [
@@ -9,6 +9,7 @@ const adminNav = [
   { href: '/admin/modules', label: '模块', icon: FileText },
   { href: '/admin/subscriptions', label: '订阅', icon: Receipt },
   { href: '/admin/ai-stats', label: 'AI 用量', icon: Activity },
+  { href: '/admin/track', label: '转化漏斗', icon: TrendingUp },
 ];
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
@@ -18,7 +19,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       <aside className="w-60 border-r border-slate-200 bg-white">
         <div className="px-6 py-5 border-b border-slate-200">
           <Link href="/dashboard" className="flex items-center gap-2">
-            <ShieldCheck className="h-6 w-6 text-brand-600" />
+            <img src="/logo.svg" alt="众泉咨询法商宝典" className="h-7 w-7" />
             <span className="font-semibold">管理后台</span>
           </Link>
         </div>

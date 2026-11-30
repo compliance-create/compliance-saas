@@ -1,10 +1,20 @@
 import { prisma } from '@/lib/prisma';
 
 export default async function AdminUsers() {
+  // 与 /api/admin/users 同一套白名单: 页面这边也不要把 password / phone / openid 查出来
+  // (服务端组件虽然只渲染展示字段, 但没必要把凭据类字段读进内存)
   const users = await prisma.user.findMany({
     orderBy: { createdAt: 'desc' },
     take: 100,
-    include: { _count: { select: { subscriptions: true, auditRuns: true } } },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      companyName: true,
+      role: true,
+      createdAt: true,
+      _count: { select: { subscriptions: true, auditRuns: true } },
+    },
   });
   return (
     <div className="p-6 md:p-8 space-y-4">

@@ -1,8 +1,21 @@
 // PDF 导出 - POST /api/reports/[id]/pdf
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { requireUser } from '@/lib/auth-helpers';
-import { generateReportPdf, savePdfToPublic } from '@/lib/pdf-report';
+import { requireUser, hasMethodologyAccess } from '@/lib/auth-helpers';
+import { generateReportPdf, savePdfToStorage } from '@/lib/pdf-report';
+import { trackEvent } from '@/lib/track-server';
+import { guardWrite, API_AI_WRITE_RULE } from '@/lib/api-guard';
+import {
+  buildExportTotals,
+  buildSummaryBullets,
+} from '@/lib/quantification-gate';
+import {
+  buildDetailNotice,
+  detectReportDetailStatus,
+  logReportDetailMissing,
+} from '@/lib/report-detail-status';
+import { getIndustryLabel } from '@/lib/industry-codes';
+import { buildReportSections } from '@/lib/industry-scope';
 
 // 与 docx 路由共享同一份数据组装
 async function loadReportData(reportId: string, userId: string) {
@@ -35,13 +48,45 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   } catch {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
+  // ⚠ 2026-11-19 低风险 #14: 业务写接口的通用限流(见 src/lib/api-guard.ts)
+  const limited = await guardWrite(_req, 'report', user.id, API_AI_WRITE_RULE);
+  if (limited) return limited;
   const report = await loadReportData(id, user.id);
   if (!report) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+
+  // ⚠ 2026-11-19 安全整改(中风险 #4): 导出的 pdf 里也不能出现无权限用户的量化金额
+  const quantified = await hasMethodologyAccess(user.id);
+
+  // ⚠ 2026-11-21: 明细缺失检测(与报告页、docx 导出同一份口径)
+  const detailStatus = detectReportDetailStatus({
+    answerCount: report.run.answers.length,
+    summaryJson: report.summaryJson,
+    highRiskCount: report.highRiskCount,
+    midRiskCount: report.midRiskCount,
+    lowRiskCount: report.lowRiskCount,
+    generatedAt: report.generatedAt,
+  });
+  const detailNotice = buildDetailNotice(detailStatus, 'export');
+  if (detailStatus.missing) {
+    logReportDetailMissing({
+      reportId: report.id,
+      userId: user.id,
+      moduleName: report.module.name,
+      generatedAt: report.generatedAt,
+      riskCounts: {
+        high: report.highRiskCount,
+        mid: report.midRiskCount,
+        low: report.lowRiskCount,
+      },
+    });
+  }
 
   // 整理数据
   type DocItem = {
     chapter: string;
     chapterTitle: string;
+    orderIndex: number;
+    industryScope: string;
     title: string;
     riskLevel: string;
     keyPoints: string;
@@ -50,44 +95,48 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     impactCents?: number;
     impactNarrative?: string;
   };
-  const byChapter: Record<string, { chapterTitle: string; items: DocItem[] }> = {};
+  const docRows: DocItem[] = [];
   for (const ans of report.run.answers) {
-    const ch = ans.item.chapter;
-    if (!byChapter[ch]) byChapter[ch] = { chapterTitle: ans.item.chapterTitle, items: [] };
     let parsed: Record<string, unknown> = {};
     try {
       parsed = JSON.parse(ans.answerJson);
     } catch {
       parsed = {};
     }
+    // ⚠ 2026-11-21: 这里**不用 ✅/❌ emoji** ——
+    //   PDF 嵌入的是中文字体(SimHei/思源黑体一类), 里面**没有 emoji 字形**,
+    //   写进 PDF 会变成豆腐块(实测)。Word 导出的 docx 不受影响(Word 会自己回退到 emoji 字体)。
     const answerText =
       parsed.compliant === true
-        ? '✅ 合规'
+        ? '合规'
         : parsed.compliant === false
-          ? `❌ ${String(parsed.note ?? '不合规')}`
+          ? `不合规: ${String(parsed.note ?? '未说明')}`
           : String(parsed.note ?? '未填写');
-    byChapter[ch].items.push({
-      chapter: ch,
+    docRows.push({
+      chapter: ans.item.chapter,
       chapterTitle: ans.item.chapterTitle,
+      orderIndex: ans.item.orderIndex,
+      industryScope: ans.item.industryScope ?? '',
       title: ans.item.title,
       riskLevel: ans.item.riskLevel,
       keyPoints: ans.item.keyPoints,
       legalBasis: safeArr(ans.item.legalBasis).join('; '),
       answer: answerText,
-      impactCents: ans.impactCents ?? undefined,
-      impactNarrative: ans.impactNarrative ?? undefined,
+      impactCents: quantified ? (ans.impactCents ?? undefined) : undefined,
+      impactNarrative: quantified ? (ans.impactNarrative ?? undefined) : undefined,
     });
   }
-  const sections = Object.entries(byChapter)
-    .sort(([a], [b]) => Number(a) - Number(b))
-    .map(([, v]) => ({ chapterTitle: v.chapterTitle, items: v.items }));
+  // ⚠ 2026-11-27 行业风险类型化: 导出也按「行业专属 / 通用」分区,
+  //   行业专属排在前面。分组规则与审核页、报告页共用同一套纯函数
+  //   (src/lib/industry-scope.ts), 免得三处各写一遍漂移。
+  const industryLabel = getIndustryLabel(report.run.industryCode);
+  const sections = buildReportSections(docRows, industryLabel).map((g) => ({
+    chapterTitle: g.chapterTitle,
+    blockTitle: g.blockTitle,
+    items: g.rows,
+  }));
 
-  const bullets = [
-    `本报告共识别 ${report.highRiskCount} 项高风险 / ${report.midRiskCount} 项中风险 / ${report.lowRiskCount} 项低风险事项。`,
-    `按《行业分析方法论》折算, 年化现金流损失约 ¥${(report.totalImpactCents / 100).toLocaleString()}, 占公司年度净利润约 ${((report.profitImpactPct ?? 0) * 100).toFixed(2)}%。`,
-    `建议在 30 日内组建 HR/法务/工会合规专项小组, 完成高风险事项的责任分配与整改计划。`,
-    `本平台支持按月更新底稿, 可作为年度合规自查、IPO/投融资尽调、突发争议复盘的留档。`,
-  ];
+  const bullets = buildSummaryBullets(report, quantified);
 
   const buffer = await generateReportPdf({
     title: `${report.module.name} · 高管摘要`,
@@ -96,19 +145,16 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     moduleName: report.module.name,
     rating: report.rating as 'RED' | 'YELLOW' | 'GREEN',
     generatedAt: report.generatedAt,
-    totals: {
-      totalImpactCents: report.totalImpactCents,
-      revenueImpactPct: report.revenueImpactPct ?? 0,
-      profitImpactPct: report.profitImpactPct ?? 0,
-      high: report.highRiskCount,
-      mid: report.midRiskCount,
-      low: report.lowRiskCount,
-    },
+    totals: buildExportTotals(report, quantified),
     sections,
     summaryBullets: bullets,
+    detailNotice: detailNotice
+      ? { title: detailNotice.title, body: detailNotice.body }
+      : undefined,
     aiAdvice: (() => {
       try {
         const s = report.summaryJson ? JSON.parse(report.summaryJson) : null;
+        if (s?.aiAdviceQuantified === true && !quantified) return undefined;
         return s?.aiAdvice;
       } catch {
         return undefined;
@@ -117,16 +163,30 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   });
 
   const filename = `${report.module.slug}_summary_${report.id.slice(-8)}_${Date.now()}.pdf`;
-  const url = await savePdfToPublic(buffer, filename);
-  await prisma.document.create({
+  // ⚠ 2026-11-19: 改存 storage/(public/ 之外), 下载走鉴权接口
+  const storageKey = await savePdfToStorage(buffer, user.id, filename);
+  const doc = await prisma.document.create({
     data: {
       userId: user.id,
       reportId: report.id,
       docType: 'SUMMARY',
       format: 'PDF',
-      storageKey: url,
+      storageKey,
       sizeBytes: buffer.length,
     },
   });
-  return NextResponse.json({ ok: true, url, sizeBytes: buffer.length });
+  // 转化漏斗: 导出了 PDF 报告
+  await trackEvent({
+    event: 'export_clicked',
+    userId: user.id,
+    slug: report.moduleId,
+    props: { format: 'pdf' },
+  });
+
+  return NextResponse.json({
+    ok: true,
+    documentId: doc.id,
+    url: `/api/documents/${doc.id}/download`,
+    sizeBytes: buffer.length,
+  });
 }

@@ -1,0 +1,15 @@
+#!/bin/bash
+# fake npx: 模拟 `npx prisma db seed`
+# 把 seed 子进程真正收到的环境变量落盘, 供测试断言
+BIN_DIR="$(cd "$(dirname "$0")" && pwd)"
+echo "$@" > "$BIN_DIR/npx-args.txt"
+printf '%s' "${SEED_DEMO_PASSWORD-<UNSET>}" > "$BIN_DIR/received-pw.txt"
+printf '%s' "${SEED_DEMO_EMAIL-<UNSET>}" > "$BIN_DIR/received-email.txt"
+
+if [ -f "$BIN_DIR/fail-seed" ]; then
+  echo "Error: P1001 seed failed" >&2
+  exit 1
+fi
+
+echo "🌱 Seed done."
+echo "   demo 用户: ${SEED_DEMO_EMAIL:-demo@example.com} (密码已按 SEED_DEMO_PASSWORD 同步)"

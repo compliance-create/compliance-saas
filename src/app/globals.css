@@ -5,6 +5,10 @@
 @layer base {
   body {
     font-feature-settings: 'tnum';
+    @apply bg-paper-50 text-ink-800;
+  }
+  h1, h2, h3, h4 {
+    @apply text-ink-700;
   }
 }
 
@@ -17,32 +21,56 @@
     @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition disabled:opacity-50 disabled:pointer-events-none;
   }
 
+  /* 主按钮: 暗红底 + 白字 */
   .btn-primary {
-    @apply btn bg-brand-600 text-white hover:bg-brand-700 shadow-sm;
+    @apply btn bg-brand-500 text-white hover:bg-brand-600 shadow-sm;
   }
 
+  /* 次按钮: 白底 + 黑边 */
   .btn-secondary {
-    @apply btn bg-white text-slate-800 border border-slate-300 hover:bg-slate-50;
+    @apply btn bg-white text-ink-800 border border-ink-200 hover:bg-paper-100;
   }
 
   .btn-ghost {
-    @apply btn text-slate-700 hover:bg-slate-100;
+    @apply btn text-ink-700 hover:bg-paper-100;
   }
 
   .btn-danger {
     @apply btn bg-risk-high text-white hover:bg-red-700;
   }
 
+  /* 金色 CTA (重要位置) */
+  .btn-gold {
+    @apply btn bg-accent-400 text-ink-900 hover:bg-accent-500 shadow-md;
+  }
+
+  /* 黑金组合按钮 (最高级感) */
+  .btn-blackgold {
+    @apply btn bg-ink-700 text-accent-300 border border-accent-500/40 hover:bg-ink-800;
+  }
+
   .card {
-    @apply rounded-lg border border-slate-200 bg-white shadow-sm;
+    @apply rounded-lg border border-ink-200/60 bg-white shadow-sm;
+  }
+
+  .card-dark {
+    @apply rounded-lg border border-ink-700 bg-ink-800 text-paper-50 shadow-md;
+  }
+
+  .card-gold {
+    @apply rounded-lg border border-accent-400/50 bg-gradient-to-br from-paper-50 to-paper-100;
   }
 
   .input {
-    @apply w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500;
+    @apply w-full rounded-md border border-ink-200 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500;
+  }
+
+  .select {
+    @apply w-full rounded-md border border-ink-200 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500;
   }
 
   .label {
-    @apply mb-1 block text-sm font-medium text-slate-700;
+    @apply mb-1 block text-sm font-medium text-ink-700;
   }
 
   .badge {
@@ -59,5 +87,36 @@
 
   .badge-low {
     @apply badge bg-emerald-100 text-emerald-800;
+  }
+
+  /* 金色徽章 (高级 / 重要) */
+  .badge-gold {
+    @apply badge bg-accent-100 text-accent-700 border border-accent-300/50;
+  }
+
+  /* 黑金文字 (重要数字 / 价值) */
+  .text-gold {
+    @apply bg-gradient-to-r from-accent-400 via-accent-300 to-accent-500 bg-clip-text text-transparent;
+  }
+
+  /* 黑金分隔线 */
+  .divider-gold {
+    @apply h-px w-12 bg-gradient-to-r from-transparent via-accent-400 to-transparent;
+  }
+
+  /* 重要区块: 黑底金字 */
+  .section-dark {
+    @apply bg-ink-700 text-paper-50;
+  }
+
+  .section-dark h1,
+  .section-dark h2,
+  .section-dark h3 {
+    @apply text-paper-50;
+  }
+
+  /* 法务风引言 (左侧金色竖线) */
+  .quote-legal {
+    @apply border-l-4 border-accent-400 bg-paper-100 pl-4 py-3 text-sm leading-relaxed text-ink-700;
   }
 }
