@@ -39,6 +39,10 @@
  *     ⑰ 措辞问题**不判红** -> 只触发一次自修复重试, 重试后仍有问题也照常返回答案
  *     ⑱ 硬问题**仍然**判红 -> 证明软通道没把硬通道一起放行
  *     ⑲ 软检查被换成恒空桩 / 丢掉 softIssues 参数 / 改从 action 抽禁止性结论 -> 必须报红
+ *   2026-11-30 新增(自修复重试的可观测性):
+ *     ⑳ repaired 只在**真重试时**出现 -> 不是恒有字段(否则又是一个恒绿的字段)
+ *     ㉑ 埋点/日志/响应体任一处被删 -> 必须报红(不然埋点消失没人知道)
+ *     ㉒ 配额在路由里出现第二次扣减 / 适配层里出现配额扣减 -> 必须报红
  *
  * ⚠ 为什么自己编译 TS:
  *   本机 tsx 的 esbuild 二进制平台不匹配, 跑不起来。
@@ -367,6 +371,73 @@ function checkProhibitionSource(portSrc) {
   }
   if (!/prohibitionTexts\.push\([^)]*\.issue/.test(s)) {
     problems.push('禁止性结论没有从 issue 里抽');
+  }
+  return problems;
+}
+
+/**
+ * 自修复重试的**可观测性**必须接上, 而且必须是**结构性**的。
+ *
+ * ⚠⚠ 为什么这是硬要求:
+ *   "重试成功"和"根本没重试"在返回值上**长得一模一样** —— 都是 ok=true + 有答案。
+ *   所以"软检查在生产上到底触发过没有"没有埋点就只能靠猜。
+ *   而一旦有人把埋点删了, 守卫还是全绿 —— 那就回到了"看着在守, 其实没守"。
+ *
+ * @param {string} routeSrc 路由源码
+ * @param {string} llmSrc 适配层源码
+ * @returns {string[]} 问题清单
+ */
+function checkRepairObservability(routeSrc, llmSrc) {
+  const problems = [];
+  const rs = stripComments(routeSrc);
+  const ls = stripComments(llmSrc);
+
+  // ① 适配层必须把"第一次为什么重试"写进 repaired
+  if (!/repaired:\s*\{\s*problems,\s*softIssues\s*\}/.test(ls)) {
+    problems.push('适配层没有把"第一次为什么重试"写进 result.repaired —— 外面无从判断重试是否发生');
+  }
+  // ② 路由必须读 result.repaired 并留痕
+  if (!/result\.repaired/.test(rs)) {
+    problems.push('路由没有读 result.repaired —— 重试痕迹在接口层就丢了');
+  }
+  // ③ 必须有埋点(进库) + 日志(PM2) 至少各一处
+  if (!/labour_guide_answer_repaired/.test(rs)) {
+    problems.push('路由没有打 labour_guide_answer_repaired 埋点 —— 生产上查不到重试次数');
+  }
+  if (!/trackEvent\s*\(/.test(rs)) {
+    problems.push('路由没有调用 trackEvent');
+  }
+  if (!/console\.log\s*\(/.test(rs)) {
+    problems.push('路由没有把重试写进服务端日志 —— 排查时看不到');
+  }
+  // ④ 响应体要带上痕迹(给验收脚本读), 否则站外无法验证
+  if (!/repaired:\s*result\.repaired/.test(rs)) {
+    problems.push('响应体没有带 repaired 字段 —— 验收脚本无法在站外确认重试发生过');
+  }
+  return problems;
+}
+
+/**
+ * 「重试不额外扣配额」必须由**结构**保证, 不是靠运气。
+ *
+ * ⚠ 判据: 配额只在路由里扣一次, 而重试发生在适配层内部 ——
+ *   适配层**根本不该**知道配额这回事。
+ *   → 适配层里出现 consumeAiQuota = 有人在里面偷偷又扣了一次。
+ *
+ * @param {string} routeSrc 路由源码
+ * @param {string} llmSrc 适配层源码
+ * @returns {string[]} 问题清单
+ */
+function checkQuotaDeductedOnce(routeSrc, llmSrc) {
+  const problems = [];
+  const rs = stripComments(routeSrc);
+  const ls = stripComments(llmSrc);
+  const rsCalls = (rs.match(/\bconsumeAiQuota\s*\(/g) || []).length;
+  if (rsCalls !== 1) {
+    problems.push(`路由里 consumeAiQuota 出现了 ${rsCalls} 次(应为 1 次) —— 重试可能会多扣配额`);
+  }
+  if (/\bconsumeAiQuota\b/.test(ls)) {
+    problems.push('适配层里出现了 consumeAiQuota —— 重试路径自己扣配额 = 每次重试多扣一次');
   }
   return problems;
 }
@@ -1540,6 +1611,86 @@ check(
   '误报面: 具体档位问题不产生软问题(答案只需给那一档)',
   PORT_SITE_ANSWER.softIssues(toneOut('一年期合同试用期最长2个月。'), ctxSpecific).length === 0,
   PORT_SITE_ANSWER.softIssues(toneOut('一年期合同试用期最长2个月。'), ctxSpecific).join('; '),
+);
+
+// =====================================================
+// 12. 自修复重试的可观测性(2026-11-30)
+// =====================================================
+//
+// ⚠⚠ 这一节守的是"能不能看出重试发生过":
+//   "重试成功"和"根本没重试"在返回值上长得一模一样 —— 都是 ok=true + 有答案。
+//   没有 repaired 痕迹, "软检查在生产上到底触发过没有"就只能靠猜。
+//
+// ⚠ 本节同时钉死两条:
+//   ① repaired 必须**只在真重试时**出现(不是恒有, 否则又是一个恒绿的字段);
+//   ② 硬/软问题必须分别记清楚(不然看不出是"内容错了重答"还是"措辞不到位重答")。
+// =====================================================
+console.log('\n=== 12. 自修复重试的可观测性 ===');
+
+const obsProblems = checkRepairObservability(routeSrc, llmSrc);
+check('重试痕迹在适配层/路由/埋点/日志/响应体都接上了', obsProblems.length === 0, obsProblems.join('; '));
+
+const quotaOnce = checkQuotaDeductedOnce(routeSrc, llmSrc);
+check('配额只在路由里扣一次(重试不额外扣)', quotaOnce.length === 0, quotaOnce.join('; '));
+
+// ---------- 运行时: 软问题触发重试 ----------
+let obsCalls = 0;
+const resObsSoft = await runPort(PORT_SITE_ANSWER, { question: TIER_Q, chapterId: 'p1c5' }, {
+  chat: async () => {
+    obsCalls++;
+    return JSON.stringify(toneOut(obsCalls === 1 ? REAL_ANSWER : TONE_GOOD_ANSWER));
+  },
+  repair: (problems, softIssues) => ({ question: TIER_Q, chapterId: 'p1c5', repairHint: '重答' }),
+});
+check('软问题触发重试时模型被调了两次', obsCalls === 2, `实际 ${obsCalls} 次`);
+check('软问题触发重试时 repaired 存在', !!resObsSoft.repaired, JSON.stringify(resObsSoft.repaired));
+check(
+  'repaired 记的是**软问题**(措辞类, 不是硬问题)',
+  resObsSoft.repaired && resObsSoft.repaired.softIssues.length > 0 && resObsSoft.repaired.problems.length === 0,
+  JSON.stringify(resObsSoft.repaired),
+);
+check('重试后 ok 仍为 true(不判红)', resObsSoft.ok === true);
+
+// ---------- 运行时: 硬问题触发重试 ----------
+let obsCallsHard = 0;
+const resObsHard = await runPort(PORT_SITE_ANSWER, { question: TIER_Q, chapterId: 'p1c5' }, {
+  chat: async () => {
+    obsCallsHard++;
+    // 硬问题: 12 个月不在材料白名单里
+    return JSON.stringify(toneOut('试用期最长12个月。'));
+  },
+  repair: (problems, softIssues) => ({ question: TIER_Q, chapterId: 'p1c5', repairHint: '重答' }),
+});
+check('硬问题触发重试时 repaired 记的是硬问题', resObsHard.repaired && resObsHard.repaired.problems.length > 0, JSON.stringify(resObsHard.repaired));
+check('硬问题触发重试后仍判红(ok=false)', resObsHard.ok === false);
+
+// ---------- 反证: 没重试时 repaired **不许**存在 ----------
+const resObsNone = await runPort(PORT_SITE_ANSWER, { question: TIER_Q, chapterId: 'p1c5' }, {
+  chat: async () => JSON.stringify(toneOut(TONE_GOOD_ANSWER)),
+});
+check(
+  '反证㉜ 通过: 没有重试时 repaired 不存在(不是恒有字段)',
+  resObsNone.repaired === undefined,
+  JSON.stringify(resObsNone.repaired),
+);
+
+// ---------- 反证: 静态检测必须能报红 ----------
+check(
+  '反证㉝ 通过: 路由删掉埋点会被检出',
+  checkRepairObservability(routeSrc.replace(/labour_guide_answer_repaired/g, 'some_other_event'), llmSrc).length > 0,
+);
+check(
+  '反证㉞ 通过: 适配层不写 repaired 会被检出',
+  checkRepairObservability(routeSrc, llmSrc.replace(/repaired:\s*\{\s*problems,\s*softIssues\s*\}/g, 'repaired: undefined')).length > 0,
+);
+check(
+  '反证㉟ 通过: 路由里配额扣两次会被检出',
+  // ⚠ 必须**真的多出一处调用**, 不能做等价替换(那是恒等的 no-op, 检不出任何东西)
+  checkQuotaDeductedOnce(`${routeSrc}\nawait consumeAiQuota(user.id, 1);\n`, llmSrc).length > 0,
+);
+check(
+  '反证㊀ 通过: 适配层里出现配额扣减会被检出',
+  checkQuotaDeductedOnce(routeSrc, `const consumeAiQuota = 1;\n${llmSrc}`).length > 0,
 );
 
 // =====================================================

@@ -67,6 +67,10 @@ export const TRACK_EVENTS = {
   labour_guide_answer: '实务库 AI 问答',
   // ⚠ 诊断用事件, 不进漏斗阶段: 回答没通过内容校验, 说明提示词或端口有问题。
   labour_guide_answer_invalid: '实务库 AI 问答未通过校验',
+  // ⚠ 诊断用事件(2026-11-30): **触发了自修复重试**。
+  //   没有它就看不出"软检查在生产上到底触发过没有" ——
+  //   重试成功和没重试, 返回值长得一模一样(都是 ok=true + 有答案)。
+  labour_guide_answer_repaired: '实务库 AI 问答触发自修复重试',
 } as const;
 
 export type TrackEventName = keyof typeof TRACK_EVENTS;
