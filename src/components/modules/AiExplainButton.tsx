@@ -36,7 +36,7 @@ export function AiExplainButton({
       });
       const j = await res.json();
       if (!res.ok) {
-        setError(j.error ?? 'AI 解读失败');
+        setError(j.message || j.error || 'AI 解读失败');
       } else {
         setText(j.text);
       }

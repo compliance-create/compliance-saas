@@ -4,6 +4,13 @@ import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth-helpers';
 import { deriveAssumptions } from '@/lib/impact-engine';
 import { AuditRunner } from '@/components/modules/AuditRunner';
+import { normalizeIndustryCode, getIndustryLabel } from '@/lib/industry-codes';
+import {
+  industryItemWhere,
+  sortAuditItems,
+  partitionBySection,
+  isIndustryScoped,
+} from '@/lib/industry-scope';
 
 export default async function AuditPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,10 +28,18 @@ export default async function AuditPage({ params }: { params: Promise<{ id: stri
     if (report) redirect(`/dashboard/report/${report.id}`);
   }
 
+  // ⚠ 2026-11-27 行业风险类型化: 清单按本次审核的行业加载。
+  //   通用项(industryScope='') **一条不删**, 再加上该行业的专属项。
+  //   存量 run.industryCode 可能是旧名 'food' → 归一化成 'catering'。
+  const industryCode = normalizeIndustryCode(run.industryCode);
   const items = await prisma.checklistItem.findMany({
-    where: { moduleId: run.moduleId },
+    where: { moduleId: run.moduleId, ...industryItemWhere(industryCode) },
     orderBy: [{ chapter: 'asc' }, { orderIndex: 'asc' }],
   });
+  // 展示顺序: 行业专属在前, 章节号按**数值**升序
+  // (字符串排序会得到 '1','10','11','12','2' 这种顺序)
+  const ordered = sortAuditItems(items);
+  const { industry: industryItems, general: generalItems } = partitionBySection(ordered);
 
   // 准备初始答案
   const initialAnswers: Record<string, Record<string, unknown>> = {};
@@ -57,13 +72,23 @@ export default async function AuditPage({ params }: { params: Promise<{ id: stri
         </Link>
         <h1 className="mt-2 text-2xl font-semibold">{run.module.name} · 审核进行中</h1>
         <p className="mt-1 text-sm text-slate-600">
-          共 {items.length} 项, 已答 {run.answers.length} 项
+          共 {ordered.length} 项, 已答 {run.answers.length} 项
+          {industryItems.length > 0 ? (
+            <>
+              {' · '}
+              <span className="font-medium text-brand-700">
+                {getIndustryLabel(industryCode)}专属 {industryItems.length} 项
+              </span>
+              {' + 通用 '}
+              {generalItems.length} 项
+            </>
+          ) : null}
         </p>
       </div>
 
       <AuditRunner
         runId={run.id}
-        items={items.map((it) => ({
+        items={ordered.map((it) => ({
           id: it.id,
           chapter: it.chapter,
           chapterTitle: it.chapterTitle,
@@ -73,6 +98,15 @@ export default async function AuditPage({ params }: { params: Promise<{ id: stri
           legalBasis: safeArr(it.legalBasis),
           riskLevel: it.riskLevel as 'HIGH' | 'MID' | 'LOW',
           answerSchema: safeObj(it.answerSchema),
+          // ⚠ 行业归属: **两个字段都要带**(2026-11-28 第十五版修的线上缺陷)。
+          //   section       给客户端直接用(侧边栏分区标题靠它);
+          //   industryScope 让 industry-scope.ts 的分组函数即使在没有 section 的场景也能判定分区。
+          //   ⚠ 之前只带了 section → 而 groupByChapter 读的是 `industryScope` → undefined
+          //     → 行业段被误判成通用段: 侧边栏标题退化成「第 13 章」、行业段不置顶,
+          //     侧边栏顺序还与实际答题顺序对不上(2026-11-28 线上实测)。
+          industryScope: it.industryScope ?? '',
+          // 分区标记: 行业专属项在前, 侧边栏标题用 chapterTitle 而不是「第 X 章」
+          section: isIndustryScoped(it) ? ('industry' as const) : ('general' as const),
         }))}
         initialAnswers={initialAnswers}
         assumption={{

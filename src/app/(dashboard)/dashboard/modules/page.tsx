@@ -9,10 +9,22 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   Landmark,
 };
 
+// 财务模型是**独立工具**, 不是审核清单形态的合规模块 —— 它在侧边栏是一级入口
+// (/dashboard/finance), 取数方式(Excel 导入 / 手动录入)也在那个页面上。
+//
+// ⚠ 这个页面**只放合规模块**。2026-11-15 用户指出「财务模型仍然在合规模块里」:
+//   原来这里既挂了它、又给它标了「独立工具 · 不属于合规模块」的牌子,
+//   同一个东西两个入口, 页面自己都自相矛盾。财务模型的区已经整个删掉。
+//   护栏: tests/unit/dashboard-ia.test.cjs
+const NON_COMPLIANCE_SLUGS = ['finance'];
+
 export default async function ModulesPage() {
   const user = await requireUser();
   const modules = await prisma.module.findMany({
-    where: { enabled: true },
+    where: {
+      enabled: true,
+      slug: { notIn: NON_COMPLIANCE_SLUGS },
+    },
     orderBy: { orderIndex: 'asc' },
     include: { _count: { select: { items: true } } },
   });

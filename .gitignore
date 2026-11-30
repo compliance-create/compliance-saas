@@ -64,6 +64,12 @@ next-env.d.ts
 # generated docs
 /public/docs/generated
 /git-commit-msg.txt
+/.git-commit-msg.txt
+
+# 本地构建日志与临时文件 (2026-11-30)
+#   build.log 是本地 next build 的输出留档, .git-commit-msg.txt 是提交信息草稿。
+#   两者都不是源码, 且日志里可能带上构建期的环境输出 —— 不该进公开仓库。
+/build.log
 
 # ⚠⚠ 劳动用工实务库的**书内原文层** (2026-11-28 版权整改)
 #
@@ -97,3 +103,13 @@ next-env.d.ts
 #   绝不能进 git —— 一旦提交, 即便后来删掉文件, 历史里还留着。
 /storage
 /storage/**
+
+# ⚠ 内部 agent 作业手册 (2026-11-30)
+#
+#   AGENTS.md 是本项目**本地**的 agent 作业手册: 部署运维细节、服务器地址、
+#   业务口径、历次踩坑记录。它**进交付包**(部署到生产服务器后随包存在),
+#   但**不进这个 public 仓库** ——
+#   推上去 = 公开发布, GitHub 可搜索/爬取, 且无法真正撤回。
+#   里面没有生产密钥(已用生产 .env 的真值逐文件反查过), 但它是内部作业资料,
+#   不属于"代码", 没有对外发布的必要。
+/AGENTS.md

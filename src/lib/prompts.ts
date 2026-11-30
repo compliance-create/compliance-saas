@@ -60,7 +60,7 @@ export function chatPrompt(input: {
     ? `用户公司: ${input.context.companyName ?? '未填'} (行业: ${input.context.industryCode ?? '通用'}/员工: ${input.context.headcount ?? '?'}人/年营收: ${input.context.revenueCents ? (input.context.revenueCents / 100).toLocaleString() : '?'}元)`
     : '';
   return {
-    system: `你是合规 SaaS 平台的智能助手, 帮小微企业老板解答劳动/合同/税务等合规问题。${BASE_SYSTEM}`,
+    system: `你是众泉咨询法商宝典 平台的智能助手, 帮小微企业老板解答劳动/合同/税务等合规问题。${BASE_SYSTEM}`,
     user: `${ctx ? `【上下文】\n${ctx}\n` : ''}【用户问题】${input.question}
 
 要求:
@@ -90,7 +90,7 @@ export function chatPromptWithRag(
     ? `用户公司: ${input.context.companyName ?? '未填'} (行业: ${input.context.industryCode ?? '通用'}/员工: ${input.context.headcount ?? '?'}人/年营收: ${input.context.revenueCents ? (input.context.revenueCents / 100).toLocaleString() : '?'}元)`
     : '';
   return {
-    system: `你是合规 SaaS 平台的智能助手, 帮小微企业老板解答劳动/合同/税务等合规问题。${BASE_SYSTEM}
+    system: `你是众泉咨询法商宝典 平台的智能助手, 帮小微企业老板解答劳动/合同/税务等合规问题。${BASE_SYSTEM}
 ${buildLegalCorpusPrompt(relevantLaws)}
 
 ${ctx ? `【上下文】\n${ctx}\n` : ''}
@@ -108,6 +108,12 @@ ${ctx ? `【上下文】\n${ctx}\n` : ''}
 }
 
 // AI 报告增强(在高管摘要后面加一段战略建议)
+//
+// ⚠ 2026-11-19 安全整改(中风险 #4):
+//   行业方法论量化是**专业年包专属**。以前这个提示词无条件把金额发给大模型,
+//   于是低档用户也能拿到一份写着「年化现金流损失 ¥XXXXX」的 AI 建议 ——
+//   付费墙又从 AI 这条路漏了一次。
+//   现在 quantified=false 时**不带任何金额**发给大模型, 只给风险分布与风险事项标题。
 export function reportEnhancePrompt(input: {
   moduleName: string;
   high: number;
@@ -117,22 +123,34 @@ export function reportEnhancePrompt(input: {
   revenueImpactPct: number;
   profitImpactPct: number;
   topItems: Array<{ title: string; impactCents: number; riskLevel: string }>;
+  /** 是否拥有行业方法论量化权限; false 时提示词里不出现任何金额 */
+  quantified?: boolean;
 }) {
+  const quantified = input.quantified !== false;
+  const amountLines = quantified
+    ? `【年化现金流损失】¥${(input.totalImpactCents / 100).toLocaleString()}
+【占营收比】${(input.revenueImpactPct * 100).toFixed(2)}% / 【占净利比】${(input.profitImpactPct * 100).toFixed(2)}%
+`
+    : '';
+  const topLines = quantified
+    ? input.topItems.map((t, i) => `${i + 1}. ${t.title} (${t.riskLevel}) ¥${(t.impactCents / 100).toLocaleString()}`).join('\n')
+    : input.topItems.map((t, i) => `${i + 1}. ${t.title} (${t.riskLevel})`).join('\n');
+  const consequence = quantified
+    ? '4. 不改的话后果(从营收/利润角度)'
+    : '4. 不改的话后果(从合规与经营风险角度)';
   return {
     system: BASE_SYSTEM,
     user: `请基于以下合规报告数据, 写一段 250 字内的"AI 战略建议", 给到小微企业老板/CEO。
 
 【报告模块】${input.moduleName}
 【风险分布】高 ${input.high} / 中 ${input.mid} / 低 ${input.low}
-【年化现金流损失】¥${(input.totalImpactCents / 100).toLocaleString()}
-【占营收比】${(input.revenueImpactPct * 100).toFixed(2)}% / 【占净利比】${(input.profitImpactPct * 100).toFixed(2)}%
-【Top 风险】
-${input.topItems.map((t, i) => `${i + 1}. ${t.title} (${t.riskLevel}) ¥${(t.impactCents / 100).toLocaleString()}`).join('\n')}
+${amountLines}【Top 风险】
+${topLines}
 
 请输出:
 1. 一句话总评(风险/机会)
 2. 应该最先改的 1-2 件事
 3. 什么时候改(本周/月/季度)
-4. 不改的话后果(从营收/利润角度)`,
+${consequence}`,
   };
 }

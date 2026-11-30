@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>合规 SaaS · 5 天从 0 到上线就绪 · 项目总结</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f7f5f0;
+    --card: #ffffff;
+    --line: #e9e3d6;
+    --line-soft: #efe9da;
+    --ink: #14171e;
+    --ink-2: #3a4256;
+    --muted: #7c7a72;
+    --primary: #2f6f5e;
+    --primary-soft: #d8e8e0;
+    --accent: #c97b3f;
+    --accent-soft: #f3e3d2;
+    --warn: #b06367;
+    --warn-soft: #efdede;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    position: relative;
+  }
+  body::before, body::after {
+    content: '';
+    position: fixed;
+    width: 480px; height: 480px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(47,111,94,0.06) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  body::before { top: -200px; left: -200px; }
+  body::after  { bottom: -200px; right: -200px; background: radial-gradient(circle, rgba(201,123,63,0.05) 0%, transparent 70%); }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 56px 24px 80px; position: relative; z-index: 1; }
+
+  /* Hero */
+  .hero { padding: 24px 0 48px; }
+  .kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 600; color: var(--primary);
+    background: var(--primary-soft); padding: 6px 12px; border-radius: 99px;
+    letter-spacing: 0.05em;
+  }
+  .kicker svg { width: 14px; height: 14px; }
+  h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 48px; line-height: 1.1;
+    font-weight: 400;
+    margin: 20px 0 12px;
+    letter-spacing: -0.01em;
+  }
+  .lede { font-size: 17px; color: var(--ink-2); max-width: 720px; margin: 0 0 32px; }
+  .hero-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-top: 32px;
+  }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .stat-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 28px; font-weight: 600;
+    color: var(--ink);
+    line-height: 1;
+  }
+  .stat-num em { font-style: normal; color: var(--primary); }
+  .stat-label { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  /* Section */
+  section { margin: 64px 0; }
+  .section-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 28px; }
+  .section-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; color: var(--muted);
+  }
+  h2 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 28px; line-height: 1.2;
+    font-weight: 400;
+    margin: 0;
+    letter-spacing: -0.005em;
+  }
+  .section-sub { color: var(--muted); font-size: 14px; margin: 0 0 4px; }
+
+  /* Timeline */
+  .timeline { list-style: none; padding: 0; margin: 0; position: relative; }
+  .timeline::before {
+    content: '';
+    position: absolute; left: 11px; top: 8px; bottom: 8px; width: 2px;
+    background: var(--primary); opacity: 0.25; border-radius: 1px;
+  }
+  .timeline li {
+    position: relative; padding: 0 0 28px 40px;
+  }
+  .timeline li::before {
+    content: ''; position: absolute; left: 4px; top: 6px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--card);
+    border: 2.5px solid var(--primary);
+  }
+  .timeline li.milestone::before {
+    background: var(--primary);
+    box-shadow: 0 0 0 4px var(--primary-soft);
+  }
+  .timeline time {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; color: var(--muted);
+    display: inline-block; margin-bottom: 2px;
+  }
+  .timeline h3 {
+    font-size: 16px; font-weight: 600; margin: 0 0 4px;
+    font-family: 'Outfit', sans-serif;
+  }
+  .timeline p { font-size: 14px; color: var(--ink-2); margin: 0; }
+
+  /* Module grid */
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+  .mod {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px 22px;
+    transition: all 0.2s;
+  }
+  .mod:hover { transform: translateY(-2px); box-shadow: 0 6px 24px -6px rgba(20,23,30,0.08); }
+  .mod-icon {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    background: var(--primary-soft);
+    color: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 14px;
+  }
+  .mod-icon svg { width: 20px; height: 20px; }
+  .mod h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+  .mod p { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; line-height: 1.55; }
+  .mod-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; padding: 2px 7px;
+    background: var(--line-soft); color: var(--ink-2);
+    border-radius: 4px;
+  }
+
+  /* AI matrix */
+  .ai-table {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .ai-row {
+    display: grid;
+    grid-template-columns: 1fr 100px 60px;
+    align-items: center;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--line-soft);
+    font-size: 14px;
+  }
+  .ai-row:last-child { border-bottom: none; }
+  .ai-row.head {
+    background: var(--line-soft);
+    font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--muted);
+    font-weight: 600;
+    padding: 10px 20px;
+  }
+  .ai-row .name { font-weight: 500; }
+  .ai-row .name small { color: var(--muted); font-weight: 400; display: block; font-size: 12px; margin-top: 2px; }
+  .ai-row .prov { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink-2); }
+  .ai-row .ok { color: var(--primary); font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
+  .ai-row .ok svg { width: 14px; height: 14px; }
+
+  /* Decision flow */
+  .decision {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 24px 28px;
+  }
+  .decision-row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  .decision-row:last-child { border-bottom: none; }
+  .decision-arrow {
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--muted); font-size: 12px;
+  }
+  .decision-step {
+    flex: 1;
+    font-size: 14px;
+  }
+  .decision-step strong { color: var(--ink); font-weight: 600; }
+  .decision-step small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .badge {
+    font-size: 10px; font-weight: 600;
+    padding: 3px 8px; border-radius: 99px;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .badge.pick { background: var(--primary-soft); color: var(--primary); }
+  .badge.no   { background: var(--warn-soft);   color: var(--warn); }
+  .badge.alt  { background: var(--line-soft);   color: var(--muted); }
+
+  /* Financial model */
+  .fin {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 28px;
+  }
+  .fin-headline {
+    display: flex; align-items: baseline; gap: 16px;
+    margin-bottom: 24px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .fin-headline .num {
+    font-family: 'DM Serif Display', serif;
+    font-size: 42px; color: var(--primary); line-height: 1;
+  }
+  .fin-headline .desc { color: var(--ink-2); font-size: 14px; }
+
+  .fin-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+  }
+  .fin-block h4 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--muted); font-weight: 600; margin: 0 0 12px;
+  }
+  .bench { display: grid; grid-template-columns: 130px 1fr 80px; gap: 12px; align-items: center; padding: 5px 0; font-size: 13px; }
+  .bench-label { color: var(--ink-2); }
+  .bench-track { height: 14px; background: var(--line-soft); border-radius: 4px; overflow: hidden; }
+  .bench-fill { height: 100%; background: var(--primary); border-radius: 4px; transition: width 0.6s; }
+  .bench-fill.accent { background: var(--accent); }
+  .bench-fill.muted  { background: var(--muted); }
+  .bench-val { font-family: 'JetBrains Mono', monospace; font-size: 12px; text-align: right; color: var(--ink); }
+
+  .callout {
+    margin-top: 24px;
+    padding: 14px 18px;
+    background: var(--accent-soft);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 8px 8px 0;
+    font-size: 13px; color: var(--ink-2);
+  }
+  .callout strong { color: var(--accent); }
+
+  /* Deliverables */
+  .deliv {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+  .deliv-item {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+  }
+  .deliv-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 24px; font-weight: 600; color: var(--ink);
+  }
+  .deliv-label { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* Links / CTA */
+  .cta-row {
+    display: flex; gap: 12px; flex-wrap: wrap;
+    margin-top: 32px;
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 18px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: 14px; font-weight: 500;
+    transition: all 0.2s;
+  }
+  .btn svg { width: 16px; height: 16px; }
+  .btn-primary { background: var(--primary); color: white; }
+  .btn-primary:hover { background: #265a4c; transform: translateY(-1px); }
+  .btn-ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+  .btn-ghost:hover { border-color: var(--primary); color: var(--primary); }
+
+  /* Footer */
+  footer {
+    margin-top: 80px;
+    padding-top: 32px;
+    border-top: 1px solid var(--line);
+    font-size: 12px; color: var(--muted);
+    text-align: center;
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    h1 { font-size: 32px; }
+    h2 { font-size: 22px; }
+    .hero-stats { grid-template-columns: repeat(2, 1fr); }
+    .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    .fin-grid { grid-template-columns: 1fr; }
+    .deliv { grid-template-columns: repeat(2, 1fr); }
+    .wrap { padding: 32px 18px 60px; }
+    section { margin: 48px 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HERO -->
+  <header class="hero">
+    <span class="kicker">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+      项目总结 · Aug 22 – 27, 2026
+    </span>
+    <h1>合规 SaaS · 5 天从 0 到上线就绪</h1>
+    <p class="lede">从空白目录到完整 SaaS：Next.js 14 + 行业方法论量化引擎 + AI 全栈集成 + 微信支付 + 微信小程序 + 部署上线，5 个 git commit、105 个文件、21427 行代码，全部跑通端到端验证。</p>
+
+    <div class="hero-stats">
+      <div class="stat"><div class="stat-num">105</div><div class="stat-label">源文件</div></div>
+      <div class="stat"><div class="stat-num">21,427</div><div class="stat-label">代码行数</div></div>
+      <div class="stat"><div class="stat-num">6<em>+</em></div><div class="stat-label">AI 能力</div></div>
+      <div class="stat"><div class="stat-num">¥24<em>/月</em></div><div class="stat-label">服务器成本</div></div>
+    </div>
+  </header>
+
+  <!-- TIMELINE -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">01</span>
+      <div>
+        <h2>5 天时间线</h2>
+        <p class="section-sub">从奠基到部署</p>
+      </div>
+    </div>
+    <ol class="timeline">
+      <li class="milestone">
+        <time>08-22 · Day 1</time>
+        <h3>SaaS 框架奠基 + 行业方法论引擎</h3>
+        <p>Next.js 14 + Prisma + NextAuth 5 完整搭起, 13 条 DCF 折算规则上线, 79 劳动 + 118 合同审核点 seed 入库, 5 段方法论可视化页面交付。</p>
+      </li>
+      <li class="milestone">
+        <time>08-22 · Day 1</time>
+        <h3>文档生成 + 微信支付 + 小程序</h3>
+        <p>docx/PDF 报告生成器(无浏览器依赖), 微信支付 V3 6 API, Taro 4.2.1 微信小程序 6 页 weapp/h5 双端构建。</p>
+      </li>
+      <li class="milestone">
+        <time>08-22 · Day 1</time>
+        <h3>AI 全栈集成 + RAG + 用量统计</h3>
+        <p>GLM-4-Flash / DeepSeek 双供应商, AI 解读 / 智能问答 / 报告增强 / 合同批量审阅 / 法条 RAG, 历史对话持久化, admin AI 用量 dashboard。</p>
+      </li>
+      <li>
+        <time>08-23 · Day 2</time>
+        <h3>5 项 AI 增强端到端验证</h3>
+        <p>RAG 余弦相似度 top-5 法条检索、AI 引用 chip 渲染、admin AI stats 页面、"问 AI 关于此报告" 按钮 CustomEvent 流、PDF/docx 嵌入 AI 战略建议, 全部跑通。</p>
+      </li>
+      <li>
+        <time>08-23 · Day 2</time>
+        <h3>GitHub 仓库 + 国内服务器部署</h3>
+        <p>git 安装、commit、push 到 compliance-create/compliance-saas; 推翻 Vercel 改用腾讯云轻量, 8 步一键部署脚本 (Node 20 + PG + nginx + PM2) + 完整中文手册。</p>
+      </li>
+      <li>
+        <time>08-27 · Day 6</time>
+        <h3>ICP 备案指引 + 定价模型拆解</h3>
+        <p>腾讯云 ICP 备案 10KB 全流程指引 (个人/企业 + 资料 + 驳回原因), ¥99,800 营收计算拆解, 5 个交付文档全部 push。</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- MODULES -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">02</span>
+      <div>
+        <h2>核心模块</h2>
+        <p class="section-sub">6 大子系统，全部跑通</p>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div class="mod">
+        <div class="mod-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3z"/><path d="M3 9h18M9 21V9"/></svg>
+        </div>
+        <h3>行业方法论引擎</h3>
+        <p>13 条 DCF 折算公式, 把每项合规风险折算为年化现金流损失 / 占营收 / 占净利。3 档影响 (高/中/低) 自动分级。</p>
+        <div class="mod-tags"><span class="tag">DCF</span><span class="tag">折现率 9%</span><span class="tag">impact-engine.ts</span></div>
+      </div>
+      <div class="mod">
+        <div class="mod-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        </div>
+        <h3>审核引擎</h3>
+        <p>劳动合规 79 项 + 合同审核 118 项, 12/14 章分类。用户填答时即时计算金额, 报告里自动汇总成 TOP 影响清单。</p>
+        <div class="mod-tags"><span class="tag">79 劳动</span><span class="tag">118 合同</span><span class="tag">12 章</span></div>
+      </div>
+      <div class="mod">
+        <div class="mod-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>
+        </div>
+        <h3>报告生成器</h3>
+        <p>docx 高管摘要 + PDF 完整报告, 纯 node 实现无浏览器依赖。自动嵌入"五、AI 战略建议"段落, 签字栏模板。</p>
+        <div class="mod-tags"><span class="tag">docx</span><span class="tag">react-pdf</span><span class="tag">AI 嵌入</span></div>
+      </div>
+      <div class="mod">
+        <div class="mod-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+        </div>
+        <h3>账号 / 订阅 / 支付</h3>
+        <p>NextAuth 5 邮箱密码 + 微信小程序一键登录, 年订阅 ¥998, 微信支付 V3 完整 6 API (NATIVE/JSAPI/查询/关闭/退款/验签)。</p>
+        <div class="mod-tags"><span class="tag">NextAuth 5</span><span class="tag">WeChat Pay V3</span><span class="tag">7 天试用</span></div>
+      </div>
+      <div class="mod">
+        <div class="mod-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+        </div>
+        <h3>管理后台 CMS</h3>
+        <p>用户/模块/订阅管理, AI 用量统计 (5 卡 + 30 天趋势 + Top 5), 模块启停开关, 行业方法论知识库。</p>
+        <div class="mod-tags"><span class="tag">用户/订阅</span><span class="tag">AI stats</span><span class="tag">模块开关</span></div>
+      </div>
+      <div class="mod">
+        <div class="mod-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <h3>微信小程序 (Taro)</h3>
+        <p>独立 Taro 4.2.1 项目 6 页 (index/audit/report/about/chat/contract), weapp + h5 双端构建通过, 共享 API 客户端。</p>
+        <div class="mod-tags"><span class="tag">Taro 4.2.1</span><span class="tag">weapp</span><span class="tag">h5</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI MATRIX -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">03</span>
+      <div>
+        <h2>AI 能力矩阵</h2>
+        <p class="section-sub">全部跑通端到端验证</p>
+      </div>
+    </div>
+    <div class="ai-table">
+      <div class="ai-row head">
+        <span>能力</span>
+        <span>供应商</span>
+        <span style="text-align:right">状态</span>
+      </div>
+      <div class="ai-row">
+        <div class="name">AI 解读<small>审核页一键生成风险解读</small></div>
+        <div class="prov">GLM-4-Flash</div>
+        <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>已验证</div>
+      </div>
+      <div class="ai-row">
+        <div class="name">智能问答 + 法条 RAG<small>30 部法条 corpus, 余弦相似度 top-5 检索</small></div>
+        <div class="prov">GLM-4-Flash</div>
+        <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>已验证</div>
+      </div>
+      <div class="ai-row">
+        <div class="name">报告 AI 战略建议<small>嵌入 docx/PDF"五、AI 战略建议"段落</small></div>
+        <div class="prov">GLM-4-Flash</div>
+        <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>已验证</div>
+      </div>
+      <div class="ai-row">
+        <div class="name">合同审阅 (单份)<small>粘贴文本 / Word / PDF / 图片 (OCR)</small></div>
+        <div class="prov">GLM-4 + GLM-4V</div>
+        <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>已验证</div>
+      </div>
+      <div class="ai-row">
+        <div class="name">合同批量审阅<small>多份文件批量识别 + 风险汇总</small></div>
+        <div class="prov">GLM-4-Flash</div>
+        <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>已验证</div>
+      </div>
+      <div class="ai-row">
+        <div class="name">问 AI 关于此报告<small>CustomEvent 触发浮窗 + 报告上下文预填</small></div>
+        <div class="prov">GLM-4-Flash</div>
+        <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>已验证</div>
+      </div>
+      <div class="ai-row">
+        <div class="name">历史对话持久化 + 引用 chip<small>AiConversation/AiChatMessage 落库, 法条【】chip 渲染</small></div>
+        <div class="prov">—</div>
+        <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>已验证</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DEPLOYMENT DECISION -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">04</span>
+      <div>
+        <h2>部署方案决策流</h2>
+        <p class="section-sub">Vercel → CloudBase → Lighthouse 三选一</p>
+      </div>
+    </div>
+    <div class="decision">
+      <div class="decision-row">
+        <div class="decision-arrow">Step 1</div>
+        <div class="decision-step">
+          <strong>Vercel (国外)</strong>
+          <small>Next.js 亲儿子, 部署最省事, 但新加坡 region, 国内访问慢且 ICP 备案麻烦</small>
+        </div>
+        <span class="badge no">放弃</span>
+      </div>
+      <div class="decision-row">
+        <div class="decision-arrow">Step 2</div>
+        <div class="decision-step">
+          <strong>腾讯云开发 CloudBase (serverless)</strong>
+          <small>按调用付费, 无需运维, 但 Next.js SSR 在云函数有冷启动 + 复杂模块限制</small>
+        </div>
+        <span class="badge alt">备选</span>
+      </div>
+      <div class="decision-row">
+        <div class="decision-arrow">Step 3</div>
+        <div class="decision-step">
+          <strong>腾讯云轻量 Lighthouse 2C2G</strong>
+          <small>¥24/月, 国内访问飞快, 全控制, 适合 100 用户内 MVP。Node 20 + PostgreSQL + nginx + PM2 一键部署</small>
+        </div>
+        <span class="badge pick">✓ 选用</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- FINANCIAL MODEL -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">05</span>
+      <div>
+        <h2>¥99,800/年 怎么算的</h2>
+        <p class="section-sub">定价 + 成本 + 净利</p>
+      </div>
+    </div>
+    <div class="fin">
+      <div class="fin-headline">
+        <div class="num">¥99,800</div>
+        <div class="desc">100 付费用户 × ¥998/年 = 营收 (假设全 998 档)<br>实际混合 ¥498/¥998 时约 ¥84,860</div>
+      </div>
+      <div class="fin-grid">
+        <div class="fin-block">
+          <h4>定价策略</h4>
+          <div class="bench"><span class="bench-label">免费试用</span><div class="bench-track"><div class="bench-fill muted" style="width:5%"></div></div><span class="bench-val">¥0 / 7 天</span></div>
+          <div class="bench"><span class="bench-label">个体工商户</span><div class="bench-track"><div class="bench-fill" style="width:50%"></div></div><span class="bench-val">¥498 / 年</span></div>
+          <div class="bench"><span class="bench-label">小微企业 ⭐</span><div class="bench-track"><div class="bench-fill accent" style="width:100%"></div></div><span class="bench-val">¥998 / 年</span></div>
+        </div>
+        <div class="fin-block">
+          <h4>100 用户成本拆解 (年)</h4>
+          <div class="bench"><span class="bench-label">轻量服务器</span><div class="bench-track"><div class="bench-fill" style="width:3%"></div></div><span class="bench-val">¥288</span></div>
+          <div class="bench"><span class="bench-label">微信支付 0.6%</span><div class="bench-track"><div class="bench-fill" style="width:6%"></div></div><span class="bench-val">¥599</span></div>
+          <div class="bench"><span class="bench-label">智谱 API</span><div class="bench-track"><div class="bench-fill" style="width:0.5%"></div></div><span class="bench-val">¥50</span></div>
+          <div class="bench"><span class="bench-label">域名 + 杂项</span><div class="bench-track"><div class="bench-fill muted" style="width:1.2%"></div></div><span class="bench-val">¥120</span></div>
+        </div>
+      </div>
+      <div class="callout">
+        <strong>注意:</strong> 上表未计获客成本 (CAC) 与运营时间成本。SaaS 边际毛利 99% 是技术属性, 实际净利率 70-85% 才是健康水平 (投流获客会拉低)。
+      </div>
+    </div>
+  </section>
+
+  <!-- DELIVERABLES -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">06</span>
+      <div>
+        <h2>交付清单</h2>
+        <p class="section-sub">全部 push 到 GitHub</p>
+      </div>
+    </div>
+    <div class="deliv">
+      <div class="deliv-item"><div class="deliv-num">5</div><div class="deliv-label">git commits</div></div>
+      <div class="deliv-item"><div class="deliv-num">105</div><div class="deliv-label">源文件</div></div>
+      <div class="deliv-item"><div class="deliv-num">39</div><div class="deliv-label">API 路由</div></div>
+      <div class="deliv-item"><div class="deliv-num">13</div><div class="deliv-label">组件库</div></div>
+      <div class="deliv-item"><div class="deliv-num">5</div><div class="deliv-label">核心文档</div></div>
+      <div class="deliv-item"><div class="deliv-num">2</div><div class="deliv-label">部署脚本</div></div>
+      <div class="deliv-item"><div class="deliv-num">1</div><div class="deliv-label">Taro 小程序</div></div>
+      <div class="deliv-item"><div class="deliv-num">~30KB</div><div class="deliv-label">文档总长</div></div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">07</span>
+      <div>
+        <h2>下一步</h2>
+        <p class="section-sub">从代码到上线还差 1-7 天备案</p>
+      </div>
+    </div>
+    <div class="cta-row">
+      <a href="https://github.com/compliance-create/compliance-saas" class="btn btn-primary" target="_blank" rel="noreferrer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        打开 GitHub 仓库
+      </a>
+      <a href="docs/LIGHTHOUSE_DEPLOY.md" class="btn btn-ghost">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h20"/><path d="M21 3v11a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V3"/><path d="m9 9 3 3 3-3"/></svg>
+        部署手册
+      </a>
+      <a href="docs/ICP_FILING_GUIDE.md" class="btn btn-ghost">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        备案指引
+      </a>
+    </div>
+  </section>
+
+  <footer>
+    合规 SaaS · Mavis 起草 · 2026
+  </footer>
+
+</div>
+</body>
+</html>

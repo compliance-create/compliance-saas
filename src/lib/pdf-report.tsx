@@ -15,11 +15,19 @@ import {
   Text,
   View,
   StyleSheet,
+  Font,
   renderToBuffer,
 } from '@react-pdf/renderer';
 import React from 'react';
-import { writeFile, mkdir } from 'node:fs/promises';
-import path from 'node:path';
+import fs from 'fs';
+import { saveStoredFile } from './file-storage';
+import {
+  PDF_CJK_FONT_FAMILY,
+  PDF_FALLBACK_FONT_FAMILY,
+  getPdfCjkBoldCandidates,
+  getPdfCjkFontCandidates,
+  pickCjkFontPair,
+} from './pdf-font';
 
 const colors = {
   high: '#dc2626',
@@ -57,6 +65,16 @@ const styles = StyleSheet.create({
     marginTop: 16,
     marginBottom: 8,
     color: colors.brand,
+  },
+  // ⚠ 2026-11-27 行业风险类型化: 明细里的「区块标题」
+  //   (本行业专属风险 / 通用合规清单)。比章节标题小一号, 颜色深一点 ——
+  //   层级要一眼能分清: 区块 > 章节。
+  blockTitle: {
+    fontSize: 11.5,
+    fontWeight: 700,
+    marginTop: 10,
+    marginBottom: 5,
+    color: colors.text,
   },
   ratingBox: {
     marginVertical: 12,
@@ -134,6 +152,18 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     paddingTop: 8,
   },
+  // ⚠ 2026-11-21: 明细缺失提示框(有汇总、没明细时用它替代空白明细表)
+  noticeBox: {
+    marginTop: 8,
+    marginBottom: 8,
+    padding: 10,
+    borderRadius: 4,
+    backgroundColor: '#fef2f2',
+    borderLeftWidth: 3,
+    borderLeftColor: colors.high,
+  },
+  noticeTitle: { fontSize: 11, fontWeight: 700, color: colors.high, marginBottom: 4 },
+  noticeText: { fontSize: 9, lineHeight: 1.6, color: colors.text },
 });
 
 const colWidths = {
@@ -165,16 +195,30 @@ export type PdfReportInput = {
   rating: 'RED' | 'YELLOW' | 'GREEN';
   generatedAt: Date;
   totals: {
-    totalImpactCents: number;
-    revenueImpactPct: number;
-    profitImpactPct: number;
+    /** null = 无量化权限, 渲染成占位说明而不是数字 */
+    totalImpactCents: number | null;
+    revenueImpactPct: number | null;
+    profitImpactPct: number | null;
     high: number;
     mid: number;
     low: number;
+    /** false = 没有行业方法论量化权限(非专业年包) */
+    quantified?: boolean;
   };
-  sections: Array<{ chapterTitle: string; items: Item[] }>;
+  /**
+   * ⚠ 2026-11-27: 每个 section 可带一个 blockTitle(区块标题)。
+   *   只有**该区块的第一节**带 —— 渲染器据此插一个区块大标题,
+   *   而不是每章都重复一遍。
+   */
+  sections: Array<{ chapterTitle: string; blockTitle?: string; items: Item[] }>;
   summaryBullets: string[];
   aiAdvice?: string;
+  /**
+   * ⚠ 2026-11-21: 逐项明细缺失时的提示。
+   *   有汇总、没明细时**不导出空白明细章节**, 改成把这个提示印上去,
+   *   并标明汇总数字的生成时间 —— 免得用户拿到一份"看起来完整"的空报告。
+   */
+  detailNotice?: { title: string; body: string } | undefined;
 };
 
 function yuan(cents: number): string {
@@ -183,6 +227,25 @@ function yuan(cents: number): string {
     currency: 'CNY',
     maximumFractionDigits: 0,
   }).format(cents / 100);
+}
+
+/**
+ * 量化金额的渲染 (2026-11-19):
+ * 没有行业方法论量化权限时, 金额一律显示占位说明, **不能显示数字** ——
+ * 否则「付费墙只在展示层」的问题会从导出的 pdf 里再漏一次。
+ */
+const QUANT_LOCKED = '（专业年包专属）';
+
+function amountCell(
+  totals: PdfReportInput['totals'],
+  kind: 'yuan' | 'pct-rev' | 'pct-profit',
+): string {
+  if (totals.quantified === false) return QUANT_LOCKED;
+  if (kind === 'yuan') {
+    return totals.totalImpactCents === null ? QUANT_LOCKED : yuan(totals.totalImpactCents);
+  }
+  const v = kind === 'pct-rev' ? totals.revenueImpactPct : totals.profitImpactPct;
+  return v === null ? QUANT_LOCKED : pct(v);
 }
 
 function pct(value: number): string {
@@ -210,10 +273,10 @@ function RiskBadge({ level }: { level: string }) {
   );
 }
 
-function PdfReport({ data }: { data: PdfReportInput }) {
+function PdfReport({ data, fontFamily }: { data: PdfReportInput; fontFamily: string }) {
   return (
     <Document>
-      <Page size="A4" style={styles.page}>
+      <Page size="A4" style={[styles.page, { fontFamily }]}>
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>{data.title}</Text>
@@ -226,6 +289,8 @@ function PdfReport({ data }: { data: PdfReportInput }) {
 
         {/* 总体评级 */}
         <Text style={styles.sectionTitle}>一、总体评级</Text>
+        {/* ⚠ 这里不用 🔴🟡🟢: 嵌入的中文字体(SimHei/思源黑体一类)里**没有 emoji 字形**,
+            写进 PDF 会变成豆腐块(2026-11-21 实测)。严重程度靠底色和颜色表达。 */}
         <View
           style={[
             styles.ratingBox,
@@ -253,10 +318,10 @@ function PdfReport({ data }: { data: PdfReportInput }) {
             ]}
           >
             {data.rating === 'RED'
-              ? '🔴 高风险 · 建议立即整改'
+              ? '高风险 · 建议立即整改'
               : data.rating === 'YELLOW'
-                ? '🟡 中风险 · 修改后通过'
-                : '🟢 低风险 · 可通过'}
+                ? '中风险 · 修改后通过'
+                : '低风险 · 可通过'}
           </Text>
         </View>
 
@@ -284,17 +349,17 @@ function PdfReport({ data }: { data: PdfReportInput }) {
           <View style={styles.gridCell}>
             <Text style={styles.cellLabel}>年化现金流损失</Text>
             <Text style={[styles.cellValue, styles.cellValueHigh]}>
-              {yuan(data.totals.totalImpactCents)}
+              {amountCell(data.totals, 'yuan')}
             </Text>
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.cellLabel}>占营收比</Text>
-            <Text style={styles.cellValue}>{pct(data.totals.revenueImpactPct)}</Text>
+            <Text style={styles.cellValue}>{amountCell(data.totals, 'pct-rev')}</Text>
           </View>
           <View style={styles.gridCell}>
             <Text style={styles.cellLabel}>占净利比</Text>
             <Text style={[styles.cellValue, styles.cellValueHigh]}>
-              {pct(data.totals.profitImpactPct)}
+              {amountCell(data.totals, 'pct-profit')}
             </Text>
           </View>
         </View>
@@ -310,8 +375,23 @@ function PdfReport({ data }: { data: PdfReportInput }) {
 
         {/* 详细审核 */}
         <Text style={styles.sectionTitle}>四、审核明细</Text>
-        {data.sections.map((sec, idx) => (
+        {data.detailNotice ? (
+          /* ⚠ 2026-11-21: 明细缺失时印提示, 不导出一堆空白章节 */
+          <View style={styles.noticeBox}>
+            <Text style={styles.noticeTitle}>{data.detailNotice.title}</Text>
+            <Text style={styles.noticeText}>{data.detailNotice.body}</Text>
+          </View>
+        ) : (
+          data.sections.map((sec, idx) => {
+            // ⚠ 2026-11-27: 区块标题只在该区块的**第一节**出现一次,
+            //   不是每章都重复 —— 否则「本行业专属风险」会被印十几遍。
+            const prev = idx > 0 ? data.sections[idx - 1] : undefined;
+            const showBlock = Boolean(sec.blockTitle) && (!prev || prev.blockTitle !== sec.blockTitle);
+            return (
           <View key={idx} style={{ marginBottom: 10 }} wrap={false}>
+            {showBlock ? (
+              <Text style={styles.blockTitle}>{sec.blockTitle}</Text>
+            ) : null}
             <Text
               style={{
                 fontSize: 11,
@@ -422,7 +502,9 @@ function PdfReport({ data }: { data: PdfReportInput }) {
               ))}
             </View>
           </View>
-        ))}
+            );
+          })
+        )}
 
         {/* AI 战略建议(可选) */}
         {data.aiAdvice && (
@@ -462,24 +544,96 @@ function PdfReport({ data }: { data: PdfReportInput }) {
 
         {/* Footer */}
         <Text style={styles.footer} fixed>
-          本报告由 合规 SaaS 平台基于《行业分析方法论》自动生成 · 详细审核记录见《合规审核底稿》
+          本报告由 众泉咨询法商宝典 平台基于《行业分析方法论》自动生成 · 详细审核记录见《合规审核底稿》
         </Text>
       </Page>
     </Document>
   );
 }
 
-export async function generateReportPdf(input: PdfReportInput): Promise<Buffer> {
-  return renderToBuffer(<PdfReport data={input} />);
+// =====================================================
+// 中文字体 (2026-11-21)
+// =====================================================
+// ⚠ 以前这里写死 fontFamily: 'Helvetica' —— 那是标准 PDF 字体, **没有汉字字形**,
+//   于是导出的 PDF 里所有中文都变成了乱码(实测文本层: 「明细数据缺失」→ `-‡: Æpn:1`)。
+//   现在: **优先用交付包自带的字体**(assets/fonts/NotoSansSC-*.otf, SIL OFL 授权),
+//   自带的没有才退回系统字体, 再没有才退回 Helvetica(现状, 至少不崩)。
+//   ⚠ 字体格式必须是静态 .ttf 或 .otf —— .ttc 字体集和可变字体都会让渲染炸掉,
+//     原因见 src/lib/pdf-font.ts 的说明。
+//
+// 已经注册过的字体族(进程内只注册一次)
+let registeredFontFamily: string | null = null;
+
+/** 解析该用哪个字体族; 有中文字体就注册并返回它, 否则返回兜底族 */
+export function resolvePdfFontFamily(): string {
+  if (registeredFontFamily) return registeredFontFamily;
+  const picked = pickCjkFontPair(
+    getPdfCjkFontCandidates(process.env, process.cwd()),
+    getPdfCjkBoldCandidates(process.env, process.cwd()),
+    (p) => fs.existsSync(p),
+  );
+  if (picked.regular) {
+    // 粗体找不到时会自动退回常规体(pickCjkFontPair 已保证 bold 非空)
+    const regular = picked.regular;
+    const bold = picked.bold ?? regular;
+    try {
+      // ⚠ 必须注册**四个变体**, 不能只注册一个:
+      //   @react-pdf/font 的 resolve() 先按 fontStyle 过滤, 只注册 normal 的话,
+      //   凡是 fontStyle:'italic' 的文字(比如页脚说明)会直接抛
+      //   「Could not resolve font for CJK, fontWeight 400, fontStyle italic」
+      //   → 整份 PDF 渲染失败(2026-11-21 本机实测踩到)。
+      //   斜体没有真斜体可用(中文字体基本不做斜体), 指向常规体即可:
+      //   中文标题粗细不明显, 但**绝不会渲染失败**。
+      Font.register({
+        family: PDF_CJK_FONT_FAMILY,
+        fonts: [
+          { src: regular, fontStyle: 'normal', fontWeight: 400 },
+          { src: regular, fontStyle: 'italic', fontWeight: 400 },
+          { src: bold, fontStyle: 'normal', fontWeight: 700 },
+          { src: bold, fontStyle: 'italic', fontWeight: 700 },
+        ],
+      });
+      registeredFontFamily = PDF_CJK_FONT_FAMILY;
+    } catch (e) {
+      console.warn(
+        '[pdf-report] 注册中文字体失败, 退回兜底字体(导出的 PDF 里中文会乱码):',
+        e instanceof Error ? e.message : e,
+      );
+    }
+  }
+  return registeredFontFamily ?? PDF_FALLBACK_FONT_FAMILY;
 }
 
-export async function savePdfToPublic(
+export async function generateReportPdf(input: PdfReportInput): Promise<Buffer> {
+  const family = resolvePdfFontFamily();
+  if (family !== PDF_FALLBACK_FONT_FAMILY) {
+    try {
+      return await renderToBuffer(<PdfReport data={input} fontFamily={family} />);
+    } catch (e) {
+      // ⚠ 字体文件在但渲染炸了(比如文件损坏、字形表有问题)——
+      //   这时候宁可退回兜底字体(中文乱码), 也不能让整个导出接口 500。
+      console.warn(
+        '[pdf-report] 中文字体渲染失败, 本次退回兜底字体:',
+        e instanceof Error ? e.message : e,
+      );
+    }
+  }
+  return renderToBuffer(<PdfReport data={input} fontFamily={PDF_FALLBACK_FONT_FAMILY} />);
+}
+
+/**
+ * 保存生成的 pdf。
+ *
+ * ⚠ 2026-11-19 安全整改: 原来写的是 `public/docs/generated/` ——
+ *   public/ 会被 Next.js 当静态目录**对外服务**, 于是任何人拿到 URL 就能
+ *   匿名下载含公司名、审核明细、量化损失金额的报告。
+ *   现在改存 `storage/reports/<userId>/`(public/ 之外, 不对外服务),
+ *   下载一律走 `GET /api/documents/[id]/download` (带归属校验)。
+ */
+export async function savePdfToStorage(
   buffer: Buffer,
+  userId: string,
   filename: string,
 ): Promise<string> {
-  const dir = path.join(process.cwd(), 'public', 'docs', 'generated');
-  await mkdir(dir, { recursive: true });
-  const filePath = path.join(dir, filename);
-  await writeFile(filePath, buffer);
-  return `/docs/generated/${filename}`;
+  return saveStoredFile('reports', userId, filename, buffer);
 }

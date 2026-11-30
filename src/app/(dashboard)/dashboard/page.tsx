@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/auth-helpers';
 import { prisma } from '@/lib/prisma';
 import { ArrowRight, FileSignature, Users, AlertTriangle } from 'lucide-react';
 import { formatCents, pct } from '@/lib/utils';
+import { TrackPageView } from '@/components/track/TrackPageView';
 
 export default async function DashboardOverview() {
   const user = await requireUser();
@@ -32,6 +33,8 @@ export default async function DashboardOverview() {
 
   return (
     <div className="p-6 md:p-8 space-y-8">
+      {/* 转化漏斗: 进入工作台 */}
+      <TrackPageView event="dashboard_view" />
       <div>
         <h1 className="text-2xl font-semibold">欢迎回来, {user.name ?? user.email}</h1>
         <p className="mt-1 text-sm text-slate-600">

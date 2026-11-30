@@ -13,7 +13,7 @@ export type MethodPageSeed = {
 const m = (s: string, t: string, b: string): MethodPageSeed => ({ slug: s, title: t, body: b });
 
 export const methodPages: MethodPageSeed[] = [
-  m('method/overview', '行业分析方法论(概览)', `# 行业分析方法论 · 在合规 SaaS 中的角色
+  m('method/overview', '行业分析方法论(概览)', `# 行业分析方法论 · 在众泉咨询法商宝典 中的角色
 
 > 完整方法论基于《高阶商业策略》课程构建,本平台将其落地为 **合规风险 → 营收/利润影响** 的量化引擎。
 
@@ -22,7 +22,7 @@ export const methodPages: MethodPageSeed[] = [
 - 折现率 r 推荐 8-9%(基于 1802-2006 美国长期资本回报率)
 - 折现率选择: 平均 9% / 弱者 6%(无相对优势)
 
-## 2. 在合规 SaaS 里的落地
+## 2. 在众泉咨询法商宝典 里的落地
 本平台把每一项合规风险视为 **"对未来自由现金流的扣减项"**:
 
 | 模块 | 扣减项 | 公式参考 |
@@ -96,7 +96,7 @@ export const methodPages: MethodPageSeed[] = [
 - 生产要素变化: 非持续性变化对投资判断无影响,持续性变化不可参与
 - 使用效率变化: 效率上升则占用下降,效率下降则占用上升
 
-## 在合规 SaaS 中的应用
+## 在众泉咨询法商宝典 中的应用
 - 劳动模块 → 重点监测"劳动力(底薪)"占用上升
 - 合同模块 → 监测长期资本(非人)占用,例如设备租赁/外包
 - 高管摘要中的"年化现金流损失" = 占用上升的折现值`),

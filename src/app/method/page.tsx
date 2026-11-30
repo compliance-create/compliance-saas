@@ -1,10 +1,13 @@
 import Link from 'next/link';
-import { ShieldCheck, ArrowRight, BookOpen } from 'lucide-react';
+import { ShieldCheck, ArrowRight, BookOpen, Lock, Sparkles } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { MethodViz } from '@/components/method/MethodViz';
+import { SiteFooter } from '@/components/layout/SiteFooter';
+import { TrackPageView } from '@/components/track/TrackPageView';
+import { getPlan } from '@/lib/plans';
 
 export const metadata = {
-  title: '行业分析方法论可视化 · 合规 SaaS',
+  title: '行业分析方法论可视化 · 众泉咨询法商宝典',
   description: '基于 DCF + 自由现金流 + 折现率,把合规风险折算到营收和利润视角。',
 };
 
@@ -17,17 +20,17 @@ export default async function MethodPage() {
   });
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
-      <header className="border-b border-slate-200 bg-white/80 backdrop-blur sticky top-0 z-10">
+    <main className="min-h-screen bg-paper-50">
+      <header className="border-b border-ink-200/60 bg-white/80 backdrop-blur sticky top-0 z-10">
         <div className="container-narrow flex items-center justify-between py-4">
           <Link href="/" className="flex items-center gap-2">
-            <ShieldCheck className="h-6 w-6 text-brand-600" />
-            <span className="font-semibold">合规 SaaS</span>
+            <img src="/logo.svg" alt="众泉咨询法商宝典" className="h-7 w-7" />
+            <span className="font-semibold">众泉咨询法商宝典</span>
           </Link>
           <nav className="flex items-center gap-4 text-sm">
-            <Link href="/about" className="text-slate-700 hover:text-brand-600">
-              <BookOpen className="inline h-4 w-4 mr-1" />
-              文字版
+            <Link href="/about" className="text-ink-700 hover:text-brand-500 inline-flex items-center gap-1">
+              <Lock className="h-3.5 w-3.5" />
+              文字版 (订阅)
             </Link>
             <Link href="/dashboard" className="btn-primary">
               进入控制台 <ArrowRight className="h-4 w-4" />
@@ -36,38 +39,45 @@ export default async function MethodPage() {
         </div>
       </header>
 
+      {/* 转化漏斗: 方法论页浏览(2 条渠道链接指向这里, 没埋点就等于白投) */}
+      <TrackPageView event="method_view" />
+
       {/* Hero */}
       <section className="container-narrow pt-16 pb-10 text-center">
-        <div className="inline-flex items-center rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-400/40 bg-accent-50 px-3 py-1 text-xs font-medium text-accent-700">
+          <Sparkles className="h-3 w-3" />
           行业分析方法论 · 可视化
         </div>
-        <h1 className="mt-5 text-4xl sm:text-5xl font-bold tracking-tight text-slate-900">
+        <h1 className="mt-5 text-4xl sm:text-5xl font-bold tracking-tight text-ink-700">
           把合规风险
           <br />
-          <span className="text-brand-600">翻译成营收和利润</span>
+          <span className="text-gold">翻译成营收和利润</span>
         </h1>
-        <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-600">
+        <p className="mx-auto mt-6 max-w-2xl text-lg text-ink-600">
           基于 DCF 折现 + 自由现金流框架, 每一项劳动 / 合同风险都被折算为「年化现金流损失」和「占净利比」——
           老板听得懂的语言。
         </p>
       </section>
 
-      {/* 核心公式区 */}
+      {/* 核心公式区 - 黑金 */}
       <section className="container-narrow pb-12">
-        <div className="card p-8 text-center bg-slate-900 text-white">
-          <div className="text-xs uppercase tracking-widest text-slate-400">企业价值评估核心</div>
-          <div className="mt-3 text-3xl sm:text-4xl font-mono font-bold">
-            V = Σ ( D<sub>t</sub> / (1 + r)<sup>t</sup> )
-          </div>
-          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-            <div className="rounded bg-slate-800 px-3 py-2">
-              <span className="text-slate-400">V</span> = 企业价值
+        <div className="card-dark p-8 text-center relative overflow-hidden">
+          <div className="absolute inset-0 bg-black-gold opacity-50" aria-hidden />
+          <div className="relative">
+            <div className="text-xs uppercase tracking-widest text-accent-300">企业价值评估核心</div>
+            <div className="mt-3 text-3xl sm:text-4xl font-mono font-bold text-gold">
+              V = Σ ( D<sub>t</sub> / (1 + r)<sup>t</sup> )
             </div>
-            <div className="rounded bg-slate-800 px-3 py-2">
-              <span className="text-slate-400">D<sub>t</sub></span> = 第 t 年净产出
-            </div>
-            <div className="rounded bg-slate-800 px-3 py-2">
-              <span className="text-slate-400">r</span> = 折现率 (9%)
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+              <div className="rounded bg-ink-800/50 border border-accent-500/20 px-3 py-2 text-paper-100">
+                <span className="text-accent-400">V</span> = 企业价值
+              </div>
+              <div className="rounded bg-ink-800/50 border border-accent-500/20 px-3 py-2 text-paper-100">
+                <span className="text-accent-400">D<sub>t</sub></span> = 第 t 年净产出
+              </div>
+              <div className="rounded bg-ink-800/50 border border-accent-500/20 px-3 py-2 text-paper-100">
+                <span className="text-accent-400">r</span> = 折现率 (9%)
+              </div>
             </div>
           </div>
         </div>
@@ -85,14 +95,14 @@ export default async function MethodPage() {
       } : null} />
 
       <section className="container-narrow py-12">
-        <div className="card p-6 text-center">
-          <h3 className="text-xl font-semibold">看到自己的数字会怎样?</h3>
-          <p className="mt-2 text-sm text-slate-600">
+        <div className="card-gold p-8 text-center">
+          <h3 className="text-xl font-semibold text-ink-700">看到自己的数字会怎样?</h3>
+          <p className="mt-2 text-sm text-ink-600">
             注册后, 填入你公司的营收 / 员工数, 引擎会基于上面的方法论, 跑一份专属于你的合规报告。
           </p>
           <div className="mt-4 flex justify-center gap-3">
             <Link href="/register" className="btn-primary">
-              免费试用 7 天
+              免费试用 {getPlan('TRIAL').durationDays} 天
             </Link>
             <Link href="/pricing" className="btn-secondary">
               查看套餐
@@ -101,12 +111,7 @@ export default async function MethodPage() {
         </div>
       </section>
 
-      <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500">
-        方法论基于《高阶商业策略》课程体系 · 完整 14 部分详见
-        <Link href="/about" className="ml-1 text-brand-600 hover:underline">
-          文字版
-        </Link>
-      </footer>
+      <SiteFooter />
     </main>
   );
 }

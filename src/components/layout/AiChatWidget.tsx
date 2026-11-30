@@ -143,7 +143,7 @@ export function AiChatWidget() {
       if (!res.ok) {
         setMessages((m) => [
           ...m,
-          { role: 'assistant', content: `⚠️ ${j.error ?? 'AI 暂时不可用'}`, ts: Date.now() },
+          { role: 'assistant', content: `⚠️ ${j.message || j.error || 'AI 暂时不可用'}`, ts: Date.now() },
         ]);
       } else {
         if (j.conversationId && !activeConvId) {

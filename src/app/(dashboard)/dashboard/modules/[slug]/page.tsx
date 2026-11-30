@@ -1,16 +1,27 @@
 import { notFound, redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import Link from 'next/link';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Calculator } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { requireUser, hasModuleAccess } from '@/lib/auth-helpers';
 import { NewAuditForm } from '@/components/modules/NewAuditForm';
+import { TaxCalculator } from '@/components/modules/TaxCalculator';
+import { TrackPageView } from '@/components/track/TrackPageView';
+import { getIndustryLabel, resolveIndustryCode } from '@/lib/industry-codes';
+import { INDUSTRY_COOKIE_NAME } from '@/lib/industry-cookie';
+import { industryItemWhere, partitionBySection, sortAuditItems } from '@/lib/industry-scope';
 
 export default async function ModuleDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { slug } = await params;
+  // 财务模型是**独立工具**(录入/导入 → 看板), 不是审核清单形态的合规模块。
+  // 它在侧边栏是一级入口, 这个地址保留成跳转, 老链接不失效。
+  if (slug === 'finance') redirect('/dashboard/finance');
   const user = await requireUser();
   const access = await hasModuleAccess(user.id, slug);
   if (!access) redirect('/dashboard/billing');
@@ -18,9 +29,29 @@ export default async function ModuleDetailPage({
   const module = await prisma.module.findUnique({ where: { slug } });
   if (!module) notFound();
 
+  // ⚠ 2026-11-27 行业风险类型化:
+  //   行业落地页带 ?industry=catering 进来时, 这里就用该行业加载清单;
+  //   没有这个参数时回落到用户资料里的行业。
+  //   统计口径必须和「用户点开始审核后真正会看到的那份清单」一致 ——
+  //   否则模块页写「133 项」、审核页只有 87 项, 用户会觉得被骗。
+  //
+  // ⚠⚠⚠ 2026-11-27 第十四版: 回落顺序改为 **query → cookie → 用户资料**。
+  //   原因: 未登录跳转(`requireUser()` 里 `redirect('/login')`)**会把 query 整个丢掉** →
+  //   用户登录后从侧边栏进模块, URL 里没有 ?industry= → 统计又退回 79 项通用清单,
+  //   「6 个行业点进去完全一样」。cookie 记的是「最近看过的行业」, 跨登录跳转不丢。
+  //   ⚠ 口径统一走 resolveIndustryCode(纯函数, 有守卫), 别在这儿自己写回落链。
+  const sp = await searchParams;
+  const rawIndustry = typeof sp.industry === 'string' ? sp.industry : undefined;
+  const cookieIndustry = (await cookies()).get(INDUSTRY_COOKIE_NAME)?.value;
+  const industryCode = resolveIndustryCode({
+    query: rawIndustry,
+    cookie: cookieIndustry,
+    profile: user.industryCode,
+  });
+
   const [items, recentReports] = await Promise.all([
     prisma.checklistItem.findMany({
-      where: { moduleId: module.id },
+      where: { moduleId: module.id, ...industryItemWhere(industryCode) },
       orderBy: [{ chapter: 'asc' }, { orderIndex: 'asc' }],
     }),
     prisma.report.findMany({
@@ -29,12 +60,16 @@ export default async function ModuleDetailPage({
       take: 5,
     }),
   ]);
+  const { industry: industryItems, general: generalItems } = partitionBySection(sortAuditItems(items));
   const high = items.filter((i) => i.riskLevel === 'HIGH').length;
   const mid = items.filter((i) => i.riskLevel === 'MID').length;
   const low = items.filter((i) => i.riskLevel === 'LOW').length;
+  const industryLabel = getIndustryLabel(industryCode);
 
   return (
     <div className="p-6 md:p-8 space-y-6">
+      {/* 转化漏斗: 进入模块 */}
+      <TrackPageView event="module_view" props={{ slug }} />
       <div className="flex items-start justify-between gap-4">
         <div>
           <Link href="/dashboard/modules" className="text-sm text-slate-500 hover:text-slate-700">
@@ -45,12 +80,31 @@ export default async function ModuleDetailPage({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <Stat label="总审核点" value={items.length} />
-        <Stat label="高风险" value={high} tone="high" />
-        <Stat label="中风险" value={mid} tone="mid" />
-        <Stat label="低风险" value={low} tone="low" />
-      </div>
+      {/* ⚠ 统计口径: 有行业专属项时拆成「通用 + 本行业」两个数字,
+          别合成一个总数 —— 用户要能一眼看出这个模块给自己多算了什么。 */}
+      {industryItems.length > 0 ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <Stat label="通用审核点" value={generalItems.length} />
+          <Stat label={`${industryLabel}专属`} value={industryItems.length} tone="accent" />
+          <Stat label="高风险" value={high} tone="high" />
+          <Stat label="中风险" value={mid} tone="mid" />
+          <Stat label="低风险" value={low} tone="low" />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+          <Stat label="总审核点" value={items.length} />
+          <Stat label="高风险" value={high} tone="high" />
+          <Stat label="中风险" value={mid} tone="mid" />
+          <Stat label="低风险" value={low} tone="low" />
+        </div>
+      )}
+
+      {industryItems.length > 0 && (
+        <p className="-mt-2 text-xs text-slate-500">
+          清单已按【{industryLabel}】行业加载: 通用 {generalItems.length} 项一条不少,
+          另加本行业专属 {industryItems.length} 项(在审核页与报告里分区呈现)。
+        </p>
+      )}
 
       <NewAuditForm moduleSlug={slug} />
 
@@ -71,13 +125,30 @@ export default async function ModuleDetailPage({
                     <Sparkles className="h-4 w-4" />
                     单份审阅
                   </Link>
-                  <Link href="/batch-review" className="btn-secondary">
-                    批量审阅(最多 10 份)
-                  </Link>
                 </div>
               </div>
             </div>
           </div>
+        </>
+      )}
+
+      {slug === 'tax' && (
+        <>
+          <div className="card p-6 bg-gradient-to-br from-amber-50 via-white to-rose-50">
+            <div className="flex items-start gap-4">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-amber-500 to-rose-500 text-white">
+                <Calculator className="h-5 w-5" />
+              </div>
+              <div className="flex-1">
+                <h2 className="text-lg font-semibold">税务计算器 (3 个)</h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  小规模月销 10 万免征判定 / 小型微利企业 5% 实际税率 / 印花税 5 类合同秒算。
+                  政策依据: 财政部 税务总局公告 2023 年第 19 号 + 财税 [2023] 12 号 + 印花税法。
+                </p>
+              </div>
+            </div>
+          </div>
+          <TaxCalculator />
         </>
       )}
 
@@ -112,9 +183,25 @@ export default async function ModuleDetailPage({
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone?: 'high' | 'mid' | 'low' }) {
+function Stat({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number;
+  tone?: 'high' | 'mid' | 'low' | 'accent';
+}) {
   const toneClass =
-    tone === 'high' ? 'text-risk-high' : tone === 'mid' ? 'text-amber-600' : tone === 'low' ? 'text-emerald-600' : '';
+    tone === 'high'
+      ? 'text-risk-high'
+      : tone === 'mid'
+        ? 'text-amber-600'
+        : tone === 'low'
+          ? 'text-emerald-600'
+          : tone === 'accent'
+            ? 'text-brand-700'
+            : '';
   return (
     <div className="card p-4">
       <div className="text-xs text-slate-500">{label}</div>

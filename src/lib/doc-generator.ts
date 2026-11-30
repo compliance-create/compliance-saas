@@ -24,8 +24,7 @@ import {
   ShadingType,
   BorderStyle,
 } from 'docx';
-import { writeFile, mkdir } from 'node:fs/promises';
-import path from 'node:path';
+import { saveStoredFile } from './file-storage';
 
 const RISK_COLORS: Record<string, string> = {
   HIGH: 'C00000',
@@ -47,15 +46,24 @@ export type DocxGenerateInput = {
   rating: 'RED' | 'YELLOW' | 'GREEN';
   generatedAt: Date;
   totals: {
-    totalImpactCents: number;
-    revenueImpactPct: number;
-    profitImpactPct: number;
+    /** null = 无量化权限, 渲染成占位说明而不是数字 */
+    totalImpactCents: number | null;
+    revenueImpactPct: number | null;
+    profitImpactPct: number | null;
     high: number;
     mid: number;
     low: number;
+    /** false = 没有行业方法论量化权限(非专业年包) */
+    quantified?: boolean;
   };
+  /**
+   * ⚠ 2026-11-27: 每个 section 可带一个 blockTitle(区块标题)。
+   *   只有**该区块的第一节**带 —— 渲染器据此插一个区块大标题,
+   *   而不是每章都重复一遍。
+   */
   sections: Array<{
     chapterTitle: string;
+    blockTitle?: string;
     items: Array<{
       title: string;
       riskLevel: string;
@@ -68,6 +76,12 @@ export type DocxGenerateInput = {
   }>;
   summaryBullets: string[];
   aiAdvice?: string;
+  /**
+   * ⚠ 2026-11-21: 逐项明细缺失时的提示。
+   *   有汇总、没明细时**不导出空白明细章节**, 改成把这个提示写进去,
+   *   并标明汇总数字的生成时间 —— 免得用户拿到一份"看起来完整"的空报告。
+   */
+  detailNotice?: { title: string; body: string } | undefined;
 };
 
 function riskBadge(level: string): TextRun {
@@ -84,7 +98,119 @@ function pct(value: number): string {
   return `${(value * 100).toFixed(2)}%`;
 }
 
+/**
+ * 量化金额的渲染 (2026-11-19):
+ * 没有行业方法论量化权限时, 金额一律显示占位说明, **不能显示数字** ——
+ * 否则「付费墙只在展示层」的问题会从导出的 docx/pdf 里再漏一次。
+ */
+const QUANT_LOCKED = '（专业年包专属）';
+
+function amountCell(
+  totals: DocxGenerateInput['totals'],
+  kind: 'yuan' | 'pct-rev' | 'pct-profit',
+): string {
+  if (totals.quantified === false) return QUANT_LOCKED;
+  if (kind === 'yuan') {
+    return totals.totalImpactCents === null ? QUANT_LOCKED : yuan(totals.totalImpactCents);
+  }
+  const v = kind === 'pct-rev' ? totals.revenueImpactPct : totals.profitImpactPct;
+  return v === null ? QUANT_LOCKED : pct(v);
+}
+
 export async function generateSummaryDocx(input: DocxGenerateInput): Promise<Buffer> {
+  // ⚠ 2026-11-21: 明细缺失时, 「四、审核明细」这一节改成提示,
+  //   **不导出空表格**(只有表头的表格比没有表格更糟: 用户会以为是自己没翻到)。
+  const detailNotice = input.detailNotice;
+  // ⚠ 2026-11-27 行业风险类型化: 明细分成「本行业专属风险 / 通用合规清单」两块。
+  //   有区块时, 区块标题用 HEADING_2、章节标题降一级到 HEADING_3 ——
+  //   Word 的标题层级要跟文档结构一致, 否则导航窗格里层级是平的。
+  //   没有区块时(通用行业/非劳动模块)章节仍是 HEADING_2, 老文档结构不变。
+  const hasBlocks = input.sections.some((s) => Boolean(s.blockTitle));
+  const chapterHeading = hasBlocks ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_2;
+  const detailChildren: (Paragraph | Table)[] = detailNotice
+    ? [
+        new Paragraph({
+          children: [
+            new TextRun({ text: detailNotice.title, bold: true, color: 'C00000', size: 26 }),
+          ],
+        }),
+        new Paragraph({
+          children: [new TextRun({ text: detailNotice.body, size: 21 })],
+        }),
+        new Paragraph({ text: '' }),
+      ]
+    : input.sections.flatMap((sec, idx) => {
+        // ⚠ 2026-11-27: 区块标题只在该区块的**第一节**出现一次,
+        //   不是每章都重复 —— 否则「本行业专属风险」会被印十几遍。
+        const prev = idx > 0 ? input.sections[idx - 1] : undefined;
+        const showBlock = Boolean(sec.blockTitle) && (!prev || prev.blockTitle !== sec.blockTitle);
+        return [
+          ...(showBlock
+            ? [
+                new Paragraph({
+                  text: sec.blockTitle as string,
+                  heading: HeadingLevel.HEADING_2,
+                }),
+              ]
+            : []),
+        new Paragraph({
+          text: sec.chapterTitle,
+          heading: chapterHeading,
+        }),
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          rows: [
+            new TableRow({
+              children: ['序号', '审核事项', '风险', '审核要点', '法律依据', '现场情况', '量化影响']
+                .map(
+                  (h) =>
+                    new TableCell({
+                      shading: { type: ShadingType.CLEAR, fill: 'F2F2F2' },
+                      children: [new Paragraph({ children: [new TextRun({ text: h, bold: true })] })],
+                    }),
+                ),
+            }),
+            ...sec.items.map(
+              (it, i) =>
+                new TableRow({
+                  children: [
+                    new TableCell({ children: [new Paragraph(String(i + 1))] }),
+                    new TableCell({ children: [new Paragraph(it.title)] }),
+                    new TableCell({
+                      children: [
+                        new Paragraph({
+                          children: [riskBadge(it.riskLevel)],
+                        }),
+                      ],
+                    }),
+                    new TableCell({ children: [new Paragraph(it.keyPoints)] }),
+                    new TableCell({ children: [new Paragraph(it.legalBasis)] }),
+                    new TableCell({ children: [new Paragraph(it.answer || '—')] }),
+                    new TableCell({
+                      children: [
+                        new Paragraph({
+                          children: [
+                            new TextRun({
+                              text: it.impactCents ? yuan(it.impactCents) : '—',
+                              bold: true,
+                              color: it.impactCents ? 'C00000' : '000000',
+                            }),
+                            ...(it.impactNarrative
+                              ? [new TextRun({ text: `\n${it.impactNarrative}`, break: 1 })]
+                              : []),
+                          ],
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+            ),
+          ],
+        }),
+        new Paragraph({ text: '' }),
+        ];
+      });
+
   const doc = new DocxDocument({
     creator: 'Compliance SaaS',
     title: input.title,
@@ -162,15 +288,15 @@ export async function generateSummaryDocx(input: DocxGenerateInput): Promise<Buf
                 children: [
                   new TableCell({ children: [new Paragraph('年化现金流损失')] }),
                   new TableCell({
-                    children: [new Paragraph(yuan(input.totals.totalImpactCents))],
+                    children: [new Paragraph(amountCell(input.totals, 'yuan'))],
                   }),
                   new TableCell({ children: [new Paragraph('占营收比')] }),
                   new TableCell({
-                    children: [new Paragraph(pct(input.totals.revenueImpactPct))],
+                    children: [new Paragraph(amountCell(input.totals, 'pct-rev'))],
                   }),
                   new TableCell({ children: [new Paragraph('占净利比')] }),
                   new TableCell({
-                    children: [new Paragraph(pct(input.totals.profitImpactPct))],
+                    children: [new Paragraph(amountCell(input.totals, 'pct-profit'))],
                   }),
                 ],
               }),
@@ -195,63 +321,7 @@ export async function generateSummaryDocx(input: DocxGenerateInput): Promise<Buf
             text: '四、审核明细',
             heading: HeadingLevel.HEADING_1,
           }),
-          ...input.sections.flatMap((sec) => [
-            new Paragraph({
-              text: sec.chapterTitle,
-              heading: HeadingLevel.HEADING_2,
-            }),
-            new Table({
-              width: { size: 100, type: WidthType.PERCENTAGE },
-              rows: [
-                new TableRow({
-                  children: ['序号', '审核事项', '风险', '审核要点', '法律依据', '现场情况', '量化影响']
-                    .map(
-                      (h) =>
-                        new TableCell({
-                          shading: { type: ShadingType.CLEAR, fill: 'F2F2F2' },
-                          children: [new Paragraph({ children: [new TextRun({ text: h, bold: true })] })],
-                        }),
-                    ),
-                }),
-                ...sec.items.map(
-                  (it, i) =>
-                    new TableRow({
-                      children: [
-                        new TableCell({ children: [new Paragraph(String(i + 1))] }),
-                        new TableCell({ children: [new Paragraph(it.title)] }),
-                        new TableCell({
-                          children: [
-                            new Paragraph({
-                              children: [riskBadge(it.riskLevel)],
-                            }),
-                          ],
-                        }),
-                        new TableCell({ children: [new Paragraph(it.keyPoints)] }),
-                        new TableCell({ children: [new Paragraph(it.legalBasis)] }),
-                        new TableCell({ children: [new Paragraph(it.answer || '—')] }),
-                        new TableCell({
-                          children: [
-                            new Paragraph({
-                              children: [
-                                new TextRun({
-                                  text: it.impactCents ? yuan(it.impactCents) : '—',
-                                  bold: true,
-                                  color: it.impactCents ? 'C00000' : '000000',
-                                }),
-                                ...(it.impactNarrative
-                                  ? [new TextRun({ text: `\n${it.impactNarrative}`, break: 1 })]
-                                  : []),
-                              ],
-                            }),
-                          ],
-                        }),
-                      ],
-                    }),
-                ),
-              ],
-            }),
-            new Paragraph({ text: '' }),
-          ]),
+          ...detailChildren,
           // ===== AI 战略建议(可选) =====
           ...(input.aiAdvice
             ? [
@@ -293,7 +363,7 @@ export async function generateSummaryDocx(input: DocxGenerateInput): Promise<Buf
           new Paragraph({
             children: [
               new TextRun({
-                text: '— 本摘要由 合规 SaaS 平台基于《行业分析方法论》自动生成; 详细审核记录见《合规审核底稿》 —',
+                text: '— 本摘要由 众泉咨询法商宝典 平台基于《行业分析方法论》自动生成; 详细审核记录见《合规审核底稿》 —',
                 italics: true,
                 size: 18,
                 color: '808080',
@@ -309,13 +379,19 @@ export async function generateSummaryDocx(input: DocxGenerateInput): Promise<Buf
   return Packer.toBuffer(doc);
 }
 
-export async function saveDocxToPublic(
+/**
+ * 保存生成的 docx。
+ *
+ * ⚠ 2026-11-19 安全整改: 原来写的是 `public/docs/generated/` ——
+ *   public/ 会被 Next.js 当静态目录**对外服务**, 于是任何人拿到 URL 就能
+ *   匿名下载含公司名、审核明细、量化损失金额的报告。
+ *   现在改存 `storage/reports/<userId>/`(public/ 之外, 不对外服务),
+ *   下载一律走 `GET /api/documents/[id]/download` (带归属校验)。
+ */
+export async function saveDocxToStorage(
   buffer: Buffer,
+  userId: string,
   filename: string,
 ): Promise<string> {
-  const dir = path.join(process.cwd(), 'public', 'docs', 'generated');
-  await mkdir(dir, { recursive: true });
-  const filePath = path.join(dir, filename);
-  await writeFile(filePath, buffer);
-  return `/docs/generated/${filename}`;
+  return saveStoredFile('reports', userId, filename, buffer);
 }

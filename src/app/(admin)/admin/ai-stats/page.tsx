@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { TrendingUp, MessageSquare, FileText, Users, Activity } from 'lucide-react';
+import { summarizeQuestionFeatures } from './question-features';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,7 +8,7 @@ export default async function AiStatsPage() {
   const days = 30;
   const since = new Date(Date.now() - days * 86400 * 1000);
 
-  const [chatMessages, contractReviews, reports, users, activeUsers, topQuestions, recentChats, recentReviews] =
+  const [chatMessages, contractReviews, reports, users, activeUsers, userMessages, recentReviews] =
     await Promise.all([
       prisma.aiChatMessage.count({ where: { role: 'user', createdAt: { gte: since } } }),
       prisma.contractReview.count({ where: { createdAt: { gte: since } } }),
@@ -16,16 +17,10 @@ export default async function AiStatsPage() {
       prisma.user.count({
         where: { aiConversations: { some: { updatedAt: { gte: since } } } },
       }),
-      prisma.aiChatMessage.groupBy({
-        by: ['content'],
-        where: { role: 'user', createdAt: { gte: since } },
-        _count: { content: true },
-        orderBy: { _count: { content: 'desc' } },
-        take: 5,
-      }),
+      // 提问原文只在内存里参与统计, 不会渲染到页面上
       prisma.aiChatMessage.findMany({
         where: { role: 'user', createdAt: { gte: since } },
-        select: { createdAt: true },
+        select: { content: true, createdAt: true },
       }),
       prisma.contractReview.findMany({
         where: { createdAt: { gte: since } },
@@ -39,7 +34,7 @@ export default async function AiStatsPage() {
     const d = new Date(Date.now() - i * 86400 * 1000);
     dailyMap.set(d.toISOString().slice(0, 10), { chats: 0, reviews: 0 });
   }
-  for (const c of recentChats) {
+  for (const c of userMessages) {
     const k = c.createdAt.toISOString().slice(0, 10);
     const e = dailyMap.get(k);
     if (e) e.chats++;
@@ -51,6 +46,10 @@ export default async function AiStatsPage() {
   }
   const daily = Array.from(dailyMap.entries()).map(([date, v]) => ({ date, ...v }));
   const maxDaily = Math.max(1, ...daily.map((d) => d.chats + d.reviews));
+
+  // 提问特征(只含聚合统计, 不含原文)
+  const features = summarizeQuestionFeatures(userMessages.map((m) => m.content));
+  const maxBucket = Math.max(1, ...features.lengthBuckets.map((b) => b.count));
 
   return (
     <div className="p-6 md:p-8 space-y-6">
@@ -102,25 +101,48 @@ export default async function AiStatsPage() {
       </div>
 
       <div className="card p-6">
-        <h2 className="text-lg font-semibold">用户问得最多的 5 个问题</h2>
-        <div className="mt-3 space-y-2">
-          {topQuestions.length === 0 ? (
-            <p className="text-sm text-slate-500">暂无数据</p>
-          ) : (
-            topQuestions.map((q, i) => (
-              <div
-                key={i}
-                className="flex items-center justify-between rounded-md bg-slate-50 px-3 py-2"
-              >
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <span className="text-sm font-medium text-slate-400">#{i + 1}</span>
-                  <span className="text-sm truncate">{q.content}</span>
-                </div>
-                <span className="ml-2 text-xs text-slate-500">{q._count.content} 次</span>
+        <h2 className="text-lg font-semibold">提问特征分布</h2>
+        {/* 如实说明: 这里原来展示的是用户提问原文(截前 50 字), 现已不再展示 */}
+        <p className="mt-1 text-xs text-slate-500">
+          按数据安全要求, 本页不再展示任何用户提问原文, 只展示聚合统计特征(条数 / 长度分布 / 含数字占比)。
+        </p>
+
+        {features.sampleSize === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">暂无数据</p>
+        ) : (
+          <>
+            <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+              <MiniStat label="提问条数" value={features.sampleSize} />
+              <MiniStat label="去重条数" value={features.distinctCount} />
+              <MiniStat label="平均字数" value={features.avgLength} />
+              <MiniStat label="中位字数" value={features.medianLength} />
+              <MiniStat label="最长字数" value={features.maxLength} />
+            </div>
+
+            <div className="mt-5">
+              <h3 className="text-sm font-medium text-slate-700">提问长度分布</h3>
+              <div className="mt-2 space-y-2">
+                {features.lengthBuckets.map((b) => (
+                  <div key={b.label} className="flex items-center gap-3">
+                    <span className="w-24 shrink-0 text-xs text-slate-500">{b.label}</span>
+                    <div className="h-3 flex-1 rounded-sm bg-slate-100">
+                      <div
+                        className="h-3 rounded-sm bg-brand-400"
+                        style={{ width: `${Math.round((b.count / maxBucket) * 100)}%` }}
+                      />
+                    </div>
+                    <span className="w-16 shrink-0 text-right text-xs text-slate-500">{b.count} 条</span>
+                  </div>
+                ))}
               </div>
-            ))
-          )}
-        </div>
+            </div>
+
+            <p className="mt-4 text-xs text-slate-500">
+              含阿拉伯数字的提问 {features.withNumberCount} 条(占{' '}
+              {Math.round(features.withNumberRatio * 100)}%)—— 这类提问通常在问金额 / 年限 / 日期。
+            </p>
+          </>
+        )}
       </div>
 
       <p className="text-xs text-slate-400 text-center">
@@ -138,6 +160,15 @@ function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; va
         {label}
       </div>
       <div className="mt-2 text-2xl font-bold">{value.toLocaleString()}</div>
+    </div>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-md bg-slate-50 px-3 py-2">
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className="mt-1 text-lg font-semibold">{value.toLocaleString()}</div>
     </div>
   );
 }

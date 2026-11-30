@@ -24,7 +24,7 @@ export function AiReportAdvice({
       });
       const j = await res.json();
       if (!res.ok) {
-        setError(j.error ?? '生成失败');
+        setError(j.message || j.error || '生成失败');
       } else {
         setText(j.text);
       }

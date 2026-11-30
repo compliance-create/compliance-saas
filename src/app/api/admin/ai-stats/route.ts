@@ -1,8 +1,15 @@
 // GET /api/admin/ai-stats
 // AI 用量统计: 聊天次数 / 合同审阅次数 / 报告增强次数 / 法条 RAG 触发次数
+//
+// 数据安全(#11): 管理员后台只看「量」, 不看「内容」。
+//   原来这里会 groupBy(content) 把用户提问原文截前 50 字返回给管理员 ——
+//   提问里经常含商业秘密 / 个人信息, 管理员账号一失守就等于直接外泄。
+//   现在只返回**聚合统计特征**(条数 / 去重数 / 长度分桶 / 含数字占比), 不含任何原文。
+//   口径见 @/app/(admin)/admin/ai-stats/question-features.ts。
 import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth-helpers';
 import { prisma } from '@/lib/prisma';
+import { summarizeQuestionFeatures } from '@/app/(admin)/admin/ai-stats/question-features';
 
 export async function GET(req: Request) {
   try {
@@ -24,13 +31,11 @@ export async function GET(req: Request) {
     }),
   ]);
 
-  // Top 5 高频问题(从 chat user 消息提取)
-  const topQuestions = await prisma.aiChatMessage.groupBy({
-    by: ['content'],
+  // 用户提问: 原文只在内存里参与统计计算, **不会**进入返回值
+  // (顺带把 createdAt 一起取出来, 下面的每日用量不再需要单独查一次)
+  const userMessages = await prisma.aiChatMessage.findMany({
     where: { role: 'user', createdAt: { gte: since } },
-    _count: { content: true },
-    orderBy: { _count: { content: 'desc' } },
-    take: 5,
+    select: { content: true, createdAt: true },
   });
 
   // 每日用量
@@ -40,11 +45,7 @@ export async function GET(req: Request) {
     dailyMap.set(d.toISOString().slice(0, 10), { chats: 0, reviews: 0 });
   }
   // chats
-  const recentChats = await prisma.aiChatMessage.findMany({
-    where: { role: 'user', createdAt: { gte: since } },
-    select: { createdAt: true },
-  });
-  for (const c of recentChats) {
+  for (const c of userMessages) {
     const k = c.createdAt.toISOString().slice(0, 10);
     const e = dailyMap.get(k);
     if (e) e.chats++;
@@ -70,10 +71,8 @@ export async function GET(req: Request) {
       totalUsers: users,
       activeUsers,
     },
-    topQuestions: topQuestions.map((q) => ({
-      question: q.content.slice(0, 50),
-      count: q._count.content,
-    })),
+    // 提问特征(聚合统计, 无原文)
+    questionFeatures: summarizeQuestionFeatures(userMessages.map((m) => m.content)),
     daily,
   });
 }

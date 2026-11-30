@@ -72,6 +72,19 @@ export type ImpactRule = {
   module: string; // labour | contract | tax | ...
   description: string;
   formula: string; // 公式展示
+  /**
+   * 定性识别项 —— **不折算金额**(2026-11-27 行业风险类型化改造新增)
+   *
+   * ⚠ 为什么需要这个标记:
+   *   computeImpact 在「找不到规则」时会走兜底公式
+   *   (净利 × 0.5%/0.1%/0.02%, 见 fallbackByRisk) —— 也就是说
+   *   **impactKey 留空 ≠ 金额为 0**。
+   *   行业专属审核项如果留空, 54 项会凭空多出净利 10% 左右的金额,
+   *   那是编造数字, 违反文案红线。
+   *   挂上 qualitative 规则后, 这类项只做风险识别, 金额恒为 0,
+   *   改造前后的金额口径完全一致。
+   */
+  qualitative?: boolean;
   compute: (ctx: ImpactContext) => { impactCents: number; narrative: string };
 };
 
@@ -218,6 +231,26 @@ export const labourImpactRules: ImpactRule[] = [
       };
     },
   },
+  {
+    // ⚠ 2026-11-27 行业风险类型化改造新增。
+    //   行业专属审核项统一挂这个 key: 它只做风险识别, **不折算金额**。
+    //
+    //   为什么不给行业项挂现成的 key(如 no_written_contract):
+    //     同一笔损失会被计两次 —— 通用项已经算过一遍, 行业项再算一遍金额翻倍。
+    //   为什么不让它留空 impactKey:
+    //     留空会走 fallbackByRisk 兜底(净利 × 0.5%/0.1%/0.02%),
+    //     54 项凭空多出净利 10% 左右的金额。
+    //   两条路都是编造金额, 所以走第三条: 注册一条恒返回 0 的定性规则。
+    key: 'industry_qualitative',
+    module: 'labour',
+    description: '行业专属风险识别项(定性), 未配置量化公式, 不计入金额估算',
+    formula: '不折算金额 —— 行业专属识别项, 金额以专项评估/实际发生额为准',
+    qualitative: true,
+    compute: () => ({
+      impactCents: 0,
+      narrative: '行业专属风险识别项, 未配置量化公式, 不计入金额估算',
+    }),
+  },
 ];
 
 // =====================================================
@@ -344,6 +377,17 @@ export function computeImpact(
     };
   }
   const { impactCents, narrative } = rule.compute({ assumption, answer, riskLevel });
+  // ⚠ 2026-11-27 定性识别项: 金额恒为 0, 也不套用风险等级系数。
+  //   0 × 系数 还是 0, 但 narrative 里会多出「风险系数 1 (HIGH)」这种
+  //   对定性项毫无意义的描述 —— 出现在报告里会让人以为这笔算过。
+  if (rule.qualitative) {
+    return {
+      impactCents: 0,
+      narrative,
+      revenueImpactPct: 0,
+      profitImpactPct: 0,
+    };
+  }
   // 风险等级系数: HIGH 全额, MID 折半, LOW 四分之一
   const factor = riskLevel === 'HIGH' ? 1 : riskLevel === 'MID' ? 0.5 : 0.25;
   const adjusted = Math.round(impactCents * factor);

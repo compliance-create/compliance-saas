@@ -1,0 +1,230 @@
+{
+  "baseUrl": "https://zqzxfsbd.cn",
+  "channels": [
+    {
+      "id": "wechat_moments",
+      "name": "微信朋友圈",
+      "medium": "social",
+      "owner": "运营",
+      "landing": "/",
+      "campaign": "2026q4_launch",
+      "note": "朋友圈信息流投放，图文主打劳动合规自查和合同审核两个刚需场景"
+    },
+    {
+      "id": "wechat_group",
+      "name": "微信群",
+      "medium": "social",
+      "owner": "运营",
+      "landing": "/method",
+      "campaign": "2026q4_launch",
+      "note": "客户群和同行群内答疑，先给方法论建立专业信任再引导开用"
+    },
+    {
+      "id": "wechat_channels",
+      "name": "微信视频号",
+      "medium": "social",
+      "owner": "运营",
+      "landing": "/",
+      "campaign": "2026q4_launch",
+      "note": "短视频挂链接，评论区答疑之后引导注册试用"
+    },
+    {
+      "id": "wechat_official",
+      "name": "公众号文章",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/method",
+      "campaign": "2026q4_launch",
+      "note": "公众号长文讲清行业方法论，落地到方法论页继续深入"
+    },
+    {
+      "id": "xiaohongshu",
+      "name": "小红书",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/",
+      "campaign": "2026q4_launch",
+      "note": "小红书避坑和测评笔记，站内引导看懂模块能力"
+    },
+    {
+      "id": "douyin",
+      "name": "抖音",
+      "medium": "social",
+      "owner": "运营",
+      "landing": "/",
+      "campaign": "2026q4_launch",
+      "note": "抖音短视频挂链接，冷流量先讲清楚产品到底是什么"
+    },
+    {
+      "id": "zhihu",
+      "name": "知乎",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/partner-check",
+      "campaign": "2026q4_launch",
+      "note": "知乎回答聚焦怎么核查合作方资质，落地到对方背景核查工具"
+    },
+    {
+      "id": "baidu_cpc",
+      "name": "百度搜索推广",
+      "medium": "cpc",
+      "owner": "运营",
+      "landing": "/",
+      "campaign": "2026q4_launch",
+      "note": "百度 SEM 按劳动合规和合同审核关键词付费投放，词包统一用这一条链接"
+    },
+    {
+      "id": "seo_organic",
+      "name": "搜索引擎自然流量",
+      "medium": "seo",
+      "owner": "运营",
+      "landing": "/",
+      "campaign": "2026q4_evergreen",
+      "note": "百度和微信搜一搜等自然排名流量，常青渠道，季度内不改链接"
+    },
+    {
+      "id": "site_direct",
+      "name": "官网直达",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/",
+      "campaign": "2026q4_evergreen",
+      "note": "用户直接输域名或从收藏夹进入，属于自有流量，用它和付费流量分开记账"
+    },
+    {
+      "id": "referral",
+      "name": "老客户转介绍",
+      "medium": "partner",
+      "owner": "创始人",
+      "landing": "/pricing",
+      "campaign": "2026q4_evergreen",
+      "note": "老客户推荐熟人，对方先看价格和试用门槛再决定要不要注册"
+    },
+    {
+      "id": "partner_accounting",
+      "name": "代账/财税机构代理合作",
+      "medium": "partner",
+      "owner": "渠道合作",
+      "landing": "/method",
+      "campaign": "2026q4_launch",
+      "note": "代账和财税机构代理代运营，落地到公开的方法论页(不用登录)，对方先看专业度再推给自己的客户"
+    },
+    {
+      "id": "partner_hr",
+      "name": "HR 服务商合作",
+      "medium": "partner",
+      "owner": "渠道合作",
+      "landing": "/method",
+      "campaign": "2026q4_launch",
+      "note": "HR 服务商按人头分成，落地到公开的方法论页(不用登录)，对方先看方法论和产品能力再谈合作"
+    },
+    {
+      "id": "partner_incubator",
+      "name": "孵化器/创业园区",
+      "medium": "partner",
+      "owner": "渠道合作",
+      "landing": "/method",
+      "campaign": "2026q4_launch",
+      "note": "园区和孵化器批量推荐入驻企业，落地到公开的方法论页(不用登录)，对方先看方法论再统一分发链接"
+    },
+    {
+      "id": "offline_event",
+      "name": "活动扫码(线下)",
+      "medium": "offline",
+      "owner": "运营",
+      "landing": "/register",
+      "campaign": "2026q4_launch",
+      "note": "线下沙龙和展会现场物料二维码，现场扫码直接开用"
+    },
+    {
+      "id": "lp_test",
+      "name": "落地页测试",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/pricing",
+      "campaign": "2026q4_launch",
+      "note": "内部做落地页和话术对比测试的固定入口，不对外投放"
+    },
+    {
+      "id": "lp_industry",
+      "name": "行业方案总览",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/industries",
+      "campaign": "2026q4_launch",
+      "note": "投放时只说「按行业看合规清单」但不确定具体行业时用这条，落到行业总览页"
+    },
+    {
+      "id": "lp_industry_catering",
+      "name": "餐饮门店行业页",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/industries/catering",
+      "campaign": "2026q4_launch",
+      "note": "餐饮方向的内容投放专用；每个行业单独一条链接，才看得出哪个行业真带来注册"
+    },
+    {
+      "id": "lp_industry_retail",
+      "name": "商贸零售行业页",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/industries/retail",
+      "campaign": "2026q4_launch",
+      "note": "商贸零售方向的内容投放专用"
+    },
+    {
+      "id": "lp_industry_service",
+      "name": "专业服务行业页",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/industries/service",
+      "campaign": "2026q4_launch",
+      "note": "财税/法律/设计工作室这类小所方向的内容投放专用"
+    },
+    {
+      "id": "lp_industry_tech",
+      "name": "科技互联网行业页",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/industries/tech",
+      "campaign": "2026q4_launch",
+      "note": "科技互联网方向的内容投放专用"
+    },
+    {
+      "id": "lp_industry_construction",
+      "name": "建筑劳务行业页",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/industries/construction",
+      "campaign": "2026q4_launch",
+      "note": "建筑劳务方向的内容投放专用"
+    },
+    {
+      "id": "lp_industry_manufacturing",
+      "name": "制造加工行业页",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/industries/manufacturing",
+      "campaign": "2026q4_launch",
+      "note": "制造加工方向的内容投放专用"
+    },
+    {
+      "id": "lp_case",
+      "name": "典型场景页",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/cases",
+      "campaign": "2026q4_launch",
+      "note": "讲具体场景（加班费/社保基数/货款证据链）的内容投放专用"
+    },
+    {
+      "id": "partner_check",
+      "name": "对方背景核查工具",
+      "medium": "content",
+      "owner": "运营",
+      "landing": "/partner-check",
+      "campaign": "2026q4_launch",
+      "note": "免费工具页，本身不收费，用来做拉新钩子"
+    }
+  ]
+}

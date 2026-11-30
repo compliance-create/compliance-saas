@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { CheckCircle2, AlertCircle, Save, FileText } from 'lucide-react';
 import { formatCents, pct } from '@/lib/utils';
 import { AiExplainButton } from '@/components/modules/AiExplainButton';
+import { groupByChapter } from '@/lib/industry-scope';
 
 type Item = {
   id: string;
@@ -15,6 +16,11 @@ type Item = {
   legalBasis: string[];
   riskLevel: 'HIGH' | 'MID' | 'LOW';
   answerSchema: Record<string, unknown>;
+  /**
+   * 分区: 'industry' = 行业专属项, 'general' = 通用项。
+   * ⚠ 缺省按 'general' 处理 —— 老数据没有这个字段时不能崩。
+   */
+  section?: 'industry' | 'general';
 };
 
 type Assumption = {
@@ -43,14 +49,11 @@ export function AuditRunner({
   const [saving, setSaving] = useState(false);
   const [completing, setCompleting] = useState(false);
 
-  const grouped = useMemo(() => {
-    const m = new Map<string, Item[]>();
-    for (const it of items) {
-      if (!m.has(it.chapter)) m.set(it.chapter, []);
-      m.get(it.chapter)!.push(it);
-    }
-    return Array.from(m.entries()).sort(([a], [b]) => Number(a) - Number(b));
-  }, [items]);
+  // ⚠ 2026-11-27: 分组逻辑挪到 src/lib/industry-scope.ts 的 groupByChapter。
+  //   审核页 / 报告页 / PDF / DOCX 都要按同一套规则分组排序 ——
+  //   四处各写一遍, 迟早出现「页面分了区、导出没分」的漂移。
+  //   行业专属分区排在通用分区前面。
+  const grouped = useMemo(() => groupByChapter(items), [items]);
 
   const active = items[activeIdx];
   const answered = Object.keys(answers).length;
@@ -129,12 +132,18 @@ export function AuditRunner({
         </div>
 
         <div className="card p-2 max-h-[60vh] overflow-y-auto">
-          {grouped.map(([chapter, list]) => (
-            <div key={chapter} className="mb-2">
+          {grouped.map((g) => (
+            <div key={`${g.section}::${g.chapter}`} className="mb-2">
               <div className="px-2 py-1 text-xs font-medium text-slate-500">
-                第 {chapter} 章
+                {/* ⚠ 行业专属分区的标题用 chapterTitle(如「餐饮门店专属 · 用工形态与身份认定」),
+                    通用分区用「第 X 章」—— 两段一眼能分开。 */}
+                {g.section === 'industry' ? (
+                  <span className="text-brand-700">{g.chapterTitle || '行业专属'}</span>
+                ) : (
+                  `第 ${g.chapter} 章`
+                )}
               </div>
-              {list.map((it, i) => {
+              {g.items.map((it) => {
                 const idx = items.findIndex((x) => x.id === it.id);
                 const isAnswered = !!answers[it.id];
                 return (

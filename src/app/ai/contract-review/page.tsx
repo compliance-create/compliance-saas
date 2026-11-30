@@ -1,12 +1,12 @@
 'use client';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { Sparkles, Loader2, FileText, ShieldCheck, ChevronLeft, Upload, X, FileUp, Image as ImageIcon } from 'lucide-react';
+import { Sparkles, Loader2, FileText, ShieldCheck, ChevronLeft, Upload, X, FileUp, Image as ImageIcon, FileSearch } from 'lucide-react';
 import { formatCents } from '@/lib/utils';
+import { ContractExportButtons } from '@/components/modules/ContractExportButtons';
 
 type Risk = {
-  category: string;
-  title: string;
+  category: string;  title: string;
   severity: 'HIGH' | 'MID' | 'LOW';
   description: string;
   suggestion: string;
@@ -18,6 +18,9 @@ type Review = {
     contractType: string;
     keyTerms: string;
     overallRating: 'RED' | 'YELLOW' | 'GREEN';
+    partiesInContract?: string | null;
+    amountInContract?: string | null;
+    inputMismatch?: string | null;
   };
   risks: Risk[];
   missedClauses: string[];
@@ -62,6 +65,22 @@ const SAMPLE_CONTRACT = `甲方(卖方): 深圳市某科技有限公司, 统一�
 甲方: 深圳市某科技有限公司(盖章)        乙方: 张某某(签字)
 日期: 2026 年 8 月 22 日`;
 
+type ContractFacts = {
+  partyA: string | null;
+  partyB: string | null;
+  counterparty: string | null;
+  amountYuan: number | null;
+  amountRaw: string | null;
+};
+
+/**
+ * 输入框是不是还停在初始值?
+ * 自动回填时只覆盖初始值 —— 用户已经手动改过的内容不能被冲掉。
+ */
+function isDefaultCounterparty(v: string): boolean {
+  return v === '' || v === '深圳市某科技有限公司' || v === '张某某';
+}
+
 type Mode = 'paste' | 'file';
 
 export default function ContractAiReviewPage() {
@@ -72,10 +91,20 @@ export default function ContractAiReviewPage() {
   const [text, setText] = useState(SAMPLE_CONTRACT);
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
+  // 上传解析阶段(不调 LLM): 拿到文本 + 自动识别出的当事人/金额
+  const [parsing, setParsing] = useState(false);
+  const [parsed, setParsed] = useState<{
+    contractText: string;
+    sourceDocxId: string | null;
+    facts: ContractFacts;
+    fileMeta: FileMeta;
+  } | null>(null);
   const [result, setResult] = useState<{
     review: Review;
     estimatedImpactCents: number;
     fileMeta?: FileMeta;
+    contractText?: string;
+    sourceDocxId?: string | null;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -85,13 +114,52 @@ export default function ContractAiReviewPage() {
     e.preventDefault();
     setDragging(false);
     const f = e.dataTransfer.files?.[0];
-    if (f) setFile(f);
+    if (f) void onPick(f);
   }
 
-  function onPick(f: File | null) {
+  /**
+   * 选文件 = 只解析, 不审阅
+   * 解析成功后立刻把当事人/金额回填到输入框, 用户看到的是「已经填好了」,
+   * 而不是「你先填, 我审完再告诉你对不对」。
+   */
+  async function onPick(f: File | null) {
     setFile(f);
-    if (f) {
-      setName((n) => (n === '电子设备采购合同' ? f.name.replace(/\.[^.]+$/, '') : n));
+    setParsed(null);
+    setError(null);
+    if (!f) return;
+    setName((n) => (n === '电子设备采购合同' ? f.name.replace(/\.[^.]+$/, '') : n));
+    setParsing(true);
+    try {
+      const form = new FormData();
+      form.append('file', f);
+      const res = await fetch('/api/ai/contract-review/file', { method: 'POST', body: form });
+      const j = await res.json();
+      if (!res.ok) {
+        setError(j.message || j.error || '文件解析失败');
+        setFile(null);
+        return;
+      }
+      const facts: ContractFacts = j.facts ?? {
+        partyA: null,
+        partyB: null,
+        counterparty: null,
+        amountYuan: null,
+        amountRaw: null,
+      };
+      // 自动回填: 只在当前输入框仍是默认值/空时才覆盖, 不打断用户已有输入
+      if (facts.counterparty) setCounterparty((cur) => (isDefaultCounterparty(cur) ? facts.counterparty! : cur));
+      if (facts.amountYuan) setAmount((cur) => (cur === 490000 ? facts.amountYuan! : cur));
+      setParsed({
+        contractText: j.contractText,
+        sourceDocxId: j.sourceDocxId ?? null,
+        facts,
+        fileMeta: j.fileMeta,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '网络错误');
+      setFile(null);
+    } finally {
+      setParsing(false);
     }
   }
 
@@ -112,7 +180,7 @@ export default function ContractAiReviewPage() {
       });
       const j = await res.json();
       if (!res.ok) {
-        setError(j.error ?? '审阅失败');
+        setError(j.message || j.error || '审阅失败');
       } else {
         setResult(j);
       }
@@ -124,24 +192,32 @@ export default function ContractAiReviewPage() {
   }
 
   async function submitFile() {
-    if (!file) return;
+    if (!parsed) return;
     setLoading(true);
     setError(null);
     try {
-      const form = new FormData();
-      form.append('file', file);
-      form.append('contractName', name);
-      form.append('counterparty', counterparty);
-      form.append('amountCents', String(amount * 100));
-      const res = await fetch('/api/ai/contract-review/file', {
+      // 第二步: 用已解析的文本发起 AI 审阅(与粘贴文本走同一个接口)
+      const res = await fetch('/api/ai/contract-review', {
         method: 'POST',
-        body: form,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contractName: name,
+          counterparty,
+          amountCents: amount * 100,
+          contractText: parsed.contractText,
+        }),
       });
       const j = await res.json();
       if (!res.ok) {
-        setError(j.error ?? '审阅失败');
+        setError(j.message || j.error || '审阅失败');
       } else {
-        setResult(j);
+        setResult({
+          review: j.review,
+          estimatedImpactCents: j.estimatedImpactCents,
+          contractText: parsed.contractText,
+          sourceDocxId: parsed.sourceDocxId,
+          fileMeta: parsed.fileMeta,
+        });
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : '网络错误');
@@ -327,12 +403,49 @@ export default function ContractAiReviewPage() {
                     </div>
                   </div>
                   <button
-                    onClick={() => setFile(null)}
+                    onClick={() => {
+                      setFile(null);
+                      setParsed(null);
+                      setError(null);
+                    }}
                     className="rounded p-1.5 text-slate-500 hover:bg-slate-200"
                     aria-label="移除"
                   >
                     <X className="h-4 w-4" />
                   </button>
+                </div>
+              )}
+
+              {parsing && (
+                <div className="flex items-center gap-2 text-sm text-slate-500">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  正在解析合同并自动识别当事人与金额...
+                </div>
+              )}
+
+              {parsed && !parsing && (
+                <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+                  <div className="flex items-start gap-2">
+                    <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                    <div className="space-y-0.5">
+                      <div className="font-medium">已自动读取合同关键信息, 请核对后即可开始审阅</div>
+                      <div className="text-xs">
+                        甲方: {parsed.facts.partyA ?? '未识别到'}
+                        {' · '}
+                        乙方: {parsed.facts.partyB ?? '未识别到'}
+                        {' · '}
+                        合同金额:{' '}
+                        {parsed.facts.amountYuan != null
+                          ? `${parsed.facts.amountYuan.toLocaleString()} 元${
+                              parsed.facts.amountRaw ? ` (原文「${parsed.facts.amountRaw}」)` : ''
+                            }`
+                          : '未识别到, 请手动填写'}
+                      </div>
+                      <div className="text-xs text-emerald-700">
+                        以上已自动填入上方输入框, 识别有误可直接修改。
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -349,11 +462,11 @@ export default function ContractAiReviewPage() {
                   </button>
                 )}
                 {file && (
-                  <button onClick={submitFile} className="btn-primary" disabled={loading}>
+                  <button onClick={submitFile} className="btn-primary" disabled={loading || parsing || !parsed}>
                     {loading ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        {file.type.startsWith('image/') ? 'OCR + 审阅中...' : '解析 + 审阅中...'} (5-60 秒)
+                        AI 审阅中 (5-30 秒)...
                       </>
                     ) : (
                       <>
@@ -372,10 +485,13 @@ export default function ContractAiReviewPage() {
           review={result.review}
           estimatedImpactCents={result.estimatedImpactCents}
           contractName={name}
+          contractText={result.contractText ?? text}
+          sourceDocxId={result.sourceDocxId}
           fileMeta={result.fileMeta}
           onReset={() => {
             setResult(null);
             setFile(null);
+            setParsed(null);
             setError(null);
           }}
         />
@@ -388,12 +504,16 @@ function ReviewResult({
   review,
   estimatedImpactCents,
   contractName,
+  contractText,
+  sourceDocxId,
   fileMeta,
   onReset,
 }: {
   review: Review;
   estimatedImpactCents: number;
   contractName: string;
+  contractText: string;
+  sourceDocxId?: string | null;
   fileMeta?: FileMeta;
   onReset: () => void;
 }) {
@@ -433,6 +553,37 @@ function ReviewResult({
           </button>
         </div>
       </div>
+
+      {/* 合同关键信息 (AI 复核) —— 上传时已自动回填, 这里只做二次印证 */}
+      {(review.summary.partiesInContract || review.summary.amountInContract) && (
+        <div className="card p-6">
+          <div className="flex items-center gap-2 text-base font-semibold">
+            <FileSearch className="h-4 w-4 text-brand-600" />
+            合同关键信息 (AI 复核)
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+            <div className="rounded-md bg-slate-50 p-3">
+              <div className="text-xs text-slate-500">原文中的当事人</div>
+              <div className="mt-1 font-medium">
+                {review.summary.partiesInContract || '合同未写明'}
+              </div>
+            </div>
+            <div className="rounded-md bg-slate-50 p-3">
+              <div className="text-xs text-slate-500">原文中的金额</div>
+              <div className="mt-1 font-medium">
+                {review.summary.amountInContract || '合同未写明'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ContractExportButtons
+        contractName={contractName}
+        contractText={contractText}
+        sourceDocxId={sourceDocxId}
+        review={review}
+      />
 
       <div className="card p-6">
         <h2 className="text-lg font-semibold">基本信息</h2>
