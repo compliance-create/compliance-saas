@@ -135,6 +135,10 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   if node "$BASE/unit/build-id-semantics.test.cjs" "$ROOT"; then pass "部署判据守卫"; else fail "部署判据守卫"; fi
 
   echo ""
+  echo "▶ 4d3/42 首页排版守卫 (容器必须铺满视口 + 三件事的两张卡不许空旷)"
+  if node "$BASE/unit/home-layout.test.cjs" "$ROOT"; then pass "首页排版守卫"; else fail "首页排版守卫"; fi
+
+  echo ""
   echo "▶ 4e/42 API 错误信息不外泄单测 (响应体不含异常原文 / 5xx 必须有日志)"
   if node "$BASE/unit/api-error-leak.test.cjs"; then pass "错误信息不外泄单测"; else fail "错误信息不外泄单测"; fi
 
