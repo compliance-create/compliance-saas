@@ -169,6 +169,25 @@ for needle in "收入驱动线" "DCF 折现"; do
 done
 
 echo ""
+echo "▶ 反证: 首页字号退回小字时, 两条字号正向探针必须变红"
+# 深色板块黑卡片的字号(2026-12-01 第四轮放大): 篇卡标题 md:text-lg(18px)、
+# 主题链接 text-base(16px)。正向探针同样可能是恒绿的假守卫 → 必须证明它会红。
+start_mock smallfont
+OUT=$(VERIFY_BASE_URL="http://127.0.0.1:$PORT" bash "$SCRIPT" 2>&1)
+RC=$?
+stop_mock
+if [ "$RC" -eq 1 ]; then pass "exit 1(字号退回被判红)"
+else fail "应该是 1, 实际 $RC"; fi
+echo "$OUT" | grep -q "通过 $((EXPECTED - 2)) / 失败 2" \
+  && pass "失败计数是 2(只有那两条字号探针)" \
+  || { fail "失败计数不对: $(summary_line "$OUT")"; show_failures "$OUT"; }
+for needle in "md:text-lg" "text-base text-paper-200/85"; do
+  echo "$OUT" | grep -F "$needle" | grep -q "✗" \
+    && pass "「$needle」被判红(不是恒绿)" \
+    || { fail "「$needle」没被判红 —— 正向探针是假守卫"; show_failures "$OUT"; }
+done
+
+echo ""
 echo "════════════════════════════════"
 echo "  通过 $PASS / 失败 $FAIL"
 echo "════════════════════════════════"
