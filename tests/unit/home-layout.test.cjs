@@ -53,7 +53,17 @@ const read = (rel) => {
 };
 
 const CSS = read('src/app/globals.css') || '';
-const PAGE = read('src/app/page.tsx') || '';
+const RAW_PAGE = read('src/app/page.tsx') || '';
+
+// ⚠ 匹配前必须先剥掉注释。
+//   源码里的注释经常**原样提到类名**(例如 "标题用 md:text-lg 而不是直接 text-lg"),
+//   不剥注释的话: ① 正向检查可能匹到注释里的字; ② 反证改的是注释里的那一份,
+//   代码其实没动 → 反证变成空跑(守卫恒绿 = 没有守卫)。
+//   注释里允许写"曾经是 16px"这种历史说明, 所以只能剥注释、不能连注释一起判。
+const stripComments = (src) =>
+  src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^[ \t]*\/\/.*$/gm, ' ');
+
+const PAGE = stripComments(RAW_PAGE);
 
 // ------------------------------------------------------------
 // 1. .container-wide 不得有宽度上限
@@ -221,7 +231,162 @@ if (!wideBlock) {
 }
 
 // ------------------------------------------------------------
-// 5. 反证: 三种"改坏"都必须被上面这些检查抓住
+// 5. 深色板块黑卡片的字号下限(2026-12-01)
+// ------------------------------------------------------------
+// → 用户反馈: 「这些黑卡片中的字体再大一点, 要不显的太空旷了」。
+//   口径 = 用户点名的那批黑卡片:
+//     · 实务库 9 张篇卡的标题 / 主题链接 / 「N 个主题」徽章
+//     · 左列 4 块统计的数字 / 标签
+//   这些字号必须比上一版大, 且不许被"改回去"还全绿。
+// ⚠ 这里查的是**源码里的字号类**; 渲染出来的实际像素由 e2e 量
+//   (_work/e2e/measure-fonts.js, 8 档视口), 两者分工: 源码守"别退回小字",
+//   e2e 守"别把标题挤断行 / 别横向溢出"。
+{
+  const FONT_PX = {
+    xs: 12, sm: 14, base: 16, lg: 18, xl: 20, '2xl': 24, '3xl': 30, '4xl': 36,
+  };
+  // 取 className 里出现过的最大字号(px); 认得响应式前缀(md:text-lg → 18)
+  const maxFontPx = (cls) => {
+    if (!cls) return 0;
+    let max = 0;
+    const re = /\btext-(xs|sm|base|lg|xl|2xl|3xl|4xl)\b/g;
+    let m;
+    while ((m = re.exec(cls))) max = Math.max(max, FONT_PX[m[1]]);
+    return max;
+  };
+  // 取 padding 像素(p-5 → 20)
+  const padPx = (cls) => {
+    if (!cls) return 0;
+    const m = cls.match(/\bp-(\d+(?:\.\d+)?)\b/);
+    return m ? parseFloat(m[1]) * 4 : 0;
+  };
+
+  const TARGETS = [
+    {
+      label: '篇卡标题(第N篇 · 篇名)',
+      re: /<h3 className="([^"]*)">\s*第\{part\.partNo\}篇/,
+      min: 18,
+      kind: 'font',
+    },
+    {
+      label: '篇卡主题链接',
+      re: /<Link\s+href=\{`\/labour-guide\/\$\{c\.chapterId\}`\}\s+className="([^"]*)"/,
+      min: 16,
+      kind: 'font',
+    },
+    {
+      label: '篇卡「N 个主题」徽章',
+      re: /<span className="([^"]*)">\s*\{part\.chapters\.length\} 个主题/,
+      min: 14,
+      kind: 'font',
+    },
+    {
+      label: '统计块数字',
+      re: /<div className="([^"]*)">\{s\.value\}<\/div>/,
+      min: 24,
+      kind: 'font',
+    },
+    {
+      label: '统计块标签',
+      re: /<div className="([^"]*)">\{s\.label\}<\/div>/,
+      min: 14,
+      kind: 'font',
+    },
+    {
+      label: '篇卡内边距',
+      re: /className="(rounded-lg border border-paper-200\/15 bg-ink-800\/60 p-[\d.]+)"/,
+      min: 20,
+      kind: 'pad',
+    },
+  ];
+
+  // 同一套判定, 供正向检查与反证复用
+  const fontIssues = (src) => {
+    const issues = [];
+    for (const t of TARGETS) {
+      const m = src.match(t.re);
+      if (!m) {
+        issues.push(`${t.label}: 在源码里找不到(模式过期?)`);
+        continue;
+      }
+      const v = t.kind === 'font' ? maxFontPx(m[1]) : padPx(m[1]);
+      if (v < t.min) issues.push(`${t.label} = ${v}px < ${t.min}px`);
+    }
+    return issues;
+  };
+
+  const issues = fontIssues(PAGE);
+  if (issues.length === 0) {
+    ok(`深色板块黑卡片字号达标(${TARGETS.length} 项: 标题18/链接16/徽章14/数字24/标签14/内边距20)`);
+  } else {
+    bad('深色板块黑卡片字号不达标: ' + issues.join(' | '));
+  }
+
+  // 反证: 每一个字号都改回小值, 守卫必须报红; 原样必须放行。
+  // ⚠ 反证必须**真的改到代码** —— 模式过期导致的"没改到"会让反证变成空跑,
+  //   所以这里显式判重(改不动 = 反证无效 = 失败)。
+  const fontProbe = (label, mutated, expectRed, mustChange) => {
+    if (mustChange && mutated === PAGE) {
+      bad(`反证无效: ${label} —— 没改到代码(模式已过期), 这条反证等于没跑`);
+      return;
+    }
+    const red = fontIssues(mutated).length > 0;
+    if (red === expectRed) {
+      ok(`反证: ${label} → 守卫${expectRed ? '报红' : '放行'}`);
+    } else {
+      bad(`反证失败: ${label} → 守卫${red ? '报红' : '放行'}, 与预期不符`);
+    }
+  };
+  fontProbe(
+    '篇卡标题退回 16px',
+    PAGE.replace('text-paper-50 md:text-lg', 'text-paper-50'),
+    true,
+    true,
+  );
+  fontProbe(
+    '主题链接退回 14px',
+    PAGE.replace('text-base text-paper-200/85', 'text-sm text-paper-200/85'),
+    true,
+    true,
+  );
+  fontProbe(
+    '徽章退回 12px',
+    PAGE.replace(
+      'shrink-0 text-sm text-paper-200/60',
+      'shrink-0 text-xs text-paper-200/60',
+    ),
+    true,
+    true,
+  );
+  fontProbe(
+    '统计数字退回 20px',
+    PAGE.replace(
+      'text-2xl font-bold leading-tight text-paper-50',
+      'text-xl font-bold leading-tight text-paper-50',
+    ),
+    true,
+    true,
+  );
+  fontProbe(
+    '统计标签退回 12px',
+    PAGE.replace('text-sm text-paper-200/70', 'text-xs text-paper-200/70'),
+    true,
+    true,
+  );
+  fontProbe(
+    '篇卡内边距退回 16px',
+    PAGE.replace(
+      'className="rounded-lg border border-paper-200/15 bg-ink-800/60 p-5"',
+      'className="rounded-lg border border-paper-200/15 bg-ink-800/60 p-4"',
+    ),
+    true,
+    true,
+  );
+  fontProbe('原样(什么都没改)', PAGE, false, false);
+}
+
+// ------------------------------------------------------------
+// 6. 反证: 三种"改坏"都必须被上面这些检查抓住
 // ------------------------------------------------------------
 {
   const probe = (label, mutated, expectRed) => {

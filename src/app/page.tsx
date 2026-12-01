@@ -233,17 +233,20 @@ export default async function HomePage() {
                     { label: '法律依据', value: guide.laws, icon: Scale },
                   ].map((s) => {
                     const Icon = s.icon;
+                    // ⚠ 2026-12-01 用户反馈: 「这些黑卡片中的字体再大一点, 要不显的太空旷了」。
+                    //   这四块统计也是深色卡片(bg-ink-800/60) → 数字 20→24px、标签 12→14px、
+                    //   图标框 36→40px, 让小块不再是"小字飘在大盒子里"。
                     return (
                       <div
                         key={s.label}
-                        className="flex items-center gap-3 rounded-lg border border-paper-200/15 bg-ink-800/60 p-4"
+                        className="flex items-center gap-3 rounded-lg border border-paper-200/15 bg-ink-800/60 p-5"
                       >
-                        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent-400/15 text-accent-300">
-                          <Icon className="h-5 w-5" />
+                        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent-400/15 text-accent-300">
+                          <Icon className="h-6 w-6" />
                         </span>
                         <div>
-                          <div className="text-xl font-bold text-paper-50">{s.value}</div>
-                          <div className="text-xs text-paper-200/70">{s.label}</div>
+                          <div className="text-2xl font-bold leading-tight text-paper-50">{s.value}</div>
+                          <div className="mt-0.5 text-sm text-paper-200/70">{s.label}</div>
                         </div>
                       </div>
                     );
@@ -275,30 +278,35 @@ export default async function HomePage() {
                     - 1280~1535: 并排, 左 448px + 右两列 → 1440 时每张卡 ~430px;
                     - ≥1536: 右列改三列(9 篇正好 3×3)→ 2560 时每张卡 ~660px。
                       之前写的是 xl:grid-cols-3, 结果 1440 就切成三列、每张只有 283px,
-                      标题行和「N 个主题」徽章会挤在一起。 */}
+                      标题行和「N 个主题」徽章会挤在一起。
+                  ⚠ 2026-12-01 用户反馈: 「这些黑卡片中的字体再大一点, 要不显的太空旷了」
+                    → 篇卡字号整体上抬: 标题 16→18px(md 以上)、主题链接 14→16px、
+                      徽章 12→14px, 同时内边距 16→20px、行距 4→6px。
+                      标题用 md:text-lg 而不是直接 text-lg: 640~767px 时卡宽只有 290px,
+                      18px 标题 + 14px 徽章会挤成两行(标题断行难看), 16px 才放得下。 */}
               <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
                 {guideParts.map((part) => (
                   <div
                     key={part.partNo}
-                    className="rounded-lg border border-paper-200/15 bg-ink-800/60 p-4"
+                    className="rounded-lg border border-paper-200/15 bg-ink-800/60 p-5"
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="font-semibold text-paper-50">
+                      <h3 className="text-base font-semibold text-paper-50 md:text-lg">
                         第{part.partNo}篇 · {part.partName}
                       </h3>
-                      <span className="shrink-0 text-xs text-paper-200/60">
+                      <span className="shrink-0 text-sm text-paper-200/60">
                         {part.chapters.length} 个主题
                       </span>
                     </div>
-                    <ul className="mt-2 space-y-1">
+                    <ul className="mt-2.5 space-y-1.5">
                       {part.chapters.map((c) => (
                         <li key={c.chapterId}>
                           <Link
                             href={`/labour-guide/${c.chapterId}`}
-                            className="group flex items-center justify-between gap-2 text-sm text-paper-200/85 hover:text-accent-300"
+                            className="group flex items-center justify-between gap-2 text-base text-paper-200/85 hover:text-accent-300"
                           >
                             <span className="truncate">{c.title}</span>
-                            <ArrowRight className="h-3.5 w-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
+                            <ArrowRight className="h-4 w-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
                           </Link>
                         </li>
                       ))}

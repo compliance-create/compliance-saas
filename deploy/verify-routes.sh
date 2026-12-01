@@ -219,6 +219,14 @@ verify_body_not_contains "/" "案件分析"
 #   这两条探针防的是「清单被改版时静默删掉」(卡片又变回空壳, 但没人在意)。
 verify_body_contains "/" "收入驱动线"
 verify_body_contains "/" "DCF 折现"
+# ⚠ 2026-12-01 第四轮: 用户指出深色板块(劳动用工实务库)那些黑卡片"字体太小, 显的太空旷"
+#   → 篇卡标题上到 18px(md 以上)、主题链接上到 16px。
+#   这两条探针防的是「字号被改版时静默退回小字」(卡片又变回空壳, 但没人在意)。
+# ⚠ 探针查的是**页面上真的渲染出来的字号类** —— 只写在代码注释里不算数。
+#   md:text-lg  = 篇卡标题(md 断点以上 18px)
+#   text-base text-paper-200/85 = 篇卡主题链接(16px)
+verify_body_contains "/" "md:text-lg"
+verify_body_contains "/" "text-base text-paper-200/85"
 # 自绘流程图走 API 路由流式返回(不进 public/, 也不加交付包体积)
 verify_path "/api/labour-guide/chart/chart-01" 200
 # --- 劳动用工问答 API (2026-11-28 新增) ---

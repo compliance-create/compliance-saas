@@ -38,6 +38,9 @@ const HOME_BODY = [
   '<nav><a href="/labour-guide">劳动用工实务库</a></nav>',
   '<div><a href="/labour-guide">进入劳动用工实务库</a></div>',
   '<ul><li>收入驱动线: 量 × 价拆解</li><li>DCF 折现 + 自由现金流框架</li></ul>',
+  // 深色板块的黑卡片(2026-12-01 第四轮放大字号后的形态)
+  '<h3 class="text-base font-semibold text-paper-50 md:text-lg">第1篇 · 招聘入职</h3>',
+  '<a class="group flex items-center justify-between gap-2 text-base text-paper-200/85" href="/labour-guide/p1c1">招聘广告的发布与合规</a>',
   '</div>',
   '</body></html>',
 ].join('\n');
@@ -53,6 +56,9 @@ const HOME_BODY_OLD = [
   '<nav><a href="/labour-guide">劳动用工实务库</a></nav>',
   '<div><a href="/labour-guide">进入劳动用工实务库</a></div>',
   '<ul><li>收入驱动线: 量 × 价拆解</li><li>DCF 折现 + 自由现金流框架</li></ul>',
+  // ⚠ 字号类留着 —— 这一组只该让「snap-x / 法律文书 / 案件分析」三条反向探针变红
+  '<h3 class="text-base font-semibold text-paper-50 md:text-lg">第1篇 · 招聘入职</h3>',
+  '<a class="group flex items-center justify-between gap-2 text-base text-paper-200/85" href="/labour-guide/p1c1">招聘广告的发布与合规</a>',
   '<div class="snap-x snap-mandatory">法律文书 + 案件分析</div>',
   '</div>',
   '</body></html>',
@@ -64,6 +70,26 @@ const HOME_BODY_NOCARD = [
   '<h1>众泉咨询 · 劳动用工实务库</h1>',
   '<nav><a href="/labour-guide">劳动用工实务库</a></nav>',
   '<div><a href="/labour-guide">进入劳动用工实务库</a></div>',
+  // ⚠ 能力清单被删, 但**字号类要留着** —— 这一组只该让"能力清单"那两条探针变红;
+  //   连字号一起删 → 失败数对不上, 就分不清是哪条探针坏了。
+  '<h3 class="text-base font-semibold text-paper-50 md:text-lg">第1篇 · 招聘入职</h3>',
+  '<a class="group flex items-center justify-between gap-2 text-base text-paper-200/85" href="/labour-guide/p1c1">招聘广告的发布与合规</a>',
+  '</div>',
+  '</body></html>',
+].join('\n');
+
+// 反证用的"小字号首页"(2026-12-01 第四轮):
+//   smallfont —— 把**放大过的字号**退回上一版(标题 16px / 主题链接 14px)
+//   必须让对应的两条正向探针变红 —— 否则它们可能只是恒绿的假守卫。
+const HOME_BODY_SMALLFONT = [
+  '<html><body>',
+  '<div class="container-wide">',
+  '<h1>众泉咨询 · 劳动用工实务库</h1>',
+  '<nav><a href="/labour-guide">劳动用工实务库</a></nav>',
+  '<div><a href="/labour-guide">进入劳动用工实务库</a></div>',
+  '<ul><li>收入驱动线: 量 × 价拆解</li><li>DCF 折现 + 自由现金流框架</li></ul>',
+  '<h3 class="font-semibold text-paper-50">第1篇 · 招聘入职</h3>',
+  '<a class="group flex items-center justify-between gap-2 text-sm text-paper-200/85" href="/labour-guide/p1c1">招聘广告的发布与合规</a>',
   '</div>',
   '</body></html>',
 ].join('\n');
@@ -131,6 +157,12 @@ const server = http.createServer((req, res) => {
   if (mode === 'nocard' && req.method === 'GET' && path === '/') {
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(HOME_BODY_NOCARD);
+    return;
+  }
+  // 反证模式: 字号退回小字 → 两条字号正向探针必须变红
+  if (mode === 'smallfont' && req.method === 'GET' && path === '/') {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(HOME_BODY_SMALLFONT);
     return;
   }
   const route = ROUTES[req.method + ' ' + path];
