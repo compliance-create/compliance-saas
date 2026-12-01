@@ -32,6 +32,13 @@ import {
   type SiteSafeTool,
 } from './labour-guide-source';
 
+// ⚠ 统一法条表 (src/lib/law-registry.ts) —— 本站的"规范级"唯一真相。
+//   实务库展示层里的法条是**书内快照**, 里面还留着已经废止的规范
+//   (《…适用法律若干问题的解释(四)》已于 2021-01-01 整体废止)。
+//   展示层是生成文件、改不得, 所以在**读取边界**按注册表过滤 ——
+//   这正是"派生层"该干的活: 不改来源, 只在出口把关。
+import { isLawUsable } from './law-registry';
+
 // ---------- 展示层文本白名单 ----------
 
 /**
@@ -230,7 +237,15 @@ export function getGuideChapter(chapterId: string): GuideChapterDetail | null {
 
   // ⚠ 展示层的章节**没有** lawIds 字段 —— 法条是靠 laws[].chapterId 反向归属到章的。
   //   (别照抄内部素材层 SolutionItem.lawIds 的写法, 那是另一套 schema。)
-  const laws = loadSiteSafe().laws.filter((l) => l.chapterId === chapterId);
+  //
+  // ⚠⚠ 2026-12-01: 这里**剔除已废止/被替代的规范**。
+  //   展示层的法条是书内快照, 仍带着《最高人民法院关于审理劳动争议案件适用法律
+  //   若干问题的解释(四)》(法释〔2013〕4号) —— 该解释已于 2021-01-01 依据
+  //   法释〔2020〕16号整体废止, 内容被《解释(一)》吸收替代。
+  //   把它当"法律依据"印在页面上 = 教用户去查一份已经不能用的文件。
+  const laws = loadSiteSafe().laws.filter(
+    (l) => l.chapterId === chapterId && isLawUsable(l.name),
+  );
 
   const detail: GuideChapterDetail = {
     chapter: {

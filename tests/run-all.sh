@@ -52,8 +52,9 @@
 #  4u. 行业风险类型化守卫 (54 条行业项结构 / 金额恒为 0 / 13 处接线 / 分区排序, 34 项)
 #  4v. 报告分区渲染守卫 (PDF/DOCX 真跑, 区块标题确实印出来了, 9 项)
 #  4w. 行业上下文守卫    (行业参数跨登录跳转不丢: query→cookie→资料 三级回落, 25 项含 6 条反证)
+#  4x. 统一层守卫        (实务库 37 章 ⇄ 合规清单 27 章/133 项: 法条表 + 交叉映射 + 页面接线, 31 项含 12 条反证)
 #
-# 合计 62 步
+# 合计 65 步
 #
 # 不含公网 E2 (需要 demo 密码, 单独跑):
 #   node tests/e2e/verify-online.cjs <demo密码>
@@ -243,13 +244,23 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4w/62 行业上下文守卫 (行业参数跨登录跳转不丢, 25 项)"
+  echo "▶ 4w/64 行业上下文守卫 (行业参数跨登录跳转不丢, 25 项)"
   # ⚠ 同样**不复制到 $OUT**: 它要编译并 require 真实的 src/lib/**.ts,
   #   还要静态读模块页/表单/CTA/落地页的接线 —— 留在仓库里跑最可靠。
   if node "$BASE/unit/industry-context.test.cjs" "$ROOT"; then
     pass "行业上下文守卫"
   else
     fail "行业上下文守卫"
+  fi
+
+  echo ""
+  echo "▶ 4x/65 统一层守卫 (法条表 + 37 章⇄133 项交叉映射 + 页面接线, 31 项含 12 条反证)"
+  # ⚠ 同样**不复制到 $OUT**: 它自己会把 src/lib/**.ts 编译到自己的临时目录,
+  #   并静态读 5 个接线点的源码 —— 留在仓库里跑最可靠。
+  if node "$BASE/unit/unified-layer.test.cjs" "$ROOT"; then
+    pass "统一层守卫"
+  else
+    fail "统一层守卫"
   fi
 
   echo ""

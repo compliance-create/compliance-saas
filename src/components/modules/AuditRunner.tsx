@@ -1,10 +1,17 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { CheckCircle2, AlertCircle, Save, FileText } from 'lucide-react';
 import { formatCents, pct } from '@/lib/utils';
 import { AiExplainButton } from '@/components/modules/AiExplainButton';
 import { groupByChapter } from '@/lib/industry-scope';
+
+/** 实务库对应主题(由服务端按 (chapter, orderIndex) 从统一交叉映射里查出来) */
+type GuideLink = {
+  chapterId: string;
+  title: string;
+};
 
 type Item = {
   id: string;
@@ -21,6 +28,12 @@ type Item = {
    * ⚠ 缺省按 'general' 处理 —— 老数据没有这个字段时不能崩。
    */
   section?: 'industry' | 'general';
+  /**
+   * 「劳动用工实务库」里对应的主题(2026-12-01 统一层)。
+   * ⚠ 这里是**付费区**, 可以显示具体的实务库主题标题 ——
+   *   反方向(公开的实务库页)只给章级对应, 不列清单的具体审核项。
+   */
+  guideLinks?: GuideLink[];
 };
 
 type Assumption = {
@@ -263,6 +276,28 @@ function ItemEditor({
           ))}
         </ul>
       </div>
+
+      {/* 实务库对应主题 —— 审核清单与「劳动用工实务库」的横向引用(2026-12-01) */}
+      {item.guideLinks && item.guideLinks.length > 0 && (
+        <div className="mt-3 rounded-md bg-brand-50/60 p-3 text-xs">
+          <div className="font-medium text-brand-700">实务库对应主题</div>
+          <ul className="mt-1 space-y-0.5 text-slate-600">
+            {item.guideLinks.map((g) => (
+              <li key={g.chapterId}>
+                ·{' '}
+                <Link
+                  href={`/labour-guide/${g.chapterId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-brand-300 underline-offset-2 hover:text-brand-700"
+                >
+                  {g.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="mt-6 space-y-4">
         <div>

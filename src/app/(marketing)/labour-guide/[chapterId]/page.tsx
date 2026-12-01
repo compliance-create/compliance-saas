@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ClipboardCheck,
   FileText,
   GitBranch,
   Scale,
@@ -12,6 +13,8 @@ import {
 } from 'lucide-react';
 
 import { chartUrl, getGuideChapter, listGuideChapters } from '@/lib/labour-guide';
+import { lawView } from '@/lib/law-registry';
+import { summariseBookChapter } from '@/lib/data/unified-taxonomy';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { TrackPageView } from '@/components/track/TrackPageView';
 import { TrackedLink } from '@/components/track/TrackedLink';
@@ -235,22 +238,73 @@ export default async function LabourGuideChapterPage({ params }: { params: Param
               <h2 className="text-xl font-semibold">法律依据</h2>
             </div>
             <div className="mt-4 space-y-3">
-              {d.laws.map((l) => (
-                <div key={l.id} className="quote-legal">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="font-semibold text-ink-800">{l.name}</span>
-                    {l.articles.map((a) => (
-                      <span key={a} className="badge badge-low">
-                        {a}
-                      </span>
-                    ))}
+              {d.laws.map((l) => {
+                // ⚠ 效力层级 / 适用范围来自统一法条表(src/lib/law-registry.ts):
+                //   地方性法规必须标出"仅××地区适用", 否则全国客户会误以为通用。
+                const meta = lawView(l.name);
+                return (
+                  <div key={l.id} className="quote-legal">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="font-semibold text-ink-800">{l.name}</span>
+                      {l.articles.map((a) => (
+                        <span key={a} className="badge badge-low">
+                          {a}
+                        </span>
+                      ))}
+                      {meta.badge && (
+                        <span className="badge badge-neutral">{meta.badge}</span>
+                      )}
+                    </div>
+                    <p className="mt-2 text-sm leading-relaxed text-ink-700">{l.point}</p>
                   </div>
-                  <p className="mt-2 text-sm leading-relaxed text-ink-700">{l.point}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
+
+        {/* 对应合规审核 —— 实务库与「劳动用工合规」清单的横向引用 */}
+        {(() => {
+          // ⚠ 只给**章级**对应(章名 + 项数), 不列具体审核项:
+          //   实务库是免登录公开页, 清单是付费层 —— 逐条审核项标题属于付费内容,
+          //   把它印在公开页上等于把清单白送出去。
+          const cross = summariseBookChapter(chapterId);
+          if (!cross.siteChapters.length) return null;
+          return (
+            <div className="mt-12">
+              <div className="flex items-center gap-2">
+                <ClipboardCheck className="h-5 w-5 text-brand-600" />
+                <h2 className="text-xl font-semibold">对应合规审核</h2>
+              </div>
+              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600">
+                本主题的内容，在「劳动用工合规」清单里对应下面这些章节 ——
+                登录后可以按你公司的实际情况逐条核对，输出风险项并折算成对现金流的影响。
+              </p>
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {cross.siteChapters.map((c) => (
+                  <div key={c.chapter} className="card p-4">
+                    <p className="font-serif text-base font-semibold text-ink-800">
+                      {c.chapterTitle}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-600">
+                      本主题可支撑 {c.itemCount} 项审核点
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4">
+                <TrackedLink
+                  event="cta_click"
+                  props={{ cta: `labour_guide_${chapterId}_checklist` }}
+                  href="/register"
+                  className="btn-secondary"
+                >
+                  登录后逐条核对 <ArrowRight className="h-4 w-4" />
+                </TrackedLink>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* 就这一章提问 */}
         <div className="mt-14">

@@ -41,6 +41,12 @@ import type {
 } from './schema';
 import type { PortDefinition, PortPromptContext } from './ports';
 import { PUBLICITY_PATTERNS } from './ports';
+// ⚠ 2026-12-01: 统一法条表 (src/lib/law-registry.ts)。
+//   展示层的法条是**书内快照**, 里面还带着整部已废止的规范
+//   (《…适用法律若干问题的解释(四)》法释〔2013〕4号, 已于 2021-01-01 整体废止)。
+//   展示层是生成文件改不得, 所以在**端口装配时**按注册表把整部规范剔掉 ——
+//   不剔的话, 它会进 legalBasis 池, 模型就会拿一份已经不能用的文件当依据。
+import { isLawUsable } from '../../../src/lib/law-registry';
 
 // ---------- 检索 ----------
 
@@ -846,6 +852,10 @@ export const PORT_SITE_ANSWER: PortDefinition<SiteAnswerInput, SiteAnswerOutput>
     for (const id of lawIds) {
       const law = idx.laws.get(id);
       if (!law) continue;
+      // ⚠⚠ 2026-12-01: **整部规范已废止/被替代**的, 连提示都不给。
+      //   展示层里的 invalidArticles 只标了单条失效, 但《解释(四)》是整部废了 ——
+      //   只剔条号不够, 整部都得出去, 否则模型照样会引用它。
+      if (!isLawUsable(law.name)) continue;
       allowed.push(law.id);
       sources.push({
         dataset: 'site-safe',

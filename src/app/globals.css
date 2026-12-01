@@ -107,6 +107,11 @@
     @apply badge bg-accent-100 text-accent-700 border border-accent-300/50;
   }
 
+  /* 中性徽章 (效力层级 / 适用范围标注) */
+  .badge-neutral {
+    @apply badge bg-slate-100 text-slate-700 border border-slate-300;
+  }
+
   /* 黑金文字 (重要数字 / 价值) */
   .text-gold {
     @apply bg-gradient-to-r from-accent-400 via-accent-300 to-accent-500 bg-clip-text text-transparent;

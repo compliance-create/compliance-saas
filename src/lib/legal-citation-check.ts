@@ -24,6 +24,20 @@
 
 import { contractItems } from './data/contract-items';
 import { labourItems } from './data/labour-items';
+import { labourIndustryItems } from './data/labour-industry-items';
+// ⚠ 2026-12-01: 名称归一与条号归一**搬到了统一法条表** (src/lib/law-registry.ts)。
+//   原来这个文件自己维护一份别名表, 只认民法典/民诉法/仲裁法 + 劳动法系**一部分**,
+//   结果「同一个规范在页面、清单、校验器里三个名字」。
+//   现在三处共用一张表: src/lib/law-registry.ts。
+//   ⚠ 这里必须继续 re-export —— tests/unit/citation-check.test.js 直接 require
+//   这四个名字, 改了导出面就改坏了既有单测。
+import {
+  cnArticleToNumber,
+  normalizeArticle,
+  normalizeLawName,
+} from './law-registry';
+
+export { cnArticleToNumber, normalizeArticle, normalizeLawName };
 
 // ---------- 基准条文正文 (人工校对) ----------
 // key: `法律简称|条号`  value: 条文正文
@@ -80,160 +94,6 @@ const BENCHMARK_TEXT: Record<string, string> = {
   '仲裁法|18': '仲裁协议独立存在，合同的变更、解除、终止或者无效，不影响仲裁协议的效力。',
 };
 
-// ---------- 法律名称归一 ----------
-const LAW_ALIAS: Record<string, string> = {
-  民法典: '民法典',
-  '中华人民共和国民法典': '民法典',
-  民诉法: '民诉法',
-  民事诉讼法: '民诉法',
-  '中华人民共和国民事诉讼法': '民诉法',
-  民诉法解释: '民诉法解释',
-  民事诉讼法解释: '民诉法解释',
-  '最高人民法院关于适用中华人民共和国民事诉讼法的解释': '民诉法解释',
-  仲裁法: '仲裁法',
-  '中华人民共和国仲裁法': '仲裁法',
-
-  // ---------- 劳动用工 / 行政法系 (2026-11-13 补) ----------
-  // 为什么补 (线上实测发现的): 平台第一大模块是**劳动合规**,
-  // AI 在劳动争议场景里最常引用《劳动合同法》, 但它之前**根本不在归一表里** →
-  // normalizeLawName 返回 null → 校验直接落进「无法识别法律名称或条号格式」。
-  // 2026-11-13 线上实测: 引用「第四十八条」「第八十七条」, 两条 citationChecks
-  // 全是 unverified —— 法条校验在劳动场景等于没开。
-  //
-  // 顺序注意: 下面的兜底子串匹配按**长度倒序**跑(见 normalizeLawName),
-  // 所以「劳动合同法实施条例」要排在「劳动合同法」前面, 否则会被后者截胡。
-  '中华人民共和国劳动合同法实施条例': '劳动合同法实施条例',
-  '劳动合同法实施条例': '劳动合同法实施条例',
-  '中华人民共和国劳动合同法': '劳动合同法',
-  '劳动合同法': '劳动合同法',
-  '中华人民共和国劳动争议调解仲裁法': '劳动争议调解仲裁法',
-  '劳动争议调解仲裁法': '劳动争议调解仲裁法',
-  '中华人民共和国劳动法': '劳动法',
-  '劳动法': '劳动法',
-  '中华人民共和国社会保险法': '社会保险法',
-  '社会保险法': '社会保险法',
-  '中华人民共和国工会法': '工会法',
-  '工会法': '工会法',
-  '中华人民共和国安全生产法': '安全生产法',
-  '安全生产法': '安全生产法',
-  '中华人民共和国职业病防治法': '职业病防治法',
-  '职业病防治法': '职业病防治法',
-  '中华人民共和国就业促进法': '就业促进法',
-  '就业促进法': '就业促进法',
-  '中华人民共和国个人信息保护法': '个人信息保护法',
-  '个人信息保护法': '个人信息保护法',
-  '中华人民共和国妇女权益保障法': '妇女权益保障法',
-  '妇女权益保障法': '妇女权益保障法',
-  '中华人民共和国人口与计划生育法': '人口与计划生育法',
-  '人口与计划生育法': '人口与计划生育法',
-  工伤保险条例: '工伤保险条例',
-  工资支付暂行规定: '工资支付暂行规定',
-  女职工劳动保护特别规定: '女职工劳动保护特别规定',
-  劳务派遣暂行规定: '劳务派遣暂行规定',
-  最低工资规定: '最低工资规定',
-  职工带薪年休假条例: '职工带薪年休假条例',
-  未成年工特殊保护规定: '未成年工特殊保护规定',
-  企业经济性裁减人员规定: '企业经济性裁减人员规定',
-  住房公积金管理条例: '住房公积金管理条例',
-  '最高人民法院关于审理劳动争议案件适用法律若干问题的解释(一)': '劳动争议解释一',
-  '最高人民法院关于审理劳动争议案件适用法律若干问题的解释': '劳动争议解释一',
-  '最高人民法院关于审理劳动争议案件适用法律问题的解释(一)': '劳动争议解释一',
-  '最高人民法院关于审理劳动争议案件适用法律问题的解释': '劳动争议解释一',
-};
-
-/** 子串兜底匹配用的 key 列表(长度倒序, 长的先匹配) */
-const LAW_ALIAS_KEYS_BY_LEN = Object.keys(LAW_ALIAS).sort((a, b) => b.length - a.length);
-
-/** 把法律名称归一到「民法典 / 民诉法 / 仲裁法 / 民诉法解释」; 认不出返回 null */
-export function normalizeLawName(name: string): string | null {
-  if (!name) return null;
-  // 去掉书名号与各种修饰
-  const bare = name
-    .replace(/[《》〈〉「」]/g, '')
-    .replace(/最高人民法院关于适用.*?的解释/g, '民诉法解释')
-    .replace(/[（(].*?[)）]/g, '')
-    .trim();
-  if (LAW_ALIAS[bare]) return LAW_ALIAS[bare];
-  // 兜底: 子串包含。按 key 长度**倒序**匹配, 否则「劳动合同法实施条例」会被
-  // 「劳动合同法」先截胡、「劳动争议调解仲裁法」会被「仲裁法」截胡。
-  for (const k of LAW_ALIAS_KEYS_BY_LEN) {
-    if (bare.includes(k) && k.length >= 3) return LAW_ALIAS[k];
-  }
-  if (bare.includes('民法典')) return '民法典';
-  if (bare.includes('民事诉讼法')) return '民诉法';
-  if (bare.includes('仲裁法')) return '仲裁法';
-  return null;
-}
-
-// ---------- 条号归一 ----------
-const CN_DIGITS: Record<string, number> = {
-  零: 0, 〇: 0, 一: 1, 壹: 1, 二: 2, 贰: 2, 两: 2, 三: 3, 叁: 3, 四: 4, 肆: 4,
-  五: 5, 伍: 5, 六: 6, 陆: 6, 七: 7, 柒: 7, 八: 8, 捌: 8, 九: 9, 玖: 9,
-};
-const CN_UNITS: Record<string, number> = { 十: 10, 拾: 10, 百: 100, 佰: 100, 千: 1000, 仟: 1000 };
-
-/** 把中文条号转成数字: 「第六百六十七条」→ 667 */
-export function cnArticleToNumber(s: string): number | null {
-  if (!s) return null;
-  let total = 0;
-  let section = 0;
-  let num = 0;
-  let seen = false;
-  for (const ch of s) {
-    if (ch in CN_DIGITS) {
-      num = CN_DIGITS[ch];
-      seen = true;
-    } else if (ch in CN_UNITS) {
-      section += (num === 0 ? 1 : num) * CN_UNITS[ch];
-      num = 0;
-      seen = true;
-    } else if (ch === '万' || ch === '萬') {
-      section += num;
-      total += (section || 1) * 10000;
-      section = 0;
-      num = 0;
-      seen = true;
-    } else {
-      break; // 到「条」为止
-    }
-  }
-  if (!seen) return null;
-  const v = total + section + num;
-  return v > 0 ? v : null;
-}
-
-/**
- * 把条号文本归一成数字数组
- * 「第六百六十七条」→ [667]
- * 「第188条」→ [188]
- * 「第16-18条」→ [16,17,18]
- * 「第510、511条」→ [510,511]
- */
-export function normalizeArticle(article: string): number[] {
-  if (!article) return [];
-  const out: number[] = [];
-
-  // 区间: 第16-18条 / 第18-23条
-  for (const m of article.matchAll(/第\s*(\d+)\s*[-–~至]\s*(\d+)\s*条/g)) {
-    const a = Number(m[1]);
-    const b = Number(m[2]);
-    if (a > 0 && b >= a && b - a < 200) for (let i = a; i <= b; i++) out.push(i);
-  }
-  // 顿号并列: 第510、511条
-  for (const m of article.matchAll(/第\s*(\d+(?:\s*[、,，]\s*\d+)*)\s*条/g)) {
-    for (const part of m[1].split(/[、,，]/)) {
-      const n = Number(part.trim());
-      if (n > 0) out.push(n);
-    }
-  }
-  // 中文数字: 第六百六十七条
-  for (const m of article.matchAll(/第\s*([零〇一壹二贰两三叁四肆五伍六陆七柒八捌九玖十拾百佰千仟]+)\s*条/g)) {
-    const n = cnArticleToNumber(m[1]);
-    if (n) out.push(n);
-  }
-  return [...new Set(out)];
-}
-
 // ---------- 平台法条库索引 ----------
 //
 // 2026-11-13 扩展: 除了「法 → 条号」, 还建一份「法|条 → 审核清单要点」。
@@ -278,7 +138,10 @@ function getLibraryIndex(): LibIndex {
     }
   };
 
-  for (const item of [...contractItems, ...labourItems]) {
+  // ⚠ 2026-12-01: 行业专属项(labour-industry-items, 54 项)之前**没有进索引** ——
+  //   建筑/餐饮/制造那些项引用的法条(工伤保险条例、劳务派遣暂行规定…)
+  //   在校验器眼里等于"平台没收录"。
+  for (const item of [...contractItems, ...labourItems, ...labourIndustryItems]) {
     const gist = [item.title, item.keyPoints].filter(Boolean).join(';');
     for (const lb of item.legalBasis ?? []) {
       // ⚠ 2026-11-13 修: 原来要求法律名与条号之间**有空格**

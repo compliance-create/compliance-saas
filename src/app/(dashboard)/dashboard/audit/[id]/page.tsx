@@ -11,6 +11,8 @@ import {
   partitionBySection,
   isIndustryScoped,
 } from '@/lib/industry-scope';
+import { getCrosswalkItem } from '@/lib/data/unified-taxonomy';
+import { listGuideChapters } from '@/lib/labour-guide';
 
 export default async function AuditPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -61,6 +63,22 @@ export default async function AuditPage({ params }: { params: Promise<{ id: stri
     industryCode: run.industryCode ?? 'general',
   });
 
+  // ⚠ 实务库对应主题(2026-12-01 统一层): 按 (chapter, orderIndex) 从交叉映射里查。
+  //   稳定键与 ChecklistItem 的主键口径一致 —— 清单项改了标题/要点位置不变,
+  //   所以这个对应关系不会因为改内容而错位。
+  const guideTitleById = new Map(listGuideChapters().map((c) => [c.chapterId, c.title]));
+  const guideLinksFor = (chapter: string, orderIndex: number) => {
+    const cw = getCrosswalkItem(chapter, orderIndex);
+    if (!cw || cw.bookChapterIds.length === 0) return undefined;
+    const links = cw.bookChapterIds
+      .map((id) => {
+        const title = guideTitleById.get(id);
+        return title ? { chapterId: id, title } : undefined;
+      })
+      .filter((x): x is { chapterId: string; title: string } => Boolean(x));
+    return links.length ? links : undefined;
+  };
+
   return (
     <div className="p-6 md:p-8 space-y-6">
       <div>
@@ -107,6 +125,8 @@ export default async function AuditPage({ params }: { params: Promise<{ id: stri
           industryScope: it.industryScope ?? '',
           // 分区标记: 行业专属项在前, 侧边栏标题用 chapterTitle 而不是「第 X 章」
           section: isIndustryScoped(it) ? ('industry' as const) : ('general' as const),
+          // 实务库对应主题(统一交叉映射)
+          guideLinks: guideLinksFor(it.chapter, it.orderIndex),
         }))}
         initialAnswers={initialAnswers}
         assumption={{
