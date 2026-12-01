@@ -122,16 +122,34 @@ const leakCandidates = CROSSWALK.items
   .map((i) => i.title)
   .filter((t) => t && !SITE_SAFE_TEXT.includes(t));
 
-// 要抽查的章页: 含已废止规范的章 + 有交叉映射的章 + 随机补几个
+// 要抽查的章页: 含已废止规范的章 + 含待核实地方司法文件的章 + 有交叉映射的章
 const mappedBookChapters = CROSSWALK.bookChapters.map((b) => b.bookChapterId);
+const LOCAL_CHAPTERS = ['p3c3', 'p2c3']; // 含地方性法规 / 地方司法文件
 const sampleChapters = [
   ...new Set([
     ...chaptersWithRepealed,
     ...chaptersWithLive.slice(0, 1),
+    ...LOCAL_CHAPTERS,
     ...mappedBookChapters.slice(0, 4),
     ...mappedBookChapters.slice(-2),
   ]),
 ].filter(Boolean);
+
+/**
+ * 剥掉 <script> 里的内容再查 undefined/NaN。
+ *
+ * ⚠⚠ 为什么必须剥: Next.js 的 RSC 飞行数据里**本来就**有一堆 "$undefined"
+ *   (initialTree 的 error / errorStyles / templateSlots …),
+ *   那是框架内部的占位符, 不是页面上的文字。
+ *   直接对整页 grep "undefined" 会**每一页都报红** —— 那是假红, 不是缺陷。
+ *   真正要查的是**可见文本**里有没有 undefined/NaN。
+ */
+function visibleText(html) {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ');
+}
 
 (async () => {
   console.log('统一层 · 线上行为级验收');
@@ -147,7 +165,7 @@ const sampleChapters = [
   chapterLinks.length > 0
     ? ok('目录页有章链接', chapterLinks.length + ' 个')
     : bad('目录页有章链接');
-  if (!/undefined|NaN/.test(index.text)) ok('目录页没有 undefined / NaN');
+  if (!/\bundefined\b|\bNaN\b/.test(visibleText(index.text))) ok('目录页没有 undefined / NaN');
   else bad('目录页没有 undefined / NaN');
 
   console.log('\n[2] 公开层: 章页(对应合规审核 + 效力徽标 + 剔除失效规范)');
@@ -156,6 +174,7 @@ const sampleChapters = [
   let repealedHits = 0;
   let leakHits = 0;
   let liveHits = 0;
+  let unknownHits = 0;
   const localPages = [];
 
   for (const cid of sampleChapters) {
@@ -169,6 +188,7 @@ const sampleChapters = [
     if (r.text.includes('badge-neutral') && /全国适用|仅[^<]{1,12}适用/.test(r.text)) badgeHits++;
     if (r.text.includes(REPEALED_MARK)) repealedHits++;
     if (r.text.includes(LIVE_MARK)) liveHits++;
+    if (r.text.includes('待核实')) unknownHits++;
     if (r.text.includes(LOCAL_MARK) || r.text.includes(LOCAL_ALT)) localPages.push(cid);
     for (const t of leakCandidates) {
       if (r.text.includes(t)) {
@@ -177,7 +197,8 @@ const sampleChapters = [
         break;
       }
     }
-    if (/undefined|NaN/.test(r.text)) bad(`章页 ${cid} 有 undefined / NaN`);
+    const vis = visibleText(r.text);
+    if (/\bundefined\b|\bNaN\b/.test(vis)) bad(`章页 ${cid} 的可见文本里有 undefined / NaN`);
   }
 
   ok(
@@ -196,6 +217,9 @@ const sampleChapters = [
   liveHits > 0
     ? ok('现行有效的《…解释(一)》**还在**(没有连好的一起剔掉)', liveHits + ' 章')
     : bad('现行有效的《…解释(一)》**还在**(没有连好的一起剔掉)', '一个都没出现 —— 可能过度剔除');
+  unknownHits > 0
+    ? ok('「待核实」的地方司法文件还在页面上(带待核实徽标)', unknownHits + ' 章')
+    : bad('「待核实」的地方司法文件还在页面上(带待核实徽标)', '一个都没出现 —— 可能被静默剔掉了');
 
   console.log('\n[3] 公开层: 付费内容不外泄');
   leakHits === 0
@@ -209,7 +233,7 @@ const sampleChapters = [
     let marked = 0;
     for (const cid of localPages) {
       const r = await jreq('/labour-guide/' + cid);
-      if (r.text.includes('仅') && r.text.includes('适用')) marked++;
+      if (/仅[^<]{1,12}适用/.test(r.text)) marked++;
     }
     marked === localPages.length
       ? ok('地方性法规标了「仅××地区适用」', localPages.join(','))

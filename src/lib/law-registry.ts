@@ -1235,16 +1235,34 @@ export function lawDisplayName(entry: LawEntry | undefined): string {
 /**
  * 这部规范**还能不能当依据**。
  *
- * ⚠ 这是"剔除失效法条"的唯一判据 —— 页面、问答端口、报告都走它。
- *   实务库的展示层是**书内快照**, 里面还留着已经废止的司法解释
- *   (《…适用法律若干问题的解释(四)》已于 2021-01-01 整体废止);
- *   展示层是生成文件、改不得, 所以在**读取边界**按注册表过滤 ——
- *   这正是"派生层"该干的活。
+ * ⚠ 这是"能不能**当依据**"的判据 —— 用于法条引用校验、AI 的 legalBasis 池。
+ *   「待核实」(unknown) 的规范**不能**当依据。
+ *   ⚠ 与 isLawDisplayable(能不能**展示**)是两件事, 别混用。
  */
 export function isLawUsable(shortName: string | null | undefined): boolean {
   const e = getLawEntry(shortName);
   if (!e) return true; // 认不出来的规范: 不在这里拦(另有守卫报红)
   return isUsableAsBasis(e.status);
+}
+
+/**
+ * 这部规范**还能不能展示在页面上**。
+ *
+ * ⚠ 与 isLawUsable(能不能当依据)是**两件事**:
+ *   · 已废止 / 已被替代 → **不能展示**(印出来就是教用户去查一份已经不能用的文件)
+ *   · 待核实(unknown)   → **要展示**, 但徽标写「待核实」
+ *     (地方司法文件就在这一档: 上海市高院意见 / 天津法院审理指南 / 广州中院解答 …)
+ *
+ * ⚠⚠ 2026-12-01 踩过的坑:
+ *   早先读取边界直接用了 isLawUsable, 结果这 4 部地方司法文件被**静默丢掉** ——
+ *   用户拍板的是"地方性法规**保留**但明确标注适用范围", 静默丢掉等于把"标注"
+ *   变成了"删除"。而且 lawBadge 里专门给 unknown 写了「待核实」分支,
+ *   丢掉它那个分支就成了死代码 —— 设计意图就是"要展示, 只是要标清楚"。
+ */
+export function isLawDisplayable(shortName: string | null | undefined): boolean {
+  const e = getLawEntry(shortName);
+  if (!e) return true; // 认不出来的规范: 不在这里拦(另有守卫报红)
+  return e.status !== 'repealed' && e.status !== 'superseded';
 }
 
 /**

@@ -37,7 +37,11 @@ import {
 //   (《…适用法律若干问题的解释(四)》已于 2021-01-01 整体废止)。
 //   展示层是生成文件、改不得, 所以在**读取边界**按注册表过滤 ——
 //   这正是"派生层"该干的活: 不改来源, 只在出口把关。
-import { isLawUsable } from './law-registry';
+//
+// ⚠ 剔除逻辑集中在 src/lib/labour-guide-sanitize.ts 的 sanitiseGuidePayload:
+//   **一个入口处理全部载体**(章节/图表/范本/风险/法条) ——
+//   散着写就一定会漏一个载体(线上验收已经抓到过一次: 风险卡的徽章漏了)。
+import { sanitiseGuidePayload, filterUsableCitations } from './labour-guide-sanitize';
 
 // ---------- 展示层文本白名单 ----------
 
@@ -181,6 +185,9 @@ export function listGuideChapters(): GuideChapterSummary[] {
 
   const rows = d.chapters.map((c) => {
     const chapter = idx.chapters.get(c.chapterId)!;
+    // ⚠ 同样过一遍剔除入口 —— 章节级 legalBasis 也可能指向已废止规范。
+    //   (目录页当前不渲染它, 但读取边界不能留一个"带雷的字段"给下一个人用。)
+    const legalBasis = filterUsableCitations(chapter.legalBasis);
     assertPageText([
       chapter.title,
       chapter.summary,
@@ -188,7 +195,7 @@ export function listGuideChapters(): GuideChapterSummary[] {
       chapter.chapterTitle,
       chapter.partName,
       ...chapter.keyActions,
-      ...chapter.legalBasis,
+      ...legalBasis,
     ]);
     return {
       chapterId: chapter.chapterId,
@@ -200,7 +207,7 @@ export function listGuideChapters(): GuideChapterSummary[] {
       title: chapter.title,
       summary: chapter.summary,
       keyActions: chapter.keyActions,
-      legalBasis: chapter.legalBasis,
+      legalBasis,
       chartCount: chapter.chartIds.length,
       toolCount: chapter.toolIds.length,
       riskCount: chapter.riskIds.length,
@@ -237,15 +244,7 @@ export function getGuideChapter(chapterId: string): GuideChapterDetail | null {
 
   // ⚠ 展示层的章节**没有** lawIds 字段 —— 法条是靠 laws[].chapterId 反向归属到章的。
   //   (别照抄内部素材层 SolutionItem.lawIds 的写法, 那是另一套 schema。)
-  //
-  // ⚠⚠ 2026-12-01: 这里**剔除已废止/被替代的规范**。
-  //   展示层的法条是书内快照, 仍带着《最高人民法院关于审理劳动争议案件适用法律
-  //   若干问题的解释(四)》(法释〔2013〕4号) —— 该解释已于 2021-01-01 依据
-  //   法释〔2020〕16号整体废止, 内容被《解释(一)》吸收替代。
-  //   把它当"法律依据"印在页面上 = 教用户去查一份已经不能用的文件。
-  const laws = loadSiteSafe().laws.filter(
-    (l) => l.chapterId === chapterId && isLawUsable(l.name),
-  );
+  const rawLaws = loadSiteSafe().laws.filter((l) => l.chapterId === chapterId);
 
   const detail: GuideChapterDetail = {
     chapter: {
@@ -263,20 +262,32 @@ export function getGuideChapter(chapterId: string): GuideChapterDetail | null {
     charts: got.charts,
     tools: got.tools,
     risks: got.risks,
-    laws,
+    laws: rawLaws,
   };
 
+  // ⚠⚠ 2026-12-01: 读取边界的**唯一**剔除入口。
+  //   展示层是书内快照, 仍带着《最高人民法院关于审理劳动争议案件适用法律若干问题的
+  //   解释(四)》(法释〔2013〕4号) —— 该解释已于 2021-01-01 依据法释〔2020〕16号
+  //   整体废止, 内容被《解释(一)》吸收替代。
+  //   把它当"法律依据"印在页面上 = 教用户去查一份已经不能用的文件。
+  //
+  //   ⚠⚠ **五类载体一个都不能漏** —— 线上验收抓到的就是这个:
+  //   第一版只在 laws 上剔, 风险答疑卡 / 范本 / 流程图的 legalBasis 徽章
+  //   照样把《解释(四)》印出来。现在统一走 sanitiseGuidePayload, 一个入口全覆盖。
+  const safe = sanitiseGuidePayload(detail);
+
   // ⚠ 渲染前统一过一遍护栏
+  // ⚠ 注意: 断言的是**过滤后**的文本 —— 渲染什么就断言什么, 两者必须是同一份。
   assertPageText([
-    detail.chapter.title,
-    detail.chapter.summary,
-    detail.chapter.chapterName,
-    detail.chapter.chapterTitle,
-    detail.chapter.partName,
-    ...detail.chapter.keyActions,
-    ...detail.chapter.legalBasis,
-    ...detail.charts.flatMap((c) => [c.title, c.subtitle, c.sourceNote, ...c.legalBasis]),
-    ...detail.tools.flatMap((t) => [
+    safe.chapter.title,
+    safe.chapter.summary,
+    safe.chapter.chapterName,
+    safe.chapter.chapterTitle,
+    safe.chapter.partName,
+    ...safe.chapter.keyActions,
+    ...safe.chapter.legalBasis,
+    ...safe.charts.flatMap((c) => [c.title, c.subtitle, c.sourceNote, ...c.legalBasis]),
+    ...safe.tools.flatMap((t) => [
       t.name,
       t.purpose,
       t.usage,
@@ -284,11 +295,11 @@ export function getGuideChapter(chapterId: string): GuideChapterDetail | null {
       ...t.redFlags,
       ...t.fields.flatMap((f) => [f.label, f.hint]),
     ]),
-    ...detail.risks.flatMap((r) => [r.topic, r.issue, r.action, ...r.legalBasis]),
-    ...detail.laws.flatMap((l) => [l.name, l.point, ...l.articles]),
+    ...safe.risks.flatMap((r) => [r.topic, r.issue, r.action, ...r.legalBasis]),
+    ...safe.laws.flatMap((l) => [l.name, l.point, ...l.articles]),
   ]);
 
-  return detail;
+  return safe;
 }
 
 /** 展示层总量(页面头部用) */

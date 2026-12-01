@@ -88,6 +88,7 @@ const OUT = path.join(WORK, 'out');
 const FILES = [
   'src/lib/law-registry.ts',
   'src/lib/industry-codes.ts',
+  'src/lib/labour-guide-sanitize.ts',
   'src/lib/data/unified-taxonomy.ts',
   'src/lib/data/labour-items.ts',
   'src/lib/data/labour-industry-items.ts',
@@ -128,6 +129,7 @@ try {
   M = {
     registry: req('lib/law-registry.js'),
     codes: req('lib/industry-codes.js'),
+    sanitize: req('lib/labour-guide-sanitize.js'),
     taxonomy: req('lib/data/unified-taxonomy.js'),
     general: req('lib/data/labour-items.js'),
     specific: req('lib/data/labour-industry-items.js'),
@@ -135,6 +137,64 @@ try {
   ok('编译并载入 5 个模块', FILES.length + ' 个文件');
 } catch (e) {
   bad('编译/载入失败', (e && e.message ? e.message : String(e)).slice(0, 400));
+}
+
+// ------------------------------------------------------------
+// 1b 再编一份: **真实的读取边界**(src/lib/labour-guide.ts)
+// ------------------------------------------------------------
+// ⚠⚠ 为什么要单独编一份:
+//   上面那份用 --rootDir src, 只能拿到 src/lib/**; 读取边界会拉进
+//   content/labour-guide/ai/**(node:fs 读展示层), 需要 --rootDir = 仓库根。
+//
+// ⚠⚠ **必须真跑**, 不能只做源码级 grep:
+//   2026-12-01 线上验收抓到过一个真 bug —— 读取边界只在「法律依据」区剔了
+//   整部已废止规范, 但**风险答疑卡 / 范本 / 流程图**的 legalBasis 徽章
+//   照样把《解释(四)》印在页面上。
+//   源码级 grep 看着一切正常(那几行确实有过滤代码), 只有真跑一遍
+//   把 37 章的载荷全扫一遍才发现漏了。
+const OUT2 = path.join(WORK, 'out2');
+let GUIDE = null;
+try {
+  const tsc = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
+  execFileSync(
+    process.execPath,
+    [
+      tsc,
+      '--outDir',
+      OUT2,
+      '--rootDir',
+      ROOT,
+      '--module',
+      'commonjs',
+      '--target',
+      'es2020',
+      '--moduleResolution',
+      'node',
+      '--skipLibCheck',
+      '--esModuleInterop',
+      '--resolveJsonModule',
+      path.join(ROOT, 'src/lib/labour-guide.ts'),
+    ],
+    { cwd: ROOT, stdio: 'pipe' },
+  );
+  // tsc 不 emit import 的 JSON —— 自己补一份
+  fs.mkdirSync(path.join(OUT2, 'src', 'lib', 'data'), { recursive: true });
+  fs.copyFileSync(
+    path.join(ROOT, 'src/lib/data/unified-crosswalk.json'),
+    path.join(OUT2, 'src', 'lib', 'data', 'unified-crosswalk.json'),
+  );
+  // ⚠ datasets.ts 用 process.cwd() 找展示层目录 —— 用环境变量钉死,
+  //   免得守卫在不同目录下跑就"找不到数据集"。
+  process.env.LABOUR_GUIDE_DATASETS_DIR = path.join(
+    ROOT,
+    'content',
+    'labour-guide',
+    'datasets',
+  );
+  GUIDE = require(path.join(OUT2, 'src', 'lib', 'labour-guide.js'));
+  ok('编译并载入真实读取边界 (src/lib/labour-guide.ts)');
+} catch (e) {
+  bad('读取边界编译/载入失败', (e && e.message ? e.message : String(e)).slice(0, 400));
 }
 
 if (!M) {
@@ -155,6 +215,8 @@ const SITE_SAFE = JSON.parse(
     'utf8',
   ),
 );
+// 实务库的 37 个章 id —— 读取边界那一组也要用, 所以提前定义
+const BOOK_IDS = new Set(SITE_SAFE.chapters.map((c) => c.chapterId));
 
 // ============================================================
 // 判定函数 —— **纯函数**, 数据进、错误列表出
@@ -338,8 +400,8 @@ function checkWiring(getSource) {
     },
     {
       file: 'src/lib/labour-guide.ts',
-      token: 'isLawUsable',
-      why: '实务库读取边界没有剔除已废止规范',
+      token: 'sanitiseGuidePayload',
+      why: '读取边界没有走统一的失效法条剔除入口',
     },
     {
       file: 'content/labour-guide/ai/ports-site-answer.ts',
@@ -432,14 +494,23 @@ for (const c of SITE_SAFE.charts) for (const b of c.legalBasis || []) bookFreeRe
   if (r.errs.length) r.errs.forEach((e) => bad('实务库 law 记录', e));
   else ok('实务库 law 记录全部可解析', bookLawRefs.length + ' 条');
 
-  // ⚠ 实务库里有整部已废止的规范 —— 读取边界必须把它剔掉
-  const repealed = r.unusable;
-  if (!repealed.length) {
-    ok('实务库里没有整部失效的规范(若出现, 说明展示层已更新)');
+  // ⚠ 展示层里**已废止/被替代**的规范 —— 读取边界必须把它整部剔掉。
+  //   ⚠「待核实」(unknown) 的地方司法文件**不算**这一档: 那些要保留展示,
+  //     只是标「待核实」+ 适用地区(用户拍板: 地方性法规保留但标注适用范围)。
+  const dead = r.unusable.filter((u) => /状态为 (repealed|superseded)/.test(u));
+  const unknown = r.unusable.filter((u) => /状态为 unknown/.test(u));
+  if (!dead.length) {
+    bad('展示层里没有已废止的规范(若出现, 说明展示层已更新)', '这组检查会变成恒绿');
   } else {
     ok(
-      '实务库里有整部失效的规范, 由读取边界剔除',
-      repealed.length + ' 部: ' + repealed.join(' | '),
+      '展示层里的已废止规范由读取边界剔除',
+      dead.length + ' 部: ' + dead.map((d) => d.split(' —— ')[0]).join(' | '),
+    );
+  }
+  if (unknown.length) {
+    ok(
+      '展示层里的「待核实」地方司法文件保留展示(标待核实 + 适用地区)',
+      unknown.length + ' 部',
     );
   }
 }
@@ -465,7 +536,7 @@ for (const c of SITE_SAFE.charts) for (const b of c.legalBasis || []) bookFreeRe
       errs.push(`${l.name} —— lawView 抛错(公开页会 500): ${(e && e.message) || e}`);
       continue;
     }
-    // 读取边界(isLawUsable)与页面徽标源(lawView)必须给同一个答案
+    // ① 「能不能当依据」: 读取边界的剔除口径与页面徽标源必须给同一个答案
     const boundary = REG.isLawUsable(l.name);
     if (boundary !== v.usable) {
       errs.push(
@@ -473,7 +544,8 @@ for (const c of SITE_SAFE.charts) for (const b of c.legalBasis || []) bookFreeRe
       );
       continue;
     }
-    if (!v.usable) {
+    // ② 「能不能展示」: 要展示的规范必须有徽标
+    if (!REG.isLawDisplayable(l.name)) {
       dropped++;
       continue;
     }
@@ -486,7 +558,7 @@ for (const c of SITE_SAFE.charts) for (const b of c.legalBasis || []) bookFreeRe
   else
     ok(
       '运行时逐条取到效力视图(效力徽标真的会出现)',
-      `${usable} 条可用 / ${dropped} 条由读取边界剔除`,
+      `${usable} 条展示 / ${dropped} 条已废止被剔除`,
     );
 }
 
@@ -502,6 +574,112 @@ for (const c of SITE_SAFE.charts) for (const b of c.legalBasis || []) bookFreeRe
   if (threw) bad('认不出的规范名时 lawView 抛错', '一条脏数据就能让公开页 500');
   else if (v.badge !== '') bad('认不出的规范名时编了效力层级', v.badge);
   else ok('认不出的规范名: 不崩、不编效力层级');
+}
+
+// ⚠ 2.8 **真跑**读取边界 —— 把 37 章的载荷全扫一遍, 看还有没有失效规范漏出去。
+//   这一组是 2026-12-01 线上验收抓出真 bug 之后加的:
+//   第一版只在「法律依据」区剔了整部废止规范, 风险答疑卡/范本/流程图的
+//   legalBasis 徽章照样把《解释(四)》印出来 —— 源码级检查完全看不出来。
+{
+  const errs = [];
+  let removed = 0;
+  let scanned = 0;
+  if (!GUIDE) {
+    errs.push('读取边界模块没载入, 跳过(这一组是硬检查, 不该跳过)');
+  } else {
+    for (const cid of BOOK_IDS) {
+      let d;
+      try {
+        d = GUIDE.getGuideChapter(cid);
+      } catch (e) {
+        errs.push(`${cid} —— getGuideChapter 抛错: ${(e && e.message) || e}`);
+        continue;
+      }
+      if (!d) {
+        errs.push(`${cid} —— getGuideChapter 返回 null`);
+        continue;
+      }
+      // 把这一章所有会被渲染出来的法条引用收齐
+      const refs = [
+        ...d.chapter.legalBasis,
+        ...d.charts.flatMap((c) => c.legalBasis || []),
+        ...d.tools.flatMap((t) => t.legalBasis || []),
+        ...d.risks.flatMap((r) => r.legalBasis || []),
+        ...d.laws.map((l) => l.name),
+      ];
+      for (const ref of refs) {
+        scanned++;
+        // ⚠ 用**注册表**自己判, 不用被测模块的函数 ——
+        //   否则被测逻辑改了判定口径, 守卫会跟着一起变绿(自证)。
+        // ⚠ 判据是「已废止 / 已被替代」, **不含「待核实」** ——
+        //   待核实的地方司法文件要保留展示(标「待核实」), 那是用户拍板的。
+        const p = REG.parseCitation(ref);
+        const st = p.ok && p.lawName ? REG.getLawEntry(p.lawName)?.status : undefined;
+        if (st === 'repealed' || st === 'superseded') {
+          errs.push(`${cid} —— 读取边界放过了${st === 'repealed' ? '已废止' : '已被替代'}规范的引用「${ref}」`);
+        }
+      }
+      // 剔了多少: 证明剔除**真的在干活**, 不是空转
+      const raw = SITE_SAFE;
+      const rawLawCount = raw.laws.filter((l) => l.chapterId === cid).length;
+      removed += Math.max(0, rawLawCount - d.laws.length);
+    }
+  }
+  if (errs.length) errs.slice(0, 10).forEach((e) => bad('读取边界(真跑)', e));
+  else
+    ok(
+      '读取边界真跑 37 章: 没有已废止/被替代的规范漏到页面上',
+      `扫了 ${scanned} 条引用`,
+    );
+  // ⚠ 反过来: 剔了 0 条 = 剔除逻辑根本没生效(恒真绿灯), 必须报红
+  if (!GUIDE) {
+    // 已在上面报过红, 这里不重复
+  } else if (removed === 0) {
+    bad('读取边界确实剔掉了一些整部废止的规范', '一条都没剔 —— 剔除逻辑可能没接上');
+  } else {
+    ok('读取边界确实剔掉了一些整部废止的规范', removed + ' 部');
+  }
+}
+
+// ⚠ 2.9 **不能过度剔除** —— 「待核实」的地方司法文件必须留在页面上。
+//   用户拍板的是"地方性法规**保留**但明确标注适用范围",
+//   静默丢掉 = 把"标注"变成了"删除"。
+//   ⚠ 2026-12-01 踩过: 读取边界当时用了"能不能当依据"的判据,
+//     4 部地方司法文件(上海市高院意见 / 天津法院审理指南 / 广州中院解答 /
+//     浙江高院意见)被静默丢掉 —— 而且 lawBadge 里给 unknown 写的
+//     「待核实」分支成了死代码, 设计意图就是"要展示, 只是要标清楚"。
+{
+  const errs = [];
+  let unknownTotal = 0;
+  let unknownKept = 0;
+  if (!GUIDE) {
+    errs.push('读取边界模块没载入');
+  } else {
+    for (const l of SITE_SAFE.laws) {
+      const p = REG.parseCitation(l.name);
+      const e = p.ok && p.lawName ? REG.getLawEntry(p.lawName) : undefined;
+      if (!e || e.status !== 'unknown') continue;
+      unknownTotal++;
+      const d = GUIDE.getGuideChapter(l.chapterId);
+      const kept = d && d.laws.some((x) => x.name === l.name);
+      if (kept) unknownKept++;
+      else errs.push(`「${l.name}」(${l.chapterId}) 是「待核实」的地方司法文件, 却从页面上消失了`);
+      // 徽标必须写清楚「待核实」, 不能让用户以为是现行有效的全国口径
+      const view = REG.lawView(l.name);
+      if (view.badge && !view.badge.includes('待核实')) {
+        errs.push(`「${l.name}」的徽标「${view.badge}」没写「待核实」`);
+      }
+      if (view.region && !view.badge.includes(view.region)) {
+        errs.push(`「${l.name}」的徽标「${view.badge}」没写适用地区「${view.region}」`);
+      }
+    }
+  }
+  if (errs.length) errs.slice(0, 8).forEach((e) => bad('过度剔除', e));
+  else
+    ok(
+      '「待核实」的地方司法文件都保留在页面上(并标清待核实 + 适用地区)',
+      `${unknownKept}/${unknownTotal} 部`,
+    );
 }
 
 {
@@ -526,7 +704,6 @@ console.log('▶ 3 统一分类轴');
 const CROSSWALK = JSON.parse(
   fs.readFileSync(path.join(ROOT, 'src/lib/data/unified-crosswalk.json'), 'utf8'),
 );
-const BOOK_IDS = new Set(SITE_SAFE.chapters.map((c) => c.chapterId));
 
 {
   const errs = checkCrosswalkSeeds(CROSSWALK, SEED);
@@ -855,6 +1032,48 @@ console.log('▶ 5 反证(改坏必须报红)');
   const errs = checkWiring(broken);
   if (errs.length) ok('反证12 旧人工映射表复活后判定报红', errs[0].slice(0, 60));
   else bad('反证12 旧人工映射表复活后判定报红', '接线检查漏掉了');
+}
+
+{
+  // 反证 13: **新增一个没见过的载体**, 里面塞失效规范 —— 必须照样被剔掉。
+  //   ⚠ 这是"按字段名深度遍历"的设计目标: 枚举载体的话, 新载体一定漏。
+  const SAN = M.sanitize;
+  const REPEALED_REF = '《最高人民法院关于审理劳动争议案件适用法律若干问题的解释(四)》第5条';
+  const payload = {
+    chapter: { legalBasis: [REPEALED_REF] },
+    risks: [{ legalBasis: [REPEALED_REF] }],
+    // ↓ 故意用一个**实现里没枚举过**的载体名
+    notes: [{ legalBasis: [REPEALED_REF] }],
+    laws: [{ name: '最高人民法院关于审理劳动争议案件适用法律若干问题的解释(四)' }],
+  };
+  const out = SAN.sanitiseGuidePayload(payload);
+  const left = [];
+  if (out.chapter.legalBasis.length) left.push('chapter');
+  if (out.risks[0].legalBasis.length) left.push('risks');
+  if (out.notes[0].legalBasis.length) left.push('notes(新载体)');
+  if (out.laws.length) left.push('laws(整部)');
+  left.length === 0
+    ? ok('反证13 新增载体里的失效规范照样被剔掉', 'chapter/risks/notes/laws 全部剔干净')
+    : bad('反证13 新增载体里的失效规范照样被剔掉', '漏了: ' + left.join(','));
+}
+
+{
+  // 反证 14: **不能过度剔除** —— 现行有效的规范必须留着
+  const SAN = M.sanitize;
+  const LIVE_REF = '《劳动合同法》第19条';
+  const payload = {
+    chapter: { legalBasis: [LIVE_REF] },
+    risks: [{ legalBasis: [LIVE_REF] }],
+    laws: [{ name: '中华人民共和国劳动合同法' }],
+  };
+  const out = SAN.sanitiseGuidePayload(payload);
+  const kept =
+    out.chapter.legalBasis.length === 1 &&
+    out.risks[0].legalBasis.length === 1 &&
+    out.laws.length === 1;
+  kept
+    ? ok('反证14 现行有效的规范没被误剔', 'chapter/risks/laws 都留着')
+    : bad('反证14 现行有效的规范没被误剔', '被剔了');
 }
 
 console.log('');
