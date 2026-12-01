@@ -28,11 +28,32 @@ const mode = process.argv[3] || 'good';
 // 首页正文: 必须含「劳动用工实务库」, 且要有 2 处 /labour-guide 链接
 // (真实首页: 顶部导航 / 深色板块的「进入劳动用工实务库」按钮)
 // ⚠ 2026-12-01: 原来是 3 处 —— 法律合规卡左侧那条竖列直入口按用户要求删了。
+// ⚠ 2026-12-01 第二轮: 首页改用宽容器(container-wide), 且「三件事」改成平铺
+//   (页面里不能再有 snap-x 横向滚动痕迹, 也不能再有「法律文书 / 案件分析」)。
+//   这里要跟得上真实页面的形态, 否则 verify-routes.sh 的正文探针就是一句空话。
 const HOME_BODY = [
   '<html><body>',
+  '<div class="container-wide">',
   '<h1>众泉咨询 · 劳动用工实务库</h1>',
   '<nav><a href="/labour-guide">劳动用工实务库</a></nav>',
   '<div><a href="/labour-guide">进入劳动用工实务库</a></div>',
+  '</div>',
+  '</body></html>',
+].join('\n');
+
+// 反证用的"旧首页": 故意把改版后**不该再出现**的东西放回去 ——
+//   ① snap-x(横向滚动展示屏的痕迹)
+//   ② 法律文书 / 案件分析(已被用户要求从「三件事」里剔除)
+// 用它跑 verify-routes.sh 时, 那两条反向探针必须变红 ——
+//   否则说明反向探针是恒绿的假守卫(needle 写错、或根本没生效)。
+const HOME_BODY_OLD = [
+  '<html><body>',
+  '<div class="container-wide">',
+  '<h1>众泉咨询 · 劳动用工实务库</h1>',
+  '<nav><a href="/labour-guide">劳动用工实务库</a></nav>',
+  '<div><a href="/labour-guide">进入劳动用工实务库</a></div>',
+  '<div class="snap-x snap-mandatory">法律文书 + 案件分析</div>',
+  '</div>',
   '</body></html>',
 ].join('\n');
 
@@ -87,6 +108,12 @@ const server = http.createServer((req, res) => {
   if (mode === 'broken' && req.method === 'GET' && path === '/cases') {
     res.writeHead(500);
     res.end('boom');
+    return;
+  }
+  // 反证模式: 首页回到"改版前"的形态 → 两条反向探针必须变红
+  if (mode === 'oldhome' && req.method === 'GET' && path === '/') {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(HOME_BODY_OLD);
     return;
   }
   const route = ROUTES[req.method + ' ' + path];

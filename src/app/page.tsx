@@ -13,7 +13,6 @@ import {
   Users,
 } from 'lucide-react';
 import { SiteFooter } from '@/components/layout/SiteFooter';
-import ModuleCarousel from '@/components/marketing/ModuleCarousel';
 import { TrackPageView } from '@/components/track/TrackPageView';
 import { TrackedLink } from '@/components/track/TrackedLink';
 import { listIndustries } from '@/lib/industries';
@@ -45,7 +44,7 @@ export default async function HomePage() {
       <TrackPageView event="landing_view" />
       {/* 顶部导航 */}
       <header className="border-b border-ink-200/60 bg-white">
-        <div className="container-narrow flex items-center justify-between py-4">
+        <div className="container-wide flex items-center justify-between py-4">
           <Link href="/" className="flex items-center gap-2">
             <img src="/logo.svg" alt="众泉咨询法商宝典" className="h-7 w-7" />
             <span className="text-lg font-semibold">众泉咨询法商宝典</span>
@@ -79,7 +78,7 @@ export default async function HomePage() {
       {/* Hero - 黑底金字 (重要位置用黑金) */}
       <section className="section-dark relative overflow-hidden">
         <div className="absolute inset-0 bg-black-gold opacity-50" aria-hidden />
-        <div className="container-narrow relative py-20 text-center">
+        <div className="container-wide relative py-20 text-center">
           <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-accent-500/30 bg-ink-800/50 px-4 py-1.5 text-xs text-accent-300">
             <Sparkles className="h-3.5 w-3.5" />
             {moduleCount} 大模块 · {legalCount} 文书模板 · AI 量化引擎
@@ -118,7 +117,7 @@ export default async function HomePage() {
       </section>
 
       {/* 数据 + 价值主张 - 数字用黑金渐变 + flex 同行布局 */}
-      <section className="container-narrow py-16">
+      <section className="container-wide py-16">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
           <Stat n={moduleCount} label="平台模块" hint="合规审核 + 财务模型" />
           <Stat n={itemCount} label="审核点" hint="含行业专属审核点" />
@@ -129,7 +128,7 @@ export default async function HomePage() {
 
       {/* 三大功能 - 可点击跳到对应模块 */}
       <section className="bg-paper-100/50 py-16">
-        <div className="container-narrow">
+        <div className="container-wide">
           <div className="text-center">
             <h2 className="text-3xl font-bold text-ink-700 sm:text-4xl">
               一套平台, <span className="text-gold">三件事</span>
@@ -137,71 +136,54 @@ export default async function HomePage() {
             <p className="mt-3 text-ink-600">为小微企业和个体工商户量身打造 · 点击了解详情</p>
           </div>
 
-          {/* ⚠ 2026-12-01 用户要求: 三个模块改成**横向滚动展示屏** ——
-              一屏一张, 滚到哪张点哪张 → 直接进入使用。
-              (原来「法律合规占 2 列 + 右侧叠两个」的静态网格, 每个模块被压成一小块,
-               入口不明显; 原来法律合规卡左侧那条「劳动用工实务库」竖列直入口也一并删掉 ——
-               下面「劳动用工实务库」深色板块已经有一个完整入口, 不重复占位。) */}
-          <ModuleCarousel
-            slides={[
-              {
-                id: 'legal',
-                eyebrow: '合规审核',
-                title: '法律合规',
-                icon: <Scale className="h-6 w-6" />,
-                href: '/dashboard/modules',
-                cta: '进入合规审核',
-                desc:
-                  '劳动用工与合同两条线并行: 一边查"现在这样用工有没有问题", 一边查"这份合同条款有没有坑"。',
-                extra: (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <SubFeature
-                      href="/dashboard/modules/labour"
-                      icon={<Users className="h-4 w-4" />}
-                      title="劳动用工合规"
-                      desc="12 章 79 项通用审核点 + 6 个行业 54 项专属审核点, 按用工全生命周期覆盖, 自动生成高管摘要并量化对年化现金流的扣减。"
-                    />
-                    <SubFeature
-                      href="/dashboard/modules/contract"
-                      icon={<FileSignature className="h-4 w-4" />}
-                      title="合同合规审核"
-                      desc="14 大审核维度, 输出 A4 高管版摘要; 支持下载 docx (修订版 + 清洁版 + 审核报告), 同步法律依据。"
-                    />
-                  </div>
-                ),
-              },
-              {
-                id: 'finance',
-                eyebrow: '独立工具',
-                title: '财务模型',
-                icon: <Landmark className="h-6 w-6" />,
-                href: '/dashboard/finance',
-                cta: '打开财务模型',
-                desc:
-                  'Excel 导入或手动录入数字, 自动算出毛利率、现金流、偿债能力与未来三年经营推演 —— 把合规风险折算成营收和利润的视角。',
-              },
-              {
-                id: 'method',
-                eyebrow: '方法论',
-                title: '行业方法论量化',
-                icon: <TrendingUp className="h-6 w-6" />,
-                href: '/method',
-                cta: '看方法论',
-                desc:
-                  '把每一项风险折算为「占营收比」「占净利比」, 用老板听得懂的话呈现合规价值。',
-              },
-            ]}
-          />
-
-          {/* 第四大功能: 法律文书 (新) */}
-          <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-1">
-            <FeatureCard
-              href="/dashboard/legal"
+          {/* ⚠ 2026-12-01 用户要求: 三个模块**直接平铺开**, 不再做横向滚动展示屏;
+              另外把「法律文书 + 案件分析」从这一区块里剔除(它不是"三件事"之一,
+              留在后台侧边栏 /dashboard/legal 就能进, 首页不再占位)。
+              三张卡并排, 每张**整卡可点** → 点哪儿都进对应模块。 */}
+          <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+            <ModuleCard
+              eyebrow="合规审核"
+              title="法律合规"
               icon={<Scale className="h-6 w-6" />}
-              title="法律文书 + 案件分析"
-              desc={`${legalCount} 个要素式诉状模板 (7 大类: 民商/行政/刑事附带民事/知识产权/海事/环境资源/执行), AI 一键生成规范法律文书 + 案件分析 (参考案例 + 法条核验 + 策略)。`}
-              accent="from-accent-500 to-accent-700"
-              wide
+              href="/dashboard/modules"
+              cta="进入合规审核"
+              desc={
+                '劳动用工与合同两条线并行: 一边查"现在这样用工有没有问题", 一边查"这份合同条款有没有坑"。'
+              }
+            >
+              {/* 子入口压在整卡锚点之上: 点它进子模块, 点卡片其它地方进模块 */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SubFeature
+                  href="/dashboard/modules/labour"
+                  icon={<Users className="h-4 w-4" />}
+                  title="劳动用工合规"
+                  desc="12 章 79 项通用审核点 + 6 个行业 54 项专属审核点, 按用工全生命周期覆盖, 自动生成高管摘要并量化对年化现金流的扣减。"
+                />
+                <SubFeature
+                  href="/dashboard/modules/contract"
+                  icon={<FileSignature className="h-4 w-4" />}
+                  title="合同合规审核"
+                  desc="14 大审核维度, 输出 A4 高管版摘要; 支持下载 docx (修订版 + 清洁版 + 审核报告), 同步法律依据。"
+                />
+              </div>
+            </ModuleCard>
+
+            <ModuleCard
+              eyebrow="独立工具"
+              title="财务模型"
+              icon={<Landmark className="h-6 w-6" />}
+              href="/dashboard/finance"
+              cta="打开财务模型"
+              desc="Excel 导入或手动录入数字, 自动算出毛利率、现金流、偿债能力与未来三年经营推演 —— 把合规风险折算成营收和利润的视角。"
+            />
+
+            <ModuleCard
+              eyebrow="方法论"
+              title="行业方法论量化"
+              icon={<TrendingUp className="h-6 w-6" />}
+              href="/method"
+              cta="看方法论"
+              desc="把每一项风险折算为「占营收比」「占净利比」, 用老板听得懂的话呈现合规价值。"
             />
           </div>
         </div>
@@ -210,7 +192,7 @@ export default async function HomePage() {
       {/* ---------- 劳动用工实务库: 首页独立板块(运营钩子) ---------- */}
       {guide && (
         <section className="section-dark py-16">
-          <div className="container-narrow">
+          <div className="container-wide">
             <div className="grid gap-10 lg:grid-cols-[minmax(0,28rem)_1fr]">
               {/* 左: 说明 + 总量 + 直入按钮
                   ⚠ lg:sticky + lg:self-start: 右边 9 大篇的目录比左列高很多,
@@ -311,7 +293,7 @@ export default async function HomePage() {
 
       {/* 按行业看看 —— 获客入口: 长尾词落到具体行业页 */}
       <section className="bg-paper-100/50 py-16">
-        <div className="container-narrow">
+        <div className="container-wide">
           <div className="text-center">
             <h2 className="text-3xl font-bold text-ink-700 sm:text-4xl">
               按你的行业看, <span className="text-gold">坑在哪儿</span>
@@ -359,33 +341,43 @@ export default async function HomePage() {
       </section>
 
       {/* 后期扩展 */}
-      <section className="container-narrow py-16">
+      <section className="container-wide py-16">
         <div className="card p-8">
-          <h3 className="text-xl font-semibold text-ink-700">平台如何持续扩展</h3>
-          <p className="mt-2 text-ink-600">
-            平台以「模块」为单位设计, 任何新方向都能灵活接入:
-          </p>
-          <ul className="mt-4 space-y-3 text-sm text-ink-700">
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500 text-paper-50 text-xs">1</span>
-              <span><strong>数据合规方向</strong> · 隐私合规 / 数据出境 / 个保法 / 网安法等</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500 text-paper-50 text-xs">2</span>
-              <span><strong>知识产权方向</strong> · 商标 / 专利 / 著作权 / 商业秘密</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500 text-paper-50 text-xs">3</span>
-              <span><strong>行业纵深</strong> · 餐饮 / 教培 / 物流 / 制造 各行业的合规清单</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500 text-paper-50 text-xs">4</span>
-              <span><strong>智能合同库</strong> · 行业常用合同模板 + AI 风险审查</span>
-            </li>
-          </ul>
-          <p className="mt-5 text-sm text-ink-500">
-            已订阅用户升级新模块免年费, 新用户可单独加购。
-          </p>
+          {/* ⚠ 2026-12-01 首页加宽到 1600px 之后, 这个区块原来的"标题 + 4 条列表"全挤在左边,
+              右边空掉一大片, 看起来像没排完 → 改成左文右两栏:
+              左边标题/说明/脚注, 右边 4 个方向排成 2×2, 把宽度用起来。 */}
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,24rem)_1fr] lg:gap-12">
+            <div>
+              <h3 className="text-xl font-semibold text-ink-700">平台如何持续扩展</h3>
+              <p className="mt-2 text-ink-600">
+                平台以「模块」为单位设计, 任何新方向都能灵活接入:
+              </p>
+              <p className="mt-6 text-sm text-ink-500">
+                已订阅用户升级新模块免年费, 新用户可单独加购。
+              </p>
+            </div>
+            <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+              {[
+                { title: '数据合规方向', desc: '隐私合规 / 数据出境 / 个保法 / 网安法等' },
+                { title: '知识产权方向', desc: '商标 / 专利 / 著作权 / 商业秘密' },
+                { title: '行业纵深', desc: '餐饮 / 教培 / 物流 / 制造 各行业的合规清单' },
+                { title: '智能合同库', desc: '行业常用合同模板 + AI 风险审查' },
+              ].map((it, i) => (
+                <li
+                  key={it.title}
+                  className="flex items-start gap-3 rounded-lg border border-ink-200/60 bg-paper-50/60 p-4"
+                >
+                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500 text-xs text-paper-50">
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-ink-700">{it.title}</div>
+                    <div className="mt-1 text-xs leading-relaxed text-ink-600">{it.desc}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </section>
 
@@ -418,7 +410,7 @@ function Stat({
 }
 
 // 法律合规板块下的子板块(劳动用工合规 / 合同合规审核)
-// 与 FeatureCard 的区别: 子板块**没有独立图标底板**, 而是一张可点的小卡,
+// 与 ModuleCard 的区别: 子板块**没有独立图标底板**, 而是一张可点的小卡,
 // 放在母卡内部 —— 视觉层级上「法律合规」是板块, 这两个是板块里的条目。
 function SubFeature({
   href,
@@ -452,41 +444,64 @@ function SubFeature({
   );
 }
 
-// 可点击的功能卡片
-function FeatureCard({
-  href,
-  icon,
+// 「三件事」的模块卡 —— **整卡可点**。
+//
+//   做法: 铺满整卡的锚点 + 正文 pointer-events-none(点击穿透到锚点),
+//   卡里的子入口用 z-20 压在锚点之上 → 点它进子模块, 点卡片其它地方进模块。
+//   ⚠ 别改回"整张卡包进 <a>": 那是嵌套 <a>(非法 HTML), 而且卡内子链接的点击会被抢走。
+function ModuleCard({
+  eyebrow,
   title,
+  icon,
+  href,
+  cta,
   desc,
-  accent,
-  wide = false,
+  children,
 }: {
-  href: string;
-  icon: React.ReactNode;
+  eyebrow?: string;
   title: string;
-  desc: string;
-  accent: string;
-  wide?: boolean;
+  icon: React.ReactNode;
+  href: string;
+  cta: string;
+  desc: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   return (
-    <Link
-      href={href}
-      className={`card group p-6 transition-all hover:-translate-y-0.5 hover:shadow-lg ${wide ? 'md:col-span-1' : ''}`}
-    >
-      <div className="flex items-start gap-4">
-        <div className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-gradient-to-br ${accent} text-white shadow-sm`}>
-          {icon}
-        </div>
-        <div className="flex-1">
-          <h3 className="text-lg font-semibold text-ink-700 group-hover:text-brand-600 transition-colors">
-            {title}
-          </h3>
-          <p className="mt-2 text-sm leading-relaxed text-ink-600">{desc}</p>
-          <div className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-brand-600">
-            了解详情 <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+    <div className="card group relative flex flex-col p-6 transition-all hover:-translate-y-0.5 hover:shadow-lg focus-within:ring-2 focus-within:ring-brand-300">
+      <Link href={href} className="absolute inset-0 z-10 rounded-lg">
+        <span className="sr-only">进入{title}</span>
+      </Link>
+
+      {/* 主体: 图标 + 标题 + 说明。flex-1 → 下面的内容都贴到卡片底部 */}
+      <div className="pointer-events-none relative z-0 flex flex-1 flex-col">
+        <div className="flex items-start gap-4">
+          <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-ink-700 to-ink-900 text-white shadow-sm">
+            {icon}
+          </span>
+          <div className="flex-1">
+            {eyebrow && (
+              <div className="text-xs font-medium tracking-wide text-accent-700">{eyebrow}</div>
+            )}
+            <h3 className="mt-0.5 text-xl font-semibold text-ink-700 transition-colors group-hover:text-brand-600">
+              {title}
+            </h3>
           </div>
         </div>
+
+        <p className="mt-4 text-sm leading-relaxed text-ink-600">{desc}</p>
       </div>
-    </Link>
+
+      {/* 子入口: 压在主锚点之上, 自己可点 */}
+      {children && (
+        <div className="relative z-20 mt-4 border-t border-ink-200/60 pt-4">{children}</div>
+      )}
+
+      {/* CTA 固定在卡片底部 → 三张卡的按钮对齐成一条线 */}
+      <div className="pointer-events-none relative z-0 mt-4 pt-3">
+        <span className="inline-flex items-center gap-1 text-sm font-medium text-brand-600">
+          {cta} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+        </span>
+      </div>
+    </div>
   );
 }

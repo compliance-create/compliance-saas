@@ -137,6 +137,37 @@ verify_body_min_count() {
   fi
 }
 
+# ⚠ 反向探针: 断言某个片段**不在**页面里。
+#   用来钉住"用户明确要求删掉/改掉的东西, 别哪天又被加回来"。
+#   典型: 「一套平台, 三件事」改成平铺后, 页面里不能再有横向滚动轨道的痕迹;
+#         「法律文书 + 案件分析」被剔除后, 首页正文里不能再出现这两个词。
+#   ⚠ 反向探针是**最容易被自己骗到**的一类: needle 拼错或页面里其实还有,
+#     就会永远红, 而"永远红的守卫"等于没有守卫 —— 所以每条反向探针都要配反证。
+verify_body_not_contains() {
+  local path="$1"
+  local needle="$2"
+  local body=""
+  local i=0
+  while [ $i -lt 3 ]; do
+    body=$(curl -s "${BASE}${path}" || true)
+    case "$body" in
+      *"$needle"*) break ;;
+    esac
+    i=$((i+1))
+    sleep 2
+  done
+  case "$body" in
+    *"$needle"*)
+      echo -e "  ${RED}✗${NC} ${path} 仍含「${needle}」(该删/该改的东西又回来了?)"
+      FAIL=$((FAIL+1))
+      ;;
+    *)
+      echo -e "  ${GREEN}✓${NC} ${path} 不含「${needle}」"
+      PASS=$((PASS+1))
+      ;;
+  esac
+}
+
 echo "验证目标: ${BASE}"
 # --- 公开页面 ---
 verify_path "/" 200
@@ -168,6 +199,21 @@ verify_body_contains "/" "劳动用工实务库"
 #     (下面深色板块已经有一个完整入口, 不重复占位)。
 #     计数跟着改, 别让这条探针变成永远会红的噪音。
 verify_body_min_count "/" 'href="/labour-guide"' 2
+# --- 首页排版守卫 (2026-12-01 第二轮改版) ---
+# 用户要求: ① 左右留白太多 → 首页改用宽容器(container-wide);
+#           ② 「一套平台, 三件事」直接平铺, 不再做横向滚动展示屏;
+#           ③ 这一区块剔除「法律文书 + 案件分析」。
+# 这三条都**只写在代码注释里 = 等于没有保障**, 所以在这里钉死:
+#   - 宽容器: 断言首页正文里出现 container-wide(改回窄容器 → 红)
+#   - 平铺:   **反向**断言页面里不能再有 snap-x(横向滚动吸附的痕迹)
+#   - 剔除:   **反向**断言首页正文里不能再出现「法律文书」「案件分析」
+# ⚠ 这两条反向探针各自配了反证(tests/deploy/verify-routes.test.sh):
+#   假服务器故意返回一个"带轮播 + 带法律文书"的旧首页 → 这两条必须变红。
+#   没有反证的话, 它们可能因为 needle 写错而永远绿, 那就是假守卫。
+verify_body_contains "/" "container-wide"
+verify_body_not_contains "/" "snap-x"
+verify_body_not_contains "/" "法律文书"
+verify_body_not_contains "/" "案件分析"
 # 自绘流程图走 API 路由流式返回(不进 public/, 也不加交付包体积)
 verify_path "/api/labour-guide/chart/chart-01" 200
 # --- 劳动用工问答 API (2026-11-28 新增) ---
