@@ -29,9 +29,9 @@ export function TaxCalculator() {
       <div className="mt-6 pt-5 border-t border-slate-100 text-xs text-slate-500 leading-relaxed">
         <strong>政策依据:</strong>
         <ul className="mt-1 list-disc pl-5 space-y-0.5">
-          <li>增值税: 财政部 税务总局公告 2023 年第 19 号 (小规模纳税人月销 10 万免征)</li>
-          <li>企业所得税: 财税 [2023] 12 号 (小型微利企业 5% / 10% 优惠延续至 2027 年)</li>
-          <li>印花税: 《印花税法》(2022 年 7 月 1 日施行)</li>
+          <li>增值税: 《增值税法》第二十三条 + 财政部 税务总局公告2026年第10号 (起征点月 10 万/季 30 万; 3% 征收率减按 1%, 政策期 2026-01-01 至 2027-12-31)</li>
+          <li>企业所得税: 《企业所得税法》第二十八条 + 财政部 税务总局公告2023年第12号 (小微利减按 25% 计所得、按 20% 税率缴, 实际税负统一 5%, 延续至 2027-12-31)</li>
+          <li>印花税: 《印花税法》第四条及所附税目税率表 (2022-07-01 施行; 运输合同万分之三; 据实计税, 无"不足 1 角免征")</li>
         </ul>
         <p className="mt-2 italic">本计算结果仅供参考, 不构成税务师/律师的正式意见, 实际申报以税务机关认定为准。</p>
       </div>
@@ -287,7 +287,7 @@ function StampCalc() {
               <option value="loan">借款合同 (0.005%)</option>
               <option value="property_lease">财产租赁合同 (0.1%)</option>
               <option value="property_insurance">财产保险合同 (0.1%)</option>
-              <option value="cargo_transport">货物运输合同 (0.05%)</option>
+              <option value="cargo_transport">运输合同 (0.03%)</option>
             </select>
           </Field>
           <Field label="合同金额 (元)">
@@ -311,6 +311,7 @@ function StampCalc() {
             <Row k="适用税率" v={result.rate_label} />
             <Row k="应缴印花税" v={`¥${(result.payable_yuan ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
             {result.exempt && <div className="text-sm text-emerald-700">✅ {result.exempt}</div>}
+            {result.note && <div className="text-xs text-slate-500">{result.note}</div>}
             <div className="pt-2 border-t border-slate-200 text-xs text-slate-500">
               依据: {result.legal_basis}
             </div>

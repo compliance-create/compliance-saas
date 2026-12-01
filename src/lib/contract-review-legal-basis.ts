@@ -18,6 +18,7 @@
 // =====================================================
 import { contractItems } from './data/contract-items';
 import type { ChecklistItemSeed } from './modules/base';
+import { normalizeArticle } from './law-registry';
 
 /** 从后台审核清单里按章节取条目 */
 function byChapter(chapter: string): ChecklistItemSeed[] {
@@ -26,10 +27,40 @@ function byChapter(chapter: string): ChecklistItemSeed[] {
     .sort((a, b) => a.orderIndex - b.orderIndex);
 }
 
+/**
+ * 这条依据里到底有没有**可解析的条号**。
+ *
+ * ⚠ 为什么必须有这个判断 (2026-12-01):
+ *   第九章第 7 项「仲裁 vs 诉讼」的 legalBasis 是 `仲裁法 相关司法解释` ——
+ *   **没有条号**。而下面 DISPUTE_RESOLUTION_RULES 第 5 条要求模型
+ *   「原样摘录上面依据里的条号」。上游没给条号, 模型只能自己编 ——
+ *   编出来的条号会以"法律依据"的名义印在客户报告里。
+ *   所以: 上游没给的条号, 必须**显式告诉模型"这里没有条号"**,
+ *   而不是让规则去逼它编一个。
+ */
+function hasArticle(basis: string): boolean {
+  for (const seg of (basis ?? '').split(/[;；]/)) {
+    const s = seg.trim();
+    if (!s) continue;
+    const m = s.match(/第[^条]*条/);
+    if (!m) continue;
+    if (normalizeArticle(m[0]).length) return true;
+  }
+  return false;
+}
+
+/** 依据块里给模型的显式提示 —— 没有条号的依据必须带上它 */
+export const NO_ARTICLE_MARK = '（未指定条号, 不得自行补写条号）';
+
 /** 把后台条目渲染成给 LLM 看的依据块 */
 function render(items: ChecklistItemSeed[]): string {
   return items
-    .map((i) => `- ${i.title}: ${i.keyPoints}\n  依据: ${i.legalBasis.join('; ')}`)
+    .map((i) => {
+      const bases = (i.legalBasis ?? [])
+        .map((b) => (hasArticle(b) ? b : `${b} ${NO_ARTICLE_MARK}`))
+        .join('; ');
+      return `- ${i.title}: ${i.keyPoints}\n  依据: ${bases}`;
+    })
     .join('\n');
 }
 
@@ -86,4 +117,6 @@ export const DISPUTE_RESOLUTION_RULES = `【争议解决条款 · 强制写作�
 4. 无论仲裁还是诉讼, 都不得违反专属管辖(不动产、港口作业、继承遗产)
    与级别管辖, 否则条款可能被认定无效(民诉法第34、18-23条)。
 5. 该类风险的 legalBasis 字段必须**原样摘录**上面【后台法条依据】里对应条目的
-   条号与内容, 不得自行编造或改写条号。`;
+   规范名与条号, 不得自行编造或改写条号。
+   ⚠ 若该条依据后面标了「未指定条号」, 就**只写规范名**, 禁止补写任何条号 ——
+   上游没给的条号, 你编出来就是错引, 而错引会直接印在客户的审核报告里。`;

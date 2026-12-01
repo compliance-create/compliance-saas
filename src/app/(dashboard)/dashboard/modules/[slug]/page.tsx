@@ -142,8 +142,8 @@ export default async function ModuleDetailPage({
               <div className="flex-1">
                 <h2 className="text-lg font-semibold">税务计算器 (3 个)</h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  小规模月销 10 万免征判定 / 小型微利企业 5% 实际税率 / 印花税 5 类合同秒算。
-                  政策依据: 财政部 税务总局公告 2023 年第 19 号 + 财税 [2023] 12 号 + 印花税法。
+                  小规模起征点判定(月 10 万/季 30 万) / 小型微利企业 5% 实际税率 / 印花税 5 类合同秒算。
+                  政策依据: 《增值税法》+ 财政部 税务总局公告2026年第10号 + 《企业所得税法》+ 财政部 税务总局公告2023年第12号 + 《印花税法》。
                 </p>
               </div>
             </div>
