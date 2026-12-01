@@ -749,7 +749,7 @@ export const labourItems: ChecklistItemSeed[] = [
     orderIndex: 6,
     title: '外包与灵活用工',
     keyPoints: '是否将劳动关系以「假外包、真派遣」或「假外包、真用工」方式规避用工责任;是否实质构成事实劳动关系',
-    legalBasis: ['《劳动合同法》', '《关于确立劳动关系有关事项的通知》(劳社部发[2005]12号)'],
+    legalBasis: ['《劳动合同法》', '《关于确立劳动关系有关事项的通知》'],
     riskLevel: 'HIGH',
     answerSchema: boolFields({}),
   },

@@ -664,8 +664,12 @@ export const LAW_REGISTRY: Record<string, LawEntry> = {
   },
   工伤保险意见: {
     shortName: '工伤保险意见',
-    displayName: '关于执行《工伤保险条例》若干问题的意见',
-    fullName: '关于执行《工伤保险条例》若干问题的意见',
+    // ⚠ 内层用〈〉而不是《》: 官方标题就是《关于执行〈工伤保险条例〉若干问题的意见》
+    //   (内层引用另一部法规时, 官方排版用单角书名号)。
+    //   用《》写内层会让 wrapDisplayName 把**外层**降成〈〉 → 印成
+    //   「〈关于执行《工伤保险条例》若干问题的意见〉」这种双层怪写法。
+    displayName: '关于执行〈工伤保险条例〉若干问题的意见',
+    fullName: '关于执行〈工伤保险条例〉若干问题的意见',
     level: 'normative-document',
     status: 'in-force',
     effectiveDate: '2013-04-25',
@@ -674,8 +678,9 @@ export const LAW_REGISTRY: Record<string, LawEntry> = {
   },
   工伤保险意见三: {
     shortName: '工伤保险意见三',
-    displayName: '人力资源社会保障部关于执行《工伤保险条例》若干问题的意见（三）',
-    fullName: '人力资源社会保障部关于执行《工伤保险条例》若干问题的意见（三）',
+    // ⚠ 同上: 内层用〈〉(官方标题写法)
+    displayName: '人力资源社会保障部关于执行〈工伤保险条例〉若干问题的意见（三）',
+    fullName: '人力资源社会保障部关于执行〈工伤保险条例〉若干问题的意见（三）',
     level: 'normative-document',
     status: 'in-force',
     effectiveDate: '2025-11-13',
@@ -1354,12 +1359,20 @@ export function formatCitation(lawName: string, articles: number[] = []): string
  * 把一句**原始引用**归一成统一写法。
  *
  * ⚠ 归一只做三件事:
- *   1. 规范名 → 注册表里的显示名(《》包起来);
+ *   1. 规范名 → 注册表里的显示名(《》包起来; 内层有《》时外层降成〈〉);
  *   2. 条号表达式**原样保留**(第12-15条 不拆成 第12、13、14、15条 ——
  *      区间是原文的意思, 拆开反而丢信息);
- *   3. 文号与编辑说明**保留**(劳社部发〔2005〕12号、(知情权边界))——
- *      丢掉文号等于让律师查不到原文。
- *   归一不了(认不出的规范名)就返回 null, **不许猜**。
+ *   3. 编辑说明**保留**(知情权边界、规章制度这类括注)。
+ *
+ * ⚠⚠ **文号括注一律剔除**(2026-12-01 定):
+ *   「《关于确立劳动关系有关事项的通知》(劳社部发〔2005〕12号)」与
+ *   「《关于确立劳动关系有关事项的通知》」指的是**同一部**文件 ——
+ *   如果两种写法都算"规范形式", 那这个规范就有**两个不动点**,
+ *   「写法唯一口径」就是假的(实测清单里 7 处不带文号 / 2 处带文号)。
+ *   官方**标题**就是「关于确立劳动关系有关事项的通知」, 拿标题能查到原文;
+ *   文号没有丢 —— 它在注册表的 `note` 里(要查文号查注册表, 别查显示串)。
+ *
+ * ⚠ 归一不了(认不出的规范名)就返回 null, **不许猜**。
  */
 export function canonicalizeCitation(raw: string): string | null {
   const p = parseCitation(raw);
@@ -1373,9 +1386,10 @@ export function canonicalizeCitation(raw: string): string | null {
   const art = artMatch ? artMatch[0].trim() : '';
 
   // ② 文号: 形如 (劳社部发〔2005〕12号) —— 半角/全角方括号都收
+  //    ⚠ 只用来**识别**(好把它从编辑说明里排除), 不进输出 ——
+  //    见函数头: 带不带文号必须只有一种规范写法。
   const docNoMatch = raw.match(/[(（]\s*([^）)]*[〔\[［(（]\s*\d{4}\s*[〕\]］)）][^）)]*号)\s*[)）]/);
   const docNoRaw = docNoMatch ? docNoMatch[1] : '';
-  const docNo = docNoRaw ? `(${docNoRaw})` : '';
 
   // ③ 编辑说明: 尾部括注里既不是文号、也不是条文的一部分的那种
   let note = '';
@@ -1384,13 +1398,13 @@ export function canonicalizeCitation(raw: string): string | null {
   if (
     noteMatch &&
     !/^第/.test(noteMatch[1]) &&
-    // ⚠ 文号已经被 ② 取走了, 这里再取一遍就重复了
+    // ⚠ 文号已经被 ② 识别走了, 这里再取一遍就重复了
     noteMatch[1] !== docNoRaw
   ) {
     note = `（${noteMatch[1]}）`;
   }
 
-  return `${wrapDisplayName(lawDisplayName(entry))}${docNo}${art}${note}`;
+  return `${wrapDisplayName(lawDisplayName(entry))}${art}${note}`;
 }
 
 /**

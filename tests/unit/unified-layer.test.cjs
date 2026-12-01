@@ -696,6 +696,44 @@ for (const c of SITE_SAFE.charts) for (const b of c.legalBasis || []) bookFreeRe
   } else ok('归一是幂等的(再归一一次结果不变)', sample.length + ' 条抽样');
 }
 
+/**
+ * 2.11 **写法唯一口径**: 清单侧的每一条 legalBasis 都必须**已经是规范形式**。
+ *
+ * ⚠ 为什么这条必须机械保障:
+ *   「同一个规范叫不同名字」正是这轮要消灭的问题 —— 而"消灭了"不能靠人记得。
+ *   实测(2026-12-01): 清单里同一个《关于确立劳动关系有关事项的通知》有 7 处不带文号、
+ *   2 处带文号; 另有 2 处把内层《工伤保险条例》写成《》导致外层被降成〈〉,
+ *   印出来是「〈关于执行《工伤保险条例》若干问题的意见〉」这种双层怪写法。
+ *   → 光"能解析"是不够的, 得"写法就是唯一那一种"。
+ *
+ * ⚠ 范围只圈**劳动模块**(本次统一的对象); 合同/税务模块有各自的写法约定,
+ *   不在这次统一的口径里 —— 混进来会让人误以为合同模块也归一了。
+ */
+function checkCanonicalWriting(items, registry) {
+  const errs = [];
+  for (const it of items) {
+    for (const b of it.legalBasis || []) {
+      const c = registry.canonicalizeCitation(b);
+      if (c === null) {
+        errs.push(`${it.chapter}::${it.orderIndex} 「${b}」 —— 解析不出规范名`);
+      } else if (c !== b) {
+        errs.push(`${it.chapter}::${it.orderIndex} 「${b}」 → 应写成「${c}」`);
+      }
+    }
+  }
+  return errs;
+}
+
+{
+  const errs = checkCanonicalWriting(SEED, REG);
+  if (errs.length) errs.slice(0, 8).forEach((e) => bad('清单写法不统一', e));
+  else
+    ok(
+      '清单侧每条 legalBasis 都已是规范形式(写法唯一口径)',
+      `${checklistRefs.length} 条`,
+    );
+}
+
 // ============================================================
 // 3. 统一分类轴
 // ============================================================
@@ -1074,6 +1112,19 @@ console.log('▶ 5 反证(改坏必须报红)');
   kept
     ? ok('反证14 现行有效的规范没被误剔', 'chapter/risks/laws 都留着')
     : bad('反证14 现行有效的规范没被误剔', '被剔了');
+}
+
+{
+  // 反证 15: 清单里**同一个规范写成两种样子** —— 必须被判红。
+  //   ⚠ 这正是本轮要消灭的问题本身, 所以判定必须能自己抓到它。
+  const mutated = SEED.map((it, i) =>
+    i === 0
+      ? { ...it, legalBasis: [...(it.legalBasis || []), '《关于确立劳动关系有关事项的通知》(劳社部发〔2005〕12号)'] }
+      : it,
+  );
+  const errs = checkCanonicalWriting(mutated, REG);
+  if (errs.length) ok('反证15 同一规范两种写法被判红', errs[0].slice(0, 70));
+  else bad('反证15 同一规范两种写法被判红', '没报错');
 }
 
 console.log('');
