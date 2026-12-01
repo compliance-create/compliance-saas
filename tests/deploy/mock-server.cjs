@@ -37,22 +37,33 @@ const HOME_BODY = [
   '<h1>众泉咨询 · 劳动用工实务库</h1>',
   '<nav><a href="/labour-guide">劳动用工实务库</a></nav>',
   '<div><a href="/labour-guide">进入劳动用工实务库</a></div>',
+  '<ul><li>收入驱动线: 量 × 价拆解</li><li>DCF 折现 + 自由现金流框架</li></ul>',
   '</div>',
   '</body></html>',
 ].join('\n');
 
-// 反证用的"旧首页": 故意把改版后**不该再出现**的东西放回去 ——
-//   ① snap-x(横向滚动展示屏的痕迹)
-//   ② 法律文书 / 案件分析(已被用户要求从「三件事」里剔除)
-// 用它跑 verify-routes.sh 时, 那两条反向探针必须变红 ——
-//   否则说明反向探针是恒绿的假守卫(needle 写错、或根本没生效)。
+// 反证用的"旧首页"(两种):
+//   oldhome —— 改版前的形态: 把**不该再出现**的东西放回去(snap-x / 法律文书 / 案件分析)
+//   nocard —— 把**该出现**的东西删掉(能力清单: 收入驱动线 / DCF 折现)
+// 两者都必须让对应的探针变红 —— 否则那些探针可能只是恒绿的假守卫。
 const HOME_BODY_OLD = [
   '<html><body>',
   '<div class="container-wide">',
   '<h1>众泉咨询 · 劳动用工实务库</h1>',
   '<nav><a href="/labour-guide">劳动用工实务库</a></nav>',
   '<div><a href="/labour-guide">进入劳动用工实务库</a></div>',
+  '<ul><li>收入驱动线: 量 × 价拆解</li><li>DCF 折现 + 自由现金流框架</li></ul>',
   '<div class="snap-x snap-mandatory">法律文书 + 案件分析</div>',
+  '</div>',
+  '</body></html>',
+].join('\n');
+
+const HOME_BODY_NOCARD = [
+  '<html><body>',
+  '<div class="container-wide">',
+  '<h1>众泉咨询 · 劳动用工实务库</h1>',
+  '<nav><a href="/labour-guide">劳动用工实务库</a></nav>',
+  '<div><a href="/labour-guide">进入劳动用工实务库</a></div>',
   '</div>',
   '</body></html>',
 ].join('\n');
@@ -114,6 +125,12 @@ const server = http.createServer((req, res) => {
   if (mode === 'oldhome' && req.method === 'GET' && path === '/') {
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(HOME_BODY_OLD);
+    return;
+  }
+  // 反证模式: 能力清单被删掉 → 两条正向探针必须变红
+  if (mode === 'nocard' && req.method === 'GET' && path === '/') {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(HOME_BODY_NOCARD);
     return;
   }
   const route = ROUTES[req.method + ' ' + path];

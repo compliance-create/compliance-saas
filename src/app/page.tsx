@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import {
   ArrowRight,
   BookOpen,
+  Check,
   FileSignature,
   FileText,
   GitBranch,
@@ -175,6 +176,12 @@ export default async function HomePage() {
               href="/dashboard/finance"
               cta="打开财务模型"
               desc="Excel 导入或手动录入数字, 自动算出毛利率、现金流、偿债能力与未来三年经营推演 —— 把合规风险折算成营收和利润的视角。"
+              points={[
+                'Excel 导入自动认科目, 或按五张表逐项手填',
+                '收入驱动线: 量 × 价拆解, 可直接套行业模板',
+                '合规敞口接进推演: 不整改 vs 整改后, 几年回本',
+                '未来三年经营推演 + 经营看板, 结果可导出 Excel',
+              ]}
             />
 
             <ModuleCard
@@ -184,6 +191,12 @@ export default async function HomePage() {
               href="/method"
               cta="看方法论"
               desc="把每一项风险折算为「占营收比」「占净利比」, 用老板听得懂的话呈现合规价值。"
+              points={[
+                'DCF 折现 + 自由现金流框架, 折现率 9%',
+                '填年营收 / 毛利率 / 净利率, 即算合规缺失值多少钱',
+                '每项风险折算为年化现金流损失与占净利比',
+                '可视化: 从折现率取数一路看到真实审核结果',
+              ]}
             />
           </div>
         </div>
@@ -193,12 +206,12 @@ export default async function HomePage() {
       {guide && (
         <section className="section-dark py-16">
           <div className="container-wide">
-            <div className="grid gap-10 lg:grid-cols-[minmax(0,28rem)_1fr]">
+            <div className="grid gap-10 xl:grid-cols-[minmax(0,28rem)_1fr]">
               {/* 左: 说明 + 总量 + 直入按钮
                   ⚠ lg:sticky + lg:self-start: 右边 9 大篇的目录比左列高很多,
                     做成吸顶后, 用户一路往下翻主题时, 「进入劳动用工实务库」的
                     按钮始终在视野里 —— 这是这个板块当运营钩子的关键。 */}
-              <div className="lg:sticky lg:top-8 lg:self-start">
+              <div className="xl:sticky xl:top-8 xl:self-start">
                 {/* ⚠ 2026-12-01 用户要求: 「劳动用工实务库」这几个字太小了 —— 原来的 badge 是 12px 的小胶囊,
                     在这个深色板块里几乎看不见。这里放大成 20/24px 的标签, 跟下面的大标题拉开层级。 */}
                 <span className="inline-flex items-center rounded-full border border-accent-400/40 bg-accent-400/15 px-5 py-2 text-xl font-semibold tracking-wide text-accent-300 sm:text-2xl">
@@ -255,8 +268,15 @@ export default async function HomePage() {
                 </p>
               </div>
 
-              {/* 右: 9 大篇 → 37 个主题(逐个可点, 直达主题页) */}
-              <div className="grid gap-3 sm:grid-cols-2">
+              {/* 右: 9 大篇 → 37 个主题(逐个可点, 直达主题页)
+                  ⚠ 2026-12-01 首页铺满视口后的响应式阶梯(量过的, 不是拍的):
+                    - <1280: 左右不并排(左列整块在上, 右列整块在下),
+                      右列两列 → 1024 宽时每张卡 ~470px, 读得舒服;
+                    - 1280~1535: 并排, 左 448px + 右两列 → 1440 时每张卡 ~430px;
+                    - ≥1536: 右列改三列(9 篇正好 3×3)→ 2560 时每张卡 ~660px。
+                      之前写的是 xl:grid-cols-3, 结果 1440 就切成三列、每张只有 283px,
+                      标题行和「N 个主题」徽章会挤在一起。 */}
+              <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
                 {guideParts.map((part) => (
                   <div
                     key={part.partNo}
@@ -456,6 +476,7 @@ function ModuleCard({
   href,
   cta,
   desc,
+  points,
   children,
 }: {
   eyebrow?: string;
@@ -464,6 +485,8 @@ function ModuleCard({
   href: string;
   cta: string;
   desc: React.ReactNode;
+  /** 能力清单(纯文字, 不可点)—— 用来把卡片下半部分填满, 别留一大片空白 */
+  points?: string[];
   children?: React.ReactNode;
 }) {
   return (
@@ -472,7 +495,7 @@ function ModuleCard({
         <span className="sr-only">进入{title}</span>
       </Link>
 
-      {/* 主体: 图标 + 标题 + 说明。flex-1 → 下面的内容都贴到卡片底部 */}
+      {/* 主体: 图标 + 标题 + 说明 + 能力清单。flex-1 → 下面的内容都贴到卡片底部 */}
       <div className="pointer-events-none relative z-0 flex flex-1 flex-col">
         <div className="flex items-start gap-4">
           <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-ink-700 to-ink-900 text-white shadow-sm">
@@ -489,6 +512,19 @@ function ModuleCard({
         </div>
 
         <p className="mt-4 text-sm leading-relaxed text-ink-600">{desc}</p>
+
+        {/* 能力清单: 放在 pointer-events-none 的主体里 → 点击穿透到整卡锚点,
+            不会跟上面的 stretched-link 抢点击 */}
+        {points && points.length > 0 && (
+          <ul className="mt-4 space-y-2.5 border-t border-ink-200/60 pt-4">
+            {points.map((p) => (
+              <li key={p} className="flex items-start gap-2 text-sm leading-relaxed text-ink-700">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />
+                <span>{p}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* 子入口: 压在主锚点之上, 自己可点 */}

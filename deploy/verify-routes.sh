@@ -214,6 +214,11 @@ verify_body_contains "/" "container-wide"
 verify_body_not_contains "/" "snap-x"
 verify_body_not_contains "/" "法律文书"
 verify_body_not_contains "/" "案件分析"
+# ⚠ 2026-12-01 第三轮: 用户指出「三件事」里财务模型 / 行业方法论量化两张卡中间空旷,
+#   要补内容 → 页面上补了能力清单。
+#   这两条探针防的是「清单被改版时静默删掉」(卡片又变回空壳, 但没人在意)。
+verify_body_contains "/" "收入驱动线"
+verify_body_contains "/" "DCF 折现"
 # 自绘流程图走 API 路由流式返回(不进 public/, 也不加交付包体积)
 verify_path "/api/labour-guide/chart/chart-01" 200
 # --- 劳动用工问答 API (2026-11-28 新增) ---

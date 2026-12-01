@@ -150,6 +150,25 @@ for needle in "snap-x" "法律文书" "案件分析"; do
 done
 
 echo ""
+echo "▶ 反证: 首页的能力清单被删掉时, 正向探针必须变红"
+# 「三件事」里财务模型 / 行业方法论量化两张卡的能力清单(2026-12-01 第三轮补的)。
+# 正向探针同样可能是恒绿的假守卫(needle 写错 / 文案改了) → 必须证明它会红。
+start_mock nocard
+OUT=$(VERIFY_BASE_URL="http://127.0.0.1:$PORT" bash "$SCRIPT" 2>&1)
+RC=$?
+stop_mock
+if [ "$RC" -eq 1 ]; then pass "exit 1(缺能力清单被判红)"
+else fail "应该是 1, 实际 $RC"; fi
+echo "$OUT" | grep -q "通过 $((EXPECTED - 2)) / 失败 2" \
+  && pass "失败计数是 2(只有那两条能力清单探针)" \
+  || { fail "失败计数不对: $(summary_line "$OUT")"; show_failures "$OUT"; }
+for needle in "收入驱动线" "DCF 折现"; do
+  echo "$OUT" | grep "$needle" | grep -q "✗" \
+    && pass "「$needle」被判红(不是恒绿)" \
+    || { fail "「$needle」没被判红 —— 正向探针是假守卫"; show_failures "$OUT"; }
+done
+
+echo ""
 echo "════════════════════════════════"
 echo "  通过 $PASS / 失败 $FAIL"
 echo "════════════════════════════════"
