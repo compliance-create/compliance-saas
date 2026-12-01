@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { SiteFooter } from '@/components/layout/SiteFooter';
+import ModuleCarousel from '@/components/marketing/ModuleCarousel';
 import { TrackPageView } from '@/components/track/TrackPageView';
 import { TrackedLink } from '@/components/track/TrackedLink';
 import { listIndustries } from '@/lib/industries';
@@ -136,89 +137,61 @@ export default async function HomePage() {
             <p className="mt-3 text-ink-600">为小微企业和个体工商户量身打造 · 点击了解详情</p>
           </div>
 
-          {/* 三个板块: 法律合规(两个子板块 + 左侧竖列的实务库直入口) / 财务模型 / 行业方法论量化
-              法律合规占 2 列 —— 左边一条竖列是「劳动用工实务库」直入口, 右边并排放两个子板块;
-              财务模型与行业方法论量化在右侧一列上下叠放。 */}
-          <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
-            {/* ---------- 法律合规 ---------- */}
-            <div className="card flex flex-col overflow-hidden lg:col-span-2 sm:flex-row">
-              {guide && (
-                // ⚠ 左侧竖列: 实务库的**站内直入口** —— 不用先登录, 点一下就进库。
-                //   窄屏(手机)时自动摊平成一条横条, 宽屏才是竖列。
-                <Link
-                  href="/labour-guide"
-                  className="group flex w-full shrink-0 flex-row items-center gap-4 border-b border-ink-200/60 bg-gradient-to-r from-brand-50 to-paper-100 p-5 hover:from-brand-100 sm:w-28 sm:flex-col sm:justify-center sm:gap-3 sm:border-b-0 sm:border-r sm:bg-gradient-to-b sm:text-center"
-                >
-                  <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-brand-500 text-white shadow-sm">
-                    <BookOpen className="h-5 w-5" />
-                  </span>
-                  <span className="text-xs font-semibold leading-tight text-ink-700 group-hover:text-brand-600">
-                    劳动用工<span className="hidden sm:inline">
-                      <br />
-                    </span>
-                    实务库
-                  </span>
-                  {/* 统计数字只在竖列形态显示 —— 手机上这一行要留给「进入」按钮, 挤不下 */}
-                  <span className="hidden text-[11px] leading-tight text-ink-500 sm:block">
-                    {guide.chapters} 主题
-                    <br />
-                    {guide.charts} 流程图
-                    <br />
-                    {guide.tools} 表单
-                  </span>
-                  <span className="ml-auto inline-flex items-center gap-0.5 text-[11px] font-medium text-brand-600 sm:ml-0">
-                    进入 <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-                  </span>
-                </Link>
-              )}
-
-              <div className="flex flex-1 flex-col p-6">
-                <div className="flex items-center gap-3">
-                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm">
-                    <Scale className="h-5 w-5" />
-                  </span>
-                  <h3 className="text-lg font-semibold text-ink-700">法律合规</h3>
-                </div>
-                <p className="mt-3 text-sm leading-relaxed text-ink-600">
-                  劳动用工与合同两条线并行: 一边查"现在这样用工有没有问题", 一边查"这份合同条款有没有坑"。
-                </p>
-
-                {/* flex-1: 网格行高被右列(财务模型/方法论)撑开时, 两个子板块跟着长满, 不留空白 */}
-                <div className="mt-5 grid flex-1 gap-3 sm:grid-cols-2">
-                  <SubFeature
-                    href="/dashboard/modules/labour"
-                    icon={<Users className="h-4 w-4" />}
-                    title="劳动用工合规"
-                    desc="12 章 79 项通用审核点 + 6 个行业 54 项专属审核点, 按用工全生命周期覆盖, 自动生成高管摘要并量化对年化现金流的扣减。"
-                  />
-                  <SubFeature
-                    href="/dashboard/modules/contract"
-                    icon={<FileSignature className="h-4 w-4" />}
-                    title="合同合规审核"
-                    desc="14 大审核维度, 输出 A4 高管版摘要; 支持下载 docx (修订版 + 清洁版 + 审核报告), 同步法律依据。"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* ---------- 右列: 财务模型 + 行业方法论量化 ---------- */}
-            <div className="flex flex-col gap-6">
-              <FeatureCard
-                href="/dashboard/finance"
-                icon={<Landmark className="h-6 w-6" />}
-                title="财务模型"
-                desc="独立工具 · Excel 导入或手动录入数字, 自动算出毛利率、现金流、偿债能力与未来三年经营推演 —— 把合规风险折算成营收和利润的视角。"
-                accent="from-ink-700 to-ink-900"
-              />
-              <FeatureCard
-                href="/method"
-                icon={<TrendingUp className="h-6 w-6" />}
-                title="行业方法论量化"
-                desc="把每一项风险折算为「占营收比」「占净利比」, 用老板听得懂的话呈现合规价值。"
-                accent="from-ink-700 to-ink-900"
-              />
-            </div>
-          </div>
+          {/* ⚠ 2026-12-01 用户要求: 三个模块改成**横向滚动展示屏** ——
+              一屏一张, 滚到哪张点哪张 → 直接进入使用。
+              (原来「法律合规占 2 列 + 右侧叠两个」的静态网格, 每个模块被压成一小块,
+               入口不明显; 原来法律合规卡左侧那条「劳动用工实务库」竖列直入口也一并删掉 ——
+               下面「劳动用工实务库」深色板块已经有一个完整入口, 不重复占位。) */}
+          <ModuleCarousel
+            slides={[
+              {
+                id: 'legal',
+                eyebrow: '合规审核',
+                title: '法律合规',
+                icon: <Scale className="h-6 w-6" />,
+                href: '/dashboard/modules',
+                cta: '进入合规审核',
+                desc:
+                  '劳动用工与合同两条线并行: 一边查"现在这样用工有没有问题", 一边查"这份合同条款有没有坑"。',
+                extra: (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <SubFeature
+                      href="/dashboard/modules/labour"
+                      icon={<Users className="h-4 w-4" />}
+                      title="劳动用工合规"
+                      desc="12 章 79 项通用审核点 + 6 个行业 54 项专属审核点, 按用工全生命周期覆盖, 自动生成高管摘要并量化对年化现金流的扣减。"
+                    />
+                    <SubFeature
+                      href="/dashboard/modules/contract"
+                      icon={<FileSignature className="h-4 w-4" />}
+                      title="合同合规审核"
+                      desc="14 大审核维度, 输出 A4 高管版摘要; 支持下载 docx (修订版 + 清洁版 + 审核报告), 同步法律依据。"
+                    />
+                  </div>
+                ),
+              },
+              {
+                id: 'finance',
+                eyebrow: '独立工具',
+                title: '财务模型',
+                icon: <Landmark className="h-6 w-6" />,
+                href: '/dashboard/finance',
+                cta: '打开财务模型',
+                desc:
+                  'Excel 导入或手动录入数字, 自动算出毛利率、现金流、偿债能力与未来三年经营推演 —— 把合规风险折算成营收和利润的视角。',
+              },
+              {
+                id: 'method',
+                eyebrow: '方法论',
+                title: '行业方法论量化',
+                icon: <TrendingUp className="h-6 w-6" />,
+                href: '/method',
+                cta: '看方法论',
+                desc:
+                  '把每一项风险折算为「占营收比」「占净利比」, 用老板听得懂的话呈现合规价值。',
+              },
+            ]}
+          />
 
           {/* 第四大功能: 法律文书 (新) */}
           <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-1">
@@ -244,7 +217,11 @@ export default async function HomePage() {
                     做成吸顶后, 用户一路往下翻主题时, 「进入劳动用工实务库」的
                     按钮始终在视野里 —— 这是这个板块当运营钩子的关键。 */}
               <div className="lg:sticky lg:top-8 lg:self-start">
-                <span className="badge-gold">劳动用工实务库</span>
+                {/* ⚠ 2026-12-01 用户要求: 「劳动用工实务库」这几个字太小了 —— 原来的 badge 是 12px 的小胶囊,
+                    在这个深色板块里几乎看不见。这里放大成 20/24px 的标签, 跟下面的大标题拉开层级。 */}
+                <span className="inline-flex items-center rounded-full border border-accent-400/40 bg-accent-400/15 px-5 py-2 text-xl font-semibold tracking-wide text-accent-300 sm:text-2xl">
+                  劳动用工实务库
+                </span>
                 <h2 className="mt-4 text-3xl font-bold sm:text-4xl">
                   按用工全生命周期, <span className="whitespace-nowrap text-gold">直接查</span>
                 </h2>

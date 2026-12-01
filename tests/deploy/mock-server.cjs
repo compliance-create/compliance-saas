@@ -25,13 +25,13 @@ const http = require('http');
 const port = Number(process.argv[2] || 34100);
 const mode = process.argv[3] || 'good';
 
-// 首页正文: 必须含「劳动用工实务库」, 且要有 3 处 /labour-guide 链接
-// (真实首页: 导航栏 / 法律合规左侧竖列 / 深色板块的「进入劳动用工实务库」按钮)
+// 首页正文: 必须含「劳动用工实务库」, 且要有 2 处 /labour-guide 链接
+// (真实首页: 顶部导航 / 深色板块的「进入劳动用工实务库」按钮)
+// ⚠ 2026-12-01: 原来是 3 处 —— 法律合规卡左侧那条竖列直入口按用户要求删了。
 const HOME_BODY = [
   '<html><body>',
   '<h1>众泉咨询 · 劳动用工实务库</h1>',
   '<nav><a href="/labour-guide">劳动用工实务库</a></nav>',
-  '<aside><a href="/labour-guide">劳动用工实务库</a></aside>',
   '<div><a href="/labour-guide">进入劳动用工实务库</a></div>',
   '</body></html>',
 ].join('\n');
