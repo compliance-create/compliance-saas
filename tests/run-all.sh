@@ -54,8 +54,9 @@
 #  4w. 行业上下文守卫    (行业参数跨登录跳转不丢: query→cookie→资料 三级回落, 25 项含 6 条反证)
 #  4x. 统一层守卫        (实务库 37 章 ⇄ 合规清单 27 章/133 项: 法条表 + 交叉映射 + 页面接线 + 真跑读取边界, 40 项含 15 条反证)
 #  4y. 税务依据守卫      (税务清单 20 项依据: 可解析/不得引用废止规范/条款未失效/小微利税率口径/提示词无条号须标注, 12 项含 6 条反证)
+#  4z. 定价口径守卫      (对外承诺 ↔ 实现口径: AI 日配额单一事实源/路由权重/未上线功能不得承诺/科目字典条数, 14 项含 5 条反证)
 #
-# 合计 66 步
+# 合计 67 步
 #
 # 不含公网 E2 (需要 demo 密码, 单独跑):
 #   node tests/e2e/verify-online.cjs <demo密码>
@@ -255,7 +256,7 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4x/66 统一层守卫 (法条表 + 37 章⇄133 项交叉映射 + 页面接线 + 真跑读取边界, 40 项含 15 条反证)"
+  echo "▶ 4x/67 统一层守卫 (法条表 + 37 章⇄133 项交叉映射 + 页面接线 + 真跑读取边界, 40 项含 15 条反证)"
   # ⚠ 同样**不复制到 $OUT**: 它自己会把 src/lib/**.ts 编译到自己的临时目录,
   #   并静态读 5 个接线点的源码 —— 留在仓库里跑最可靠。
   if node "$BASE/unit/unified-layer.test.cjs" "$ROOT"; then
@@ -265,12 +266,22 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4y/66 税务依据守卫 (依据可解析/不得引用废止规范/条款未失效/小微利税率口径/提示词无条号须标注, 12 项含 6 条反证)"
+  echo "▶ 4y/67 税务依据守卫 (依据可解析/不得引用废止规范/条款未失效/小微利税率口径/提示词无条号须标注, 12 项含 6 条反证)"
   # ⚠ 同样**不复制到 $OUT**: 它要编译并 require 真实的 src/lib/**.ts —— 留在仓库里跑最可靠。
   if node "$BASE/unit/tax-basis.test.cjs" "$ROOT"; then
     pass "税务依据守卫"
   else
     fail "税务依据守卫"
+  fi
+
+  echo ""
+  echo "▶ 4z/67 定价口径守卫 (AI 日配额单一事实源/各路由扣点权重/未上线功能不得承诺/科目字典条数, 14 项含 5 条反证)"
+  # ⚠ 同样**不复制到 $OUT**: 它要编译并 require 真实的 src/lib/**.ts, 并且变异反证
+  #   要在临时目录里**再编译一次** —— 留在仓库里跑最可靠。
+  if node "$BASE/unit/pricing-consistency.test.cjs" "$ROOT"; then
+    pass "定价口径守卫"
+  else
+    fail "定价口径守卫"
   fi
 
   echo ""

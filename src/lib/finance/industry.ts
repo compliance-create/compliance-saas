@@ -22,6 +22,9 @@
 // ⚠ 金融业(银行/保险)方法论明确写了「本模型不适用于金融业」,
 //   所以**不作为可选项**, 只在 FINANCE_NOTES 里如实告知。
 // =====================================================
+// 科目条数一律从科目字典本身取(FINANCE_ACCOUNTS.length), 不写死数字 ——
+// 2026-12-01 这里原写着「60 余项」, 实测只有 58 项, 写死的数字必然漂。
+import { FINANCE_ACCOUNTS } from './accounts';
 
 /** 六个可适配的行业 */
 export const FINANCE_INDUSTRY_SLUGS = [
@@ -384,7 +387,7 @@ export const LAYER_REPLACEMENT: LayerReplacement[] = [
     content: '表1 营运资金表 16 个块、表2 长期投融资 12 个块、表2（副）5 个块、表5 3 个块、表9 7 个块',
     action: '按目标公司的科目结构增删块; 每个块内部公式完全复用',
     effort: '中（复制粘贴为主）',
-    platform: '录入科目(科目字典 60 余项, 按五张表分组)',
+    platform: `录入科目(科目字典 ${FINANCE_ACCOUNTS.length} 项, 按五张表分组)`,
   },
   {
     layer: '骨架（不动）',

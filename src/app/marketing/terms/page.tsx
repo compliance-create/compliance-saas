@@ -21,7 +21,7 @@ import {
  */
 const PLAN_TERM_DESC: Record<string, string> = {
   TRIAL_99: '体验包, 全部模块',
-  ANNUAL_3000: '标准年包, 全部模块 + 合规审核 + 文书起草',
+  ANNUAL_3000: '标准年包, 全部模块 + 合规审核 + 要素式诉状',
   ANNUAL_5000: '专业年包, 标准年包全部能力 + 行业方法论量化 + AI 案件分析',
 };
 

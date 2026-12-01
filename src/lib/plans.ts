@@ -8,7 +8,7 @@
 //   ANNUAL_5000  ¥5000  365 天  全模块 + 行业方法论量化 + AI 案件分析 + 优先客服
 //
 // 差异化核心: hasMethodology() 决定能否使用行业方法论量化
-//   ¥3000 档 = 审核清单 + 自动底稿 + 高管摘要 + 文书起草
+//   ¥3000 档 = 审核清单 + 自动底稿 + 高管摘要 + 要素式诉状
 //   ¥5000 档 = ¥3000 全部 + 行业方法论量化 (营收/利润折算) + AI 案件分析
 // =====================================================
 
@@ -78,10 +78,10 @@ const PLAN_CATALOG: Record<PlanCode, Plan> = {
   ANNUAL_3000: {
     code: 'ANNUAL_3000',
     name: '标准年包',
-    tagline: '合规审核 + 文书起草, 全年无忧',
+    tagline: '合规审核 + 要素式诉状, 全年无忧',
     amountCents: 300000,  // 3000 元, env PRICE_ANNUAL_3000_CNY 可覆盖
     durationDays: 365,
-    description: '众泉咨询法商宝典 标准年包 (合规审核 + 文书起草)',
+    description: '众泉咨询法商宝典 标准年包 (合规审核 + 要素式诉状)',
     modules: ['labour', 'contract', 'tax', 'finance'],
     methodology: false,      // ← 核心差异: 不含量化
     aiCaseAnalysis: false,

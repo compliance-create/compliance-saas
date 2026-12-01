@@ -20,7 +20,7 @@ export default async function BillingPage() {
       <div>
         <h1 className="text-2xl font-semibold">订阅与账单</h1>
         <p className="mt-1 text-sm text-slate-600">
-          ¥3000 标准年包提供合规审核与文书起草;¥5000 专业年包额外提供行业方法论量化与AI 案件分析
+          ¥3000 标准年包提供合规审核与要素式诉状;¥5000 专业年包额外提供行业方法论量化与AI 案件分析
         </p>
       </div>
 

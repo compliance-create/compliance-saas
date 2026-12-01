@@ -11,26 +11,20 @@
 //   生产是 PM2 cluster (instances: 'max'), 每个 worker 各有一份内存。
 //   内存计数会被放大 N 倍, 限流形同虚设。数据库才是跨进程一致的。
 //
-// 额度分档 (按套餐):
-//   免费试用 TRIAL      → 20 次/天
-//   体验包 TRIAL_99     → 60 次/天
-//   标准年包 ANNUAL_3000 → 200 次/天
-//   专业年包 ANNUAL_5000 → 500 次/天
-//   管理员 / 超管        → 不限
+// 额度分档 (按套餐) 与权重都放在**单一事实源** ai-quota-limits.ts 里 ——
+// 定价页的文案也从那儿取, 两边不可能再分叉 (2026-12-01)。
+//   免费试用 TRIAL       → 20 点/天
+//   体验包 TRIAL_99      → 60 点/天
+//   标准年包 ANNUAL_3000 → 200 点/天
+//   专业年包 ANNUAL_5000 → 500 点/天
+//   管理员 / 超管         → 不限
 //
 // 权重: 合同审阅 / 案件分析这类长文分析比单次问答贵得多, 按权重扣减
-//       (chat=1, contract-review=3, case-analysis=3)。
+//       (chat=1, legal-generate=2, contract-review=3, case-analysis=3)。
 // =====================================================
 import { prisma } from './prisma';
-import { getPlan, type PlanCode } from './plans';
-
-/** 各套餐的每日 LLM 调用配额 (权重单位) */
-const QUOTA_BY_PLAN: Record<PlanCode, number> = {
-  TRIAL: 20,
-  TRIAL_99: 60,
-  ANNUAL_3000: 200,
-  ANNUAL_5000: 500,
-};
+import { getPlan } from './plans';
+import { AI_DAILY_QUOTA } from './ai-quota-limits';
 
 /** 管理员不限量 */
 const ADMIN_QUOTA = Number.POSITIVE_INFINITY;
@@ -84,7 +78,7 @@ export async function consumeAiQuota(
   }
 
   const plan = getPlan(sub.planCode);
-  const limit = QUOTA_BY_PLAN[plan.code] ?? QUOTA_BY_PLAN.TRIAL;
+  const limit = AI_DAILY_QUOTA[plan.code] ?? AI_DAILY_QUOTA.TRIAL;
 
   const day = today();
 
@@ -138,7 +132,7 @@ export async function getAiQuotaUsage(userId: string): Promise<{
     orderBy: { expiresAt: 'desc' },
     select: { planCode: true },
   });
-  const limit = sub ? (QUOTA_BY_PLAN[getPlan(sub.planCode).code] ?? QUOTA_BY_PLAN.TRIAL) : 0;
+  const limit = sub ? (AI_DAILY_QUOTA[getPlan(sub.planCode).code] ?? AI_DAILY_QUOTA.TRIAL) : 0;
   const used = row?.calls ?? 0;
   return { used, limit, remaining: Math.max(0, limit - used) };
 }

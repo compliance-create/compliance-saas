@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { Check, Minus, Sparkles } from 'lucide-react';
 import { getPlan, listPlans, PLAN_DISPLAY_ORDER, type Plan } from '@/lib/plans';
+import { planFeatures } from '@/lib/pricing-features';
+import { AI_DAILY_QUOTA, AI_QUOTA_WEIGHTS } from '@/lib/ai-quota-limits';
 import { SITE_CONFIG } from '@/lib/site-config';
 import { TrackPageView } from '@/components/track/TrackPageView';
 import { TrackedLink } from '@/components/track/TrackedLink';
@@ -42,7 +44,7 @@ export default function PricingPage() {
         <div className="mt-16">
           <h2 className="text-center text-xl font-semibold">档位差异对照</h2>
           <p className="mt-2 text-center text-sm text-slate-500">
-            核心差异:¥3000 档提供合规审核与文书起草;¥5000 档额外提供行业方法论量化(把风险折算成营收和利润)
+            核心差异:¥3000 档提供合规审核与要素式诉状;¥5000 档额外提供行业方法论量化(把风险折算成营收和利润)
           </p>
 
           <div className="mt-8 overflow-x-auto">
@@ -72,10 +74,29 @@ export default function PricingPage() {
                   plans={ordered}
                   test={() => true}
                 />
+                {/* ⚠ 2026-12-01: 原来这一行是「要素式诉状 + 文书起草」, 对所有档位
+                    打勾。实际是两个东西:
+                    · 要素式诉状 = **已上线**(5 大类模板 → 填空 → /api/legal/generate 出 docx),
+                      全套餐可用(hasModuleAccess: 任一 ACTIVE 订阅 = 全模块)。
+                    · 文书起草 = **未上线**(/dashboard/legal/draft 还是「即将上线」占位页;
+                      /dashboard/legal 里那张卡片链向 case-analysis?preset=loan,
+                      而那个页面根本不读 preset 参数 —— 是条死链)。
+                    捆在一起打勾 = 对未上线的功能做了承诺。所以拆成两行, 未上线的
+                    如实标「即将上线」。 */}
                 <Row
-                  label="要素式诉状 + 文书起草"
+                  label="要素式诉状(按要素填空生成起诉状/答辩状等文书)"
                   plans={ordered}
                   test={() => true}
+                />
+                <Row
+                  label="文书起草(自由描述生成合同 / 函件 / 协议等任意类型文书)"
+                  plans={ordered}
+                  test={() => 'soon'}
+                />
+                <ValueRow
+                  label="AI 每日额度"
+                  plans={ordered}
+                  value={(p) => `${AI_DAILY_QUOTA[p.code]} 点`}
                 />
                 <Row
                   label="AI 合同审阅(上传 docx/pdf, 出批注版 Word)"
@@ -112,6 +133,16 @@ export default function PricingPage() {
               </tbody>
             </table>
           </div>
+
+          {/* ⚠ 2026-12-01: 「AI 每日额度」是**点数**不是次数 —— 一次合同审阅
+              要扣 3 点, 一次问答只扣 1 点。不解释清楚, 用户会以为
+              「60 点 = 60 次合同审阅」。权重直接取事实源, 不写死。 */}
+          <p className="mt-4 text-center text-xs text-slate-400">
+            AI 额度按功能计点: 问答 / 审核点解读 / 报告摘要各 {AI_QUOTA_WEIGHTS.chat} 点,
+            法律文书生成 {AI_QUOTA_WEIGHTS['legal-generate']} 点,
+            合同审阅与案件分析各 {AI_QUOTA_WEIGHTS['contract-review']} 点;
+            额度按账号计, 每日 0 点自动重置。
+          </p>
         </div>
 
         <p className="mt-10 text-center text-sm text-slate-500">
@@ -139,34 +170,11 @@ export default function PricingPage() {
 function PlanCard({ plan }: { plan: Plan }) {
   const period = plan.durationDays === 365 ? '/ 年' : ` / ${plan.durationDays} 天`;
   const price = plan.amountCents === 0 ? '¥0' : `¥${(plan.amountCents / 100).toLocaleString()}`;
-  const features =
-    plan.code === 'TRIAL'
-      ? ['全模块审核功能', 'docx 底稿 + 高管摘要', '要素式诉状 + 文书起草', 'AI 合同审阅(出批注版 Word)']
-      : plan.code === 'TRIAL_99'
-        ? [
-            '全模块无限次审核',
-            'docx 底稿 + 高管摘要',
-            '要素式诉状 + 文书起草',
-            'AI 合同审阅(出批注版 Word)',
-            '到期可抵扣升级年包',
-          ]
-        : plan.code === 'ANNUAL_3000'
-          ? [
-              '全模块无限次审核',
-              'docx 底稿 + 高管摘要',
-              '要素式诉状 + 文书起草',
-              'AI 合同审阅(出批注版 Word)',
-              '持续更新的审核清单',
-              '7×12 客服支持',
-            ]
-          : [
-              '¥3000 档全部功能',
-              '行业方法论量化服务',
-              '风险 → 营收 / 利润占比',
-              'AI 案件分析 + 参考案例',
-              '优先客服 7×24 响应',
-              '企业定制方案支持',
-            ];
+  // ⚠ 2026-12-01: 权益清单挪到 src/lib/pricing-features.ts —— 页面与守卫共用同一份,
+  //   守卫才能「编译后真跑」直接检查印出去的字。原来的写法:
+  //   · 「全模块无限次审核」是**假话**(AI 按日限配额), 已改成只讲范围 + 单列配额;
+  //   · 「要素式诉状 + 文书起草」捆在一起打勾, 但文书起草没上线, 已拆开。
+  const features = planFeatures(plan.code);
 
   const cta = plan.code === 'TRIAL' ? '立即注册' : '立即订阅';
   const href = plan.code === 'TRIAL' ? '/register' : '/login';
@@ -226,6 +234,18 @@ function PlanCard({ plan }: { plan: Plan }) {
   );
 }
 
+/**
+ * 对照表的一行。
+ *
+ * test 返回三种状态:
+ *   true        → 有这个权益(打勾)
+ *   false       → 没有(横杠)
+ *   'soon'      → **还没上线**(标「即将上线」)
+ *
+ * ⚠ 'soon' 是 2026-12-01 加的第三态: 未上线的功能不能打勾(虚假宣传),
+ *   也不该用横杠装作"没这回事"(用户在 dashboard 里能看见「即将上线」徽标),
+ *   如实标出来最省事。
+ */
 function Row({
   label,
   plans,
@@ -234,7 +254,7 @@ function Row({
 }: {
   label: string;
   plans: Plan[];
-  test: (p: Plan) => boolean;
+  test: (p: Plan) => boolean | 'soon';
   highlight?: boolean;
 }) {
   return (
@@ -243,10 +263,14 @@ function Row({
         {label}
       </td>
       {plans.map((p) => {
-        const ok = test(p);
+        const state = test(p);
         return (
           <td key={p.code} className="py-3 px-4 text-center">
-            {ok ? (
+            {state === 'soon' ? (
+              <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+                即将上线
+              </span>
+            ) : state ? (
               <Check className="h-4 w-4 mx-auto text-brand-600" />
             ) : (
               <Minus className="h-4 w-4 mx-auto text-slate-300" />
@@ -254,6 +278,28 @@ function Row({
           </td>
         );
       })}
+    </tr>
+  );
+}
+
+/** 对照表的一行, 单元格是**文字**而不是勾叉(如「AI 每日额度」) */
+function ValueRow({
+  label,
+  plans,
+  value,
+}: {
+  label: string;
+  plans: Plan[];
+  value: (p: Plan) => string;
+}) {
+  return (
+    <tr className="border-b border-slate-100">
+      <td className="py-3 px-4 font-medium text-slate-700">{label}</td>
+      {plans.map((p) => (
+        <td key={p.code} className="py-3 px-4 text-center text-slate-700">
+          {value(p)}
+        </td>
+      ))}
     </tr>
   );
 }

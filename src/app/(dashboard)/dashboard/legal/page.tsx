@@ -156,8 +156,13 @@ export default async function LegalHubPage() {
             </div>
           </Link>
 
+          {/* ⚠ 2026-12-01: 原来这张卡片链向 /dashboard/legal/case-analysis?preset=loan,
+              文案说「自由描述需求, AI 起草任意类型法律文书」——
+              但 case-analysis 页**根本不读 preset 参数**(它只有「AI 案件分析」一个功能),
+              点了进去得到的是案件分析, 不是起草。而且起草功能本身还没上线。
+              现在指向真正承载该功能的占位页(标注「即将上线」), 兑现文案。 */}
           <Link
-            href="/dashboard/legal/case-analysis?preset=loan"
+            href="/dashboard/legal/draft"
             className="card p-5 hover:shadow-md transition-shadow group"
           >
             <div className="flex items-start gap-4">
@@ -167,7 +172,7 @@ export default async function LegalHubPage() {
               <div className="flex-1">
                 <h3 className="text-lg font-semibold">文书起草</h3>
                 <p className="mt-1 text-sm text-slate-600">
-                  自由描述需求, AI 起草任意类型法律文书 (合同 / 函件 / 协议)
+                  即将上线 · 上线后可自由描述需求, AI 起草任意类型法律文书 (合同 / 函件 / 协议)
                 </p>
               </div>
             </div>
