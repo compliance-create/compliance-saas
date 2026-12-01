@@ -28,7 +28,12 @@ set -u
 BASE="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRIPT="$BASE/deploy/verify-routes.sh"
 MOCK="$BASE/tests/deploy/mock-server.cjs"
-PORT=${PORT:-34117}
+# ⚠ 端口按**进程 PID 派生**, 不写死:
+#   写死 34117 时, 并发跑两遍(比如全套件跑到一半, 又单独跑一次这个测试)
+#   两个假服务器抢同一个端口 → 后起的 EADDRINUSE 起不来 →
+#   探针打到了**另一个**服务器上 → 结果被污染, 报出来的红不是代码的锅。
+#   2026-12-01 实测踩到过一次。
+PORT=${PORT:-$((34000 + ($$ % 1000)))}
 
 PASS=0
 FAIL=0
@@ -53,9 +58,10 @@ summary_line() {
 }
 
 # 期望的探针条数**从脚本自己推导**, 不写死数字:
-#   verify_path / verify_post / verify_body_contains / verify_body_min_count 的调用行。
+#   verify_path / verify_post / verify_body_contains / verify_body_min_count
+#   / verify_body_not_contains 的调用行。
 #   (函数定义 `verify_path() {` 不会匹配 —— 名字后面要求是空白, 不是左括号)
-EXPECTED=$(grep -cE '^[[:space:]]*verify_(path|post|body_contains|body_min_count)[[:space:]]' "$SCRIPT")
+EXPECTED=$(grep -cE '^[[:space:]]*verify_(path|post|body_contains|body_min_count|body_not_contains)[[:space:]]' "$SCRIPT")
 # 末尾那条 POST /api/track 是内联 curl, 不走 verify_* 函数, 单独 +1
 EXPECTED=$((EXPECTED + 1))
 if [ "$EXPECTED" -lt 2 ]; then
@@ -107,6 +113,41 @@ echo "$OUT" | grep -q "通过 $((EXPECTED - 1)) / 失败 1" \
   || { fail "失败计数不对: $(summary_line "$OUT")"; show_failures "$OUT"; }
 # ✗ 前后有 ANSI 颜色码, 所以不能直接 grep "✗ /cases" —— 抓那一行再单独找标记
 echo "$OUT" | grep "/cases" | grep -q "✗" && pass "用的是 ✗ 标记(不是恒真通过)" || fail "没看到 ✗ 标记"
+
+echo ""
+echo "▶ 反证: 首页回到改版前(带 snap-x 轮播 + 法律文书)时, 反向探针必须变红"
+# 这组是**反向探针自己的反证**。2026-12-01 第二轮加了两条 verify_body_not_contains:
+#   「首页不能再有 snap-x」「首页不能再有法律文书/案件分析」。
+# 反向探针是最容易变成**恒绿假守卫**的一类(needle 拼错、或函数没被调用),
+# 所以必须证明: 把被禁的东西放回去, 它真的会红。
+start_mock oldhome
+OUT=$(VERIFY_BASE_URL="http://127.0.0.1:$PORT" bash "$SCRIPT" 2>&1)
+RC=$?
+stop_mock
+if [ "$RC" -eq 1 ]; then pass "exit 1(旧首页被判红)"
+else fail "应该是 1, 实际 $RC"; fi
+
+# 失败数必须正好是 3: snap-x / 法律文书 / 案件分析 这三条反向探针
+echo "$OUT" | grep -q "通过 $((EXPECTED - 3)) / 失败 3" \
+  && pass "失败计数是 3(只有那三条反向探针)" \
+  || { fail "失败计数不对: $(summary_line "$OUT")"; show_failures "$OUT"; }
+for needle in "snap-x" "法律文书" "案件分析"; do
+  echo "$OUT" | grep "$needle" | grep -q "✗" \
+    && pass "「$needle」被判红(不是恒绿)" \
+    || { fail "「$needle」没被判红 —— 反向探针是假守卫"; show_failures "$OUT"; }
+done
+# 对照组: 正常首页下, 这三条反向探针必须是绿的(否则就是反向探针自己写坏了)。
+# ⚠ 这里刻意**不断言整个脚本 exit 0** —— 那样的话, 谁往脚本里加一条别的探针、
+#   或别处坏了, 这个对照组就会跟着变红, 反过来掩盖"反向探针写坏了"这件事。
+#   这里只验它该验的那三条。
+start_mock good
+OUT=$(VERIFY_BASE_URL="http://127.0.0.1:$PORT" bash "$SCRIPT" 2>&1)
+stop_mock
+for needle in "snap-x" "法律文书" "案件分析"; do
+  echo "$OUT" | grep "$needle" | grep -q "✗" \
+    && fail "对照组: 正常首页里「$needle」被判红 —— 反向探针自己写坏了" \
+    || pass "对照组: 正常首页里「$needle」是绿的"
+done
 
 echo ""
 echo "════════════════════════════════"

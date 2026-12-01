@@ -17,6 +17,13 @@
     @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
   }
 
+  /* 首页专用宽容器 (2026-12-01 用户要求: 首页左右留白太多, 内容被夹在中间很难看)。
+     ⚠ 只有**首页**用它 —— 其它页面(登录/定价/条款)继续用 container-narrow:
+       那边的内容本身是窄的, 拉太宽反而一行字太长, 不好读。 */
+  .container-wide {
+    @apply mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-8;
+  }
+
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition disabled:opacity-50 disabled:pointer-events-none;
   }
