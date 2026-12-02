@@ -1,3 +1,4 @@
+// citation-numeral-exempt: SAMPLE_CONTRACT 里的「第一条…第七条」是**示例合同自己的条款编号**, 不是法条条号 —— 合同条款本来就写「第一条 标的」, 改成「第1条」反而不像真合同。
 'use client';
 import { useRef, useState } from 'react';
 import Link from 'next/link';

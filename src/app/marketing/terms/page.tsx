@@ -1,3 +1,4 @@
+// citation-numeral-exempt: 「本协议第三条」指的是**本站服务条款自己的编号**(页内小节用「一、」「二、」…「九、」), 不是法条条号 —— 跟页内写法保持一致才读得通。
 import Link from 'next/link';
 import { Scale, ArrowLeft } from 'lucide-react';
 import { SiteFooter } from '@/components/layout/SiteFooter';

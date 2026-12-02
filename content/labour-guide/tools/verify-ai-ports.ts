@@ -112,7 +112,7 @@ console.log('\n=== 2. 反证: validate 必须能判红 ===');
       answer: '招聘广告通常被视为要约邀请,本身不具有法律约束力;但不得发布虚假或歧视性内容。',
       sourceIds: [qaCtx.allowedSourceIds[0]],
       citations: [],
-      legalBasis: ['《就业促进法》第二十七条'],
+      legalBasis: ['《就业促进法》第27条'],
       relatedToolIds: [],
       relatedChartIds: [],
       disclaimer: '不构成个案法律意见',

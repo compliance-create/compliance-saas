@@ -59,6 +59,26 @@ function normalizeCitations(list) {
   return (list || []).map(normalizeCitation).filter(Boolean);
 }
 
+// ⚠ 2026-12-02: 散文里的条号也要归一。
+//   原来只归一了 legalBasis / articles / invalidArticles 这些**数组**,
+//   于是「其中第五条已标注失效」这类写在 point / issue / action 里的条号漏网 ——
+//   而 point 是直接印在公开页(/labour-guide/<章>)上的, 客户看到的就是「第五条」。
+//   数组专用的「第7条、第8条」→「第7、8条」收拢对散文不合适, 所以散文只做数字替换。
+function normalizeNumeralInText(s) {
+  return String(s ?? '').replace(/第([零〇一二两三四五六七八九十百千万\d]+)条/g, (_m, num) => `第${cn2num(num)}条`);
+}
+
+/** 把对象里的字符串字段与字符串数组字段都做一次条号数字替换 */
+function normalizeTextFields(obj) {
+  if (!obj || typeof obj !== 'object') return;
+  for (const [k, v] of Object.entries(obj)) {
+    if (typeof v === 'string') obj[k] = normalizeNumeralInText(v);
+    else if (Array.isArray(v) && v.every((x) => typeof x === 'string')) {
+      obj[k] = v.map(normalizeNumeralInText);
+    }
+  }
+}
+
 // ---- 1. 收集各篇撰写结果 ----
 const partFiles = fs
   .readdirSync(SRC_DIR)
@@ -145,6 +165,13 @@ for (const l of laws) {
     l.invalidArticles = normalizeCitations(l.invalidArticles);
   }
 }
+// ---- 1c-3. 散文里的条号同样归一(2026-12-02) ----
+// ⚠ point / issue / action / summary 这些自由文本是**直接印给客户看**的,
+//   只归一数组会漏掉它们(实测: 公开页 /labour-guide/p4c6 印着「第七条」)。
+for (const c of chapters) normalizeTextFields(c);
+for (const t of tools) normalizeTextFields(t);
+for (const r of risks) normalizeTextFields(r);
+for (const l of laws) normalizeTextFields(l);
 
 // ---- 2. 图表: 只收重绘版, 并指向自绘 SVG ----
 const redrawn = read(path.join(ROOT, 'data', 'charts-redrawn.json'));
@@ -192,8 +219,21 @@ const dataset = {
   laws,
 };
 
-fs.writeFileSync(OUT, JSON.stringify(dataset, null, 2), 'utf8');
+// ---- 4. 出厂自检: 产物里不许再出现中文条号 ----
+// ⚠ 守卫的同一口径(见 tests/unit/citation-numeral.test.cjs)。
+//   脚本自检 + 仓库守卫两道, 任何一道都能拦住「中文条号漏到页面上」。
+const serialized = JSON.stringify(dataset, null, 2);
+const cnHits = [...new Set(serialized.match(/第[零〇一二两三四五六七八九十百千万]+条/g) || [])];
+if (cnHits.length) {
+  console.error('✗ 产物里还有中文条号: ' + cnHits.join(' '));
+  console.error('  展示层是公开页面的唯一数据源 —— 中文条号会直接印给客户。');
+  console.error('  修法: 在 data/site-safe/part-N.json 里把条号改成阿拉伯, 或让 normalizeTextFields 覆盖到那个字段。');
+  process.exit(1);
+}
+
+fs.writeFileSync(OUT, serialized, 'utf8');
 console.log('✓ 展示层数据集 -> datasets/5-site-safe.json');
+console.log('  (条号出厂自检: 产物里没有中文条号 ✓)');
 console.log(
   `  章节 ${chapters.length} / 范本 ${tools.length} / 图表 ${charts.length} / 风险 ${risks.length} / 法条 ${laws.length}`,
 );
