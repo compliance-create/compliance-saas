@@ -713,11 +713,13 @@ const MUTATIONS = [
   },
   {
     label: '印花税运输合同改回 0.05%',
-    pairs: [["cargo_transport: { rate: 0.0003, label: '运输合同' },", "cargo_transport: { rate: 0.0005, label: '运输合同' },"]],
+    // ⚠ 2026-12-02: 税率表搬到了导出的 STAMP_DUTY_RATES(单一事实源), 锚点跟着搬。
+    pairs: [["cargo_transport: { rate: 0.0003, label: '运输合同', rateLabel: '万分之三' },", "cargo_transport: { rate: 0.0005, label: '运输合同', rateLabel: '万分之五' },"]],
   },
   {
     label: '资产总额门槛改回 5000 万的 10 倍',
-    pairs: [['const ASSETS_LIMIT = 5_000_000_000;', 'const ASSETS_LIMIT = 50_000_000_000;']],
+    // ⚠ 2026-12-02: 门槛改成取导出的 MICRO_LIMITS(单一事实源), 锚点跟着搬。
+    pairs: [['totalAssetsCents: 5_000_000_000,', 'totalAssetsCents: 50_000_000_000,']],
   },
   {
     label: '把印花税"1 元以下归零"改回旧的"不足 1 角免征"',

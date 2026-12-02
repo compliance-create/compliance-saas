@@ -164,7 +164,6 @@ function CitCalc() {
   const [taxableIncomeYuan, setTaxableIncomeYuan] = useState('');
   const [headcount, setHeadcount] = useState('');
   const [totalAssetsYuan, setTotalAssetsYuan] = useState('');
-  const [industry, setIndustry] = useState('');
 
   const incomeCents = taxableIncomeYuan ? Math.round(parseFloat(taxableIncomeYuan) * 100) : undefined;
   const assetsCents = totalAssetsYuan ? Math.round(parseFloat(totalAssetsYuan) * 100) : undefined;
@@ -176,7 +175,6 @@ function CitCalc() {
           annual_taxable_income_cents: incomeCents,
           headcount: hc,
           total_assets_cents: assetsCents,
-          industry,
         })
       : null;
 
@@ -212,15 +210,16 @@ function CitCalc() {
               onChange={(e) => setTotalAssetsYuan(e.target.value)}
             />
           </Field>
-          <Field label="行业 (选填, 含「金融/房地产/建筑/娱乐」则不享优惠)">
-            <input
-              type="text"
-              className="input"
-              placeholder="如 科技服务 / 餐饮"
-              value={industry}
-              onChange={(e) => setIndustry(e.target.value)}
-            />
-          </Field>
+          {/* ⚠ 2026-12-02: 原来这里是一个「行业」输入框, 标签写着
+              「含『金融/房地产/建筑/娱乐』则不享优惠」——
+              **那份清单是平台自己编的**: 优惠公告只写「从事国家非限制和禁止行业」,
+              并未列举任何行业。而房地产企业只要满足三条件**是可以**享受优惠的,
+              平台一句话可能让客户多缴税。
+              现在平台不判定行业, 如实写明「需自行核对目录」。 */}
+          <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+            ⚠ 行业限制: 优惠公告**未列举具体行业**, 平台不代为判定 ——
+            请自行核对国家限制和禁止行业目录。若企业属于限制或禁止行业, 不享受本优惠。
+          </div>
         </div>
       </div>
 

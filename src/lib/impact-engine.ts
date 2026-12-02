@@ -10,6 +10,18 @@
 // 为后期新模块(税法/数据合规)预留: 只要新增 impactRule 注册即可
 // =====================================================
 
+// ⚠ 税务规则的税率/门槛一律取自 tax-engine.ts —— **单一事实源**。
+//   两处各写一份数字, 迟早分叉(印花税运输合同 0.05% vs 0.03% 就是这么来的)。
+import {
+  calcStampDuty,
+  VAT_THRESHOLD_MONTHLY_CENTS,
+  VAT_SMALL_SCALE_REDUCED_RATE,
+  MICRO_ACTUAL_RATE,
+  MICRO_LIMITS,
+  CIT_STATUTORY_RATE,
+  STAMP_DUTY_RATES,
+} from './tax-engine';
+
 export type IndustryAssumption = {
   revenueCents: number; // 年营收
   grossMargin: number; // 0~1
@@ -106,6 +118,19 @@ export type ImpactRule = {
    *   改造前后的金额口径完全一致。
    */
   qualitative?: boolean;
+  /**
+   * 法定金额 —— **不套用风险等级折算系数**(2026-12-02, 第十九版)
+   *
+   * ⚠ 为什么需要这个标记:
+   *   computeImpact 默认对非定性规则套「风险等级系数」(HIGH 全额 / MID 半额 / LOW 四分之一)。
+   *   那是劳动/合同的「敞口 × 发生概率」折算 —— 但税务算的是**法定应纳税额**:
+   *   印花税 10 万元 × 0.03% = ¥30, 客户要么贴 ¥30, 要么一分不贴,
+   *   **不存在「按风险等级打五折」这回事**。
+   *   套上系数后报告金额印成 ¥15, 而同一行文案还写着「应贴花 ¥30」——
+   *   **金额与文案自相矛盾**, 等于告诉客户「少贴一半也是合规的」。
+   *   → 税务的 5 条定量规则一律标 statutoryAmount: 不折算, 文案也不追加「风险等级 … 系数」。
+   */
+  statutoryAmount?: boolean;
   /**
    * 本规则读取的输入(answer 里的键) —— **给守卫用的元数据**(2026-12-01, 第十八版)
    *
@@ -537,11 +562,289 @@ export const contractImpactRules: ImpactRule[] = [
 ];
 
 // =====================================================
+// 税务合规模块的量化规则 (第 2 步 · 建表归一, 2026-12-02)
+// =====================================================
+//
+// ⚠⚠⚠ 2026-12-02 之前的现状(实测, 不是推测):
+//   税务模块 20 项在规则表里**一条规则都没有** ——
+//     · 6 个 impactKey(vat_exemption_check / small_micro_check / cit_actual_rate /
+//       stamp_duty_purchase_sale / stamp_duty_loan / stamp_duty_others)是**悬空引用**
+//       (getRule 返回 null);
+//     · 另外 14 项根本没挂 impactKey。
+//   → 20/20 全部落进 computeImpact 的兜底公式(净利 × 0.5%/0.1%/0.02%),
+//     报告里印的是「按风险等级粗估(未配置具体量化公式)」。
+//   也就是说: **tax-engine.ts 里那三个真计算器从来没接进审核报告** ——
+//   税务模块明明是最能算清的模块(税率、门槛都是法定数字), 印出来的却是兜底粗估。
+//
+// ⚠ 敞口口径(税务与劳动/合同的关键区别, 别照抄):
+//   劳动/合同算的是「若这笔损失发生, 客户要赔多少」—— 敞口客观存在, 与是否被查无关。
+//   税务算的是「**该交的税**」—— 客户合规经营时这笔钱**本来就要交**,
+//   它是成本, 不是敞口。若直接把它印成「合规损失」, 等于告诉合规客户"你亏了这么多"。
+//   所以税务的口径是:
+//     · **只有审核人判定为「不合规」时才计敞口**(answer.compliant === false);
+//     · 判定为合规、或未判定 → 金额恒为 0。
+//   (AuditRunner 对未填写的项默认提交 compliant: true, 所以没做的税务审核不产生金额。)
+//
+// ⚠ 每类只估一次钱(与合同模块同一条纪律):
+//   小微利「资格判定」与「实际税率」指向**同一笔税** → 资格判定挂定性规则(恒 0),
+//   金额由「实际税率判定」单点承载, 绝不重复计。
+//
+// ⚠ 税率与门槛一律取 tax-engine.ts 导出的常量 —— 单一事实源,
+//   两处各写一份数字, 迟早分叉(印花税运输合同 0.05% vs 0.03% 就是这么来的)。
+
+const TAX_VAT_DEFAULTS = { monthly_sales_cents: 0 };
+const TAX_CIT_DEFAULTS = { annual_taxable_income_cents: 0 };
+const TAX_STAMP_DEFAULTS = { contract_amount_cents: 0 };
+
+export const taxImpactRules: ImpactRule[] = [
+  {
+    key: 'tax_qualitative',
+    module: 'tax',
+    description: '税务合规风险识别项(定性), 未配置量化公式, 不计入金额估算',
+    formula: '不折算金额 —— 税务风险识别项, 金额以专项评估/实际发生额为准',
+    qualitative: true,
+    compute: () => ({
+      impactCents: 0,
+      narrative: '税务合规风险识别项(定性), 未配置量化公式, 不计入金额估算',
+    }),
+  },
+  {
+    key: 'small_micro_check',
+    module: 'tax',
+    description: '小型微利企业资格判定(定性) —— 三项条件是否符合, 不折算金额',
+    formula:
+      '定性识别项 —— 不折算金额。资格判定与税率测算指向**同一笔税**, 由「实际税率判定」单点承载, 避免重复计同一笔税款',
+    qualitative: true,
+    compute: () => ({
+      impactCents: 0,
+      narrative:
+        '小型微利企业资格判定项(定性, 不折算金额): 三项条件(年应纳税所得额≤300万 / 从业人数≤300 / 资产总额≤5000万)是否符合; 金额由「实际税率判定」承载, 避免重复计同一笔税',
+    }),
+  },
+  {
+    key: 'vat_exemption_check',
+    module: 'tax',
+    // 法定应纳税额: 不按风险等级折算(见 ImpactRule.statutoryAmount)
+    statutoryAmount: true,
+    description:
+      '增值税起征点与减按征收率适用不合规造成的少缴税款(《增值税法》第23条; 3% 减按 1% 见财政部 税务总局公告2026年第10号)',
+    formula:
+      'impact = 月均销售额 × 减按后征收率 1%  [月均销售额: 按季申报的填「季度销售额 ÷ 3」; 纳税人类型: 一般纳税人按适用税率, 平台不测算; 3% 征收率减按 1%, 政策期 2026-01-01 至 2027-12-31; 未达 10 万元起征点免征、不计敞口; 仅在审核判定为不合规时计; 法定应纳税额, 不按风险等级折算]',
+    inputs: [
+      { key: 'monthly_sales_cents', label: '月均销售额', base: true },
+      { key: 'taxpayer_type', label: '纳税人类型' },
+    ],
+    defaults: TAX_VAT_DEFAULTS,
+    compute: ({ answer }) => {
+      if (answer.compliant !== false) {
+        return {
+          impactCents: 0,
+          narrative:
+            '增值税起征点与减按征收率适用: 审核判定为合规/未判定, 不计敞口(合规经营该交的税是成本, 不是损失)',
+        };
+      }
+      const monthly = Number(answer.monthly_sales_cents ?? TAX_VAT_DEFAULTS.monthly_sales_cents);
+      if (!monthly) {
+        return {
+          impactCents: 0,
+          narrative: '增值税起征点与减按征收率适用: 未填写月均销售额, 未估算金额',
+        };
+      }
+      if (answer.taxpayer_type === 'general') {
+        return {
+          impactCents: 0,
+          narrative:
+            '一般纳税人按适用税率(13%/9%/6%)纳税, 平台不测算其少缴额; 请按实际适用税率自行核对',
+        };
+      }
+      if (monthly < VAT_THRESHOLD_MONTHLY_CENTS) {
+        return {
+          impactCents: 0,
+          narrative: `月均销售额 ${yuan(monthly)} 未达 10 万元起征点, 免征增值税, 无少缴税款`,
+        };
+      }
+      const impact = Math.round(monthly * VAT_SMALL_SCALE_REDUCED_RATE);
+      return {
+        impactCents: impact,
+        narrative: `月均销售额 ${yuan(monthly)} 已达 10 万元起征点, 3% 征收率减按 1%(政策期 2026-01-01 至 2027-12-31), 未按期申报的应纳增值税 ${yuan(impact)}(未计滞纳金与罚款)`,
+      };
+    },
+  },
+  {
+    key: 'cit_actual_rate',
+    module: 'tax',
+    // 法定应纳税额: 不按风险等级折算(见 ImpactRule.statutoryAmount)
+    statutoryAmount: true,
+    description:
+      '符合小型微利企业条件却未享受优惠造成的税负差额(法定税率 25% 与实际税负 5% 之差)',
+    formula:
+      'impact = 年应纳税所得额 × 20%  [年应纳税所得额 / 从业人数 / 资产总额 三项同时满足才测算(法定税率 25% 与小微利实际税负 5% 之差); 按填报数据不满足三项条件时不测算; **缺少从业人数或资产总额数据时无法判定**, 同样不测算; 仅在审核判定为不合规时计; 法定应纳税额, 不按风险等级折算]',
+    inputs: [
+      { key: 'annual_taxable_income_cents', label: '年应纳税所得额', base: true },
+      { key: 'headcount', label: '从业人数' },
+      { key: 'total_assets_cents', label: '资产总额' },
+    ],
+    defaults: TAX_CIT_DEFAULTS,
+    compute: ({ answer }) => {
+      if (answer.compliant !== false) {
+        return {
+          impactCents: 0,
+          narrative:
+            '小型微利企业实际税率: 审核判定为合规/未判定, 不计敞口(合规经营该交的税是成本, 不是损失)',
+        };
+      }
+      const income = Number(
+        answer.annual_taxable_income_cents ?? TAX_CIT_DEFAULTS.annual_taxable_income_cents,
+      );
+      if (!income) {
+        return {
+          impactCents: 0,
+          narrative: '小型微利企业实际税率: 未填写年应纳税所得额, 未估算金额',
+        };
+      }
+      const headcount = Number(answer.headcount);
+      const assets = Number(answer.total_assets_cents);
+      // ⚠ 2026-12-02(第十九版): **「没填」不等于「不满足」**。
+      //   原实现里 `NaN <= 5000万` 是 false → 资产总额那一栏空着, 报告就印
+      //   「按填报数据**不满足**小型微利企业三项条件」—— 客户会以为自己不符合小微利,
+      //   实际只是那一栏没填(表单的 number 输入框被清空时存的是 0, 没碰过则是 undefined)。
+      //   → 缺数据就说「**无法判定**」; 填了且确实超过阈值才说「不满足」。
+      const missing: string[] = [];
+      if (!Number.isFinite(headcount) || headcount <= 0) missing.push('从业人数');
+      if (!Number.isFinite(assets) || assets <= 0) missing.push('资产总额');
+      if (missing.length) {
+        return {
+          impactCents: 0,
+          narrative: `小型微利企业实际税率: 缺少${missing.join('、')}数据, 无法判定是否满足三项条件, 不测算税负差额(需按实际适用税率与优惠资格自行核对; 行业限制请自行核对国家限制和禁止行业目录)`,
+        };
+      }
+      const qualifies =
+        income <= MICRO_LIMITS.annualTaxableIncomeCents &&
+        headcount <= MICRO_LIMITS.headcount &&
+        assets <= MICRO_LIMITS.totalAssetsCents;
+      if (!qualifies) {
+        return {
+          impactCents: 0,
+          narrative:
+            '按填报数据不满足小型微利企业三项条件, 平台不测算税负差额(需按实际适用税率与优惠资格核对; 行业限制请自行核对国家限制和禁止行业目录)',
+        };
+      }
+      const gap = CIT_STATUTORY_RATE - MICRO_ACTUAL_RATE;
+      const impact = Math.round(income * gap);
+      return {
+        impactCents: impact,
+        narrative: `年应纳税所得额 ${yuan(income)} × 税率差 ${gap * 100}%(法定 25% 与小微利实际 5% 之差); 行业限制需自行核对国家限制和禁止行业目录`,
+      };
+    },
+  },
+  {
+    key: 'stamp_duty_purchase_sale',
+    module: 'tax',
+    // 法定应纳税额: 不按风险等级折算(见 ImpactRule.statutoryAmount)
+    statutoryAmount: true,
+    description: '购销合同未按规定贴花造成的漏缴印花税(《印花税法》第4条、第5条、第8条)',
+    formula:
+      'impact = 合同金额 × 万分之三(0.03%)  [据实计税; 合同列明增值税税额的按不含税金额计税(《印花税法》第5条); 仅在审核判定为不合规时计; 法定应纳税额, 不按风险等级折算]',
+    inputs: [{ key: 'contract_amount_cents', label: '合同金额', base: true }],
+    defaults: TAX_STAMP_DEFAULTS,
+    compute: ({ answer }) => {
+      if (answer.compliant !== false) {
+        return {
+          impactCents: 0,
+          narrative: '购销合同印花税: 审核判定为合规/未判定, 不计敞口',
+        };
+      }
+      const amount = Number(answer.contract_amount_cents ?? TAX_STAMP_DEFAULTS.contract_amount_cents);
+      if (!amount) {
+        return { impactCents: 0, narrative: '购销合同印花税: 未填写合同金额, 未估算金额' };
+      }
+      const r = calcStampDuty({ contract_type: 'purchase_sale', contract_amount_cents: amount });
+      if ('error' in r) return { impactCents: 0, narrative: '购销合同印花税: 未知合同类型, 未估算金额' };
+      return {
+        impactCents: r.tax_cents,
+        narrative: `合同金额 ${yuan(amount)} × 购销合同 ${r.rate_label}(${STAMP_DUTY_RATES.purchase_sale.rateLabel}) = 应贴花 ${yuan(r.tax_cents)}(据实计税; 合同列明增值税税额的按不含税金额计税)`,
+      };
+    },
+  },
+  {
+    key: 'stamp_duty_loan',
+    module: 'tax',
+    // 法定应纳税额: 不按风险等级折算(见 ImpactRule.statutoryAmount)
+    statutoryAmount: true,
+    description: '借款合同未按规定贴花造成的漏缴印花税(《印花税法》第4条、第8条、第12条)',
+    formula:
+      'impact = 合同金额 × 万分之零点五(0.005%)  [据实计税; 银行业金融机构与其他单位或个人订立的借款合同适用(《印花税法》第12条); 仅在审核判定为不合规时计; 法定应纳税额, 不按风险等级折算]',
+    inputs: [{ key: 'contract_amount_cents', label: '合同金额', base: true }],
+    defaults: TAX_STAMP_DEFAULTS,
+    compute: ({ answer }) => {
+      if (answer.compliant !== false) {
+        return { impactCents: 0, narrative: '借款合同印花税: 审核判定为合规/未判定, 不计敞口' };
+      }
+      const amount = Number(answer.contract_amount_cents ?? TAX_STAMP_DEFAULTS.contract_amount_cents);
+      if (!amount) {
+        return { impactCents: 0, narrative: '借款合同印花税: 未填写合同金额, 未估算金额' };
+      }
+      const r = calcStampDuty({ contract_type: 'loan', contract_amount_cents: amount });
+      if ('error' in r) return { impactCents: 0, narrative: '借款合同印花税: 未知合同类型, 未估算金额' };
+      return {
+        impactCents: r.tax_cents,
+        narrative: `合同金额 ${yuan(amount)} × 借款合同 ${r.rate_label}(${STAMP_DUTY_RATES.loan.rateLabel}) = 应贴花 ${yuan(r.tax_cents)}(据实计税)`,
+      };
+    },
+  },
+  {
+    key: 'stamp_duty_others',
+    module: 'tax',
+    // 法定应纳税额: 不按风险等级折算(见 ImpactRule.statutoryAmount)
+    statutoryAmount: true,
+    description:
+      '财产租赁 / 财产保险 / 运输合同未按规定贴花造成的漏缴印花税(《印花税法》第4条、第8条、第12条)',
+    formula:
+      'impact = 合同金额 × 适用税率(财产租赁 1‰ / 财产保险 1‰ / 运输 0.3%)  [合同类型: 财产租赁合同 / 财产保险合同 / 运输合同; 据实计税; 运输合同自 2022-07-01 起为万分之三, 万分之五是已废止条例的旧口径; 仅在审核判定为不合规时计; 法定应纳税额, 不按风险等级折算]',
+    inputs: [
+      { key: 'contract_amount_cents', label: '合同金额', base: true },
+      { key: 'contract_type', label: '合同类型' },
+    ],
+    defaults: TAX_STAMP_DEFAULTS,
+    compute: ({ answer }) => {
+      if (answer.compliant !== false) {
+        return {
+          impactCents: 0,
+          narrative: '财产租赁/保险/运输合同印花税: 审核判定为合规/未判定, 不计敞口',
+        };
+      }
+      const amount = Number(answer.contract_amount_cents ?? TAX_STAMP_DEFAULTS.contract_amount_cents);
+      if (!amount) {
+        return { impactCents: 0, narrative: '财产租赁/保险/运输合同印花税: 未填写合同金额, 未估算金额' };
+      }
+      const type = String(answer.contract_type ?? '');
+      const meta = STAMP_DUTY_RATES[type];
+      if (!meta || type === 'purchase_sale' || type === 'loan') {
+        return {
+          impactCents: 0,
+          narrative: '财产租赁/保险/运输合同印花税: 未选择合同类型(财产租赁/财产保险/运输), 未估算金额',
+        };
+      }
+      const r = calcStampDuty({
+        contract_type: type as 'property_lease' | 'property_insurance' | 'cargo_transport',
+        contract_amount_cents: amount,
+      });
+      if ('error' in r) return { impactCents: 0, narrative: '财产租赁/保险/运输合同印花税: 未知合同类型, 未估算金额' };
+      return {
+        impactCents: r.tax_cents,
+        narrative: `合同金额 ${yuan(amount)} × ${meta.label} ${r.rate_label}(${meta.rateLabel}) = 应贴花 ${yuan(r.tax_cents)}(据实计税)`,
+      };
+    },
+  },
+];
+
+// =====================================================
 // 注册中心 - 后期加新模块(税法/数据合规)只需 push 到这里
 // =====================================================
 export const impactRegistry: Record<string, ImpactRule> = [
   ...labourImpactRules,
   ...contractImpactRules,
+  ...taxImpactRules,
 ].reduce((acc, r) => {
   acc[r.key] = r;
   return acc;
@@ -585,6 +888,18 @@ export function computeImpact(
     };
   }
   // 风险等级系数: HIGH 全额, MID 折半, LOW 四分之一
+  // ⚠ 2026-12-02(第十九版): **法定金额(税务)不套这个系数**。
+  //   风险等级系数是劳动/合同的「敞口 × 发生概率」折算; 税务算的是法定应纳税额 ——
+  //   印花税 ¥30 的合同要么贴 ¥30 要么不贴, 不存在「按 MID 打五折 = 贴 ¥15」。
+  //   套上系数会让**报告金额与同一行的文案自相矛盾**(文案写「应贴花 ¥30」, 金额印 ¥15)。
+  if (rule.statutoryAmount) {
+    return {
+      impactCents,
+      narrative,
+      revenueImpactPct: safeDiv(impactCents, assumption.revenueCents),
+      profitImpactPct: safeDiv(impactCents, assumption.estimatedNetProfitCents),
+    };
+  }
   const factor = riskLevel === 'HIGH' ? 1 : riskLevel === 'MID' ? 0.5 : 0.25;
   const adjusted = Math.round(impactCents * factor);
   // ⚠ 2026-12-01(第十八版): 原措辞是「风险系数 1 (HIGH)」——

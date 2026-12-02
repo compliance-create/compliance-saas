@@ -13,6 +13,25 @@ type GuideLink = {
   title: string;
 };
 
+/**
+ * keyPoints 里的 `**重点**` → 真正加粗
+ *
+ * ⚠ 2026-12-02(第十九版) 修的显示缺陷:
+ *   原来这里直接 `{item.keyPoints}` 渲染成**纯文本**, 于是 `**未达到**`
+ *   在审核答题页上**原样显示成一串星号** —— 客户看到的是 `**未达到**` 而不是「未达到」。
+ *   (第 1 步合同清单 104 处、第 2 步税务清单 99 处都带这个标记)
+ *   → 按 `**` 切成片段, 奇数段包 <strong>。
+ *
+ * ⚠ 注意: 只影响**页面上**的显示; 喂给 AI 的仍是带 `**` 的原文
+ *   (AiExplainButton → /api/ai/interpret), 模型自己会渲染 markdown。
+ */
+function renderKeyPoints(text: string) {
+  const parts = text.split('**');
+  return parts.map((seg, i) =>
+    i % 2 === 1 ? <strong key={i}>{seg}</strong> : <span key={i}>{seg}</span>,
+  );
+}
+
 type Item = {
   id: string;
   chapter: string;
@@ -258,7 +277,7 @@ function ItemEditor({
         <span className="text-slate-500">{item.chapterTitle}</span>
       </div>
       <h2 className="mt-2 text-xl font-semibold">{item.title}</h2>
-      <p className="mt-2 text-sm text-slate-600">{item.keyPoints}</p>
+      <p className="mt-2 text-sm text-slate-600">{renderKeyPoints(item.keyPoints)}</p>
 
       <AiExplainButton
         title={item.title}
@@ -321,7 +340,38 @@ function ItemEditor({
         {/* 动态字段 */}
         {Object.entries(item.answerSchema).map(([k, def]) => {
           if (k === 'compliant' || k === 'note') return null;
-          const d = def as { label?: string; type?: string; min?: number; max?: number; step?: number };
+          const d = def as {
+            label?: string;
+            type?: string;
+            min?: number;
+            max?: number;
+            step?: number;
+            options?: Array<{ value: string; label?: string }>;
+          };
+          // ⚠ 2026-12-02: **select 必须渲染成下拉框**。
+          //   原来这里只认 number/text, `type: 'select'` 的字段(如税务模块的
+          //   「合同类型」「纳税人类型」)被渲染成**文本输入框** —— 用户得手打
+          //   `cargo_transport` 这种英文枚举值, 打错一个字母规则就算不出金额,
+          //   而且界面上完全看不出有哪些合法值。
+          if (d.type === 'select' && Array.isArray(d.options) && d.options.length > 0) {
+            return (
+              <div key={k}>
+                <label className="label">{d.label ?? k}</label>
+                <select
+                  className="select"
+                  value={String((v[k] as string) ?? '')}
+                  onChange={(e) => set(k, e.target.value || undefined)}
+                >
+                  <option value="">请选择</option>
+                  {d.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label ?? o.value}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          }
           return (
             <div key={k}>
               <label className="label">
