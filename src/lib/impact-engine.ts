@@ -53,6 +53,27 @@ export function deriveAssumptions(input: {
 
 export type AnswerInput = Record<string, unknown>;
 
+/**
+ * 用户没填 → 用的是默认值 → 必须在 narrative 里标明是假设值。
+ *
+ * ⚠ 口径纪律(2026-12-01, 第十八版):
+ *   默认值是**典型值假设**, 不是事实 —— 报告里印出来的是「平台假设」,
+ *   不是「客户的事实」。不标 = 平台替客户陈述业务事实。
+ */
+function markAssumption(answer: AnswerInput, key: string): string {
+  return answer[key] === undefined || answer[key] === null ? '(默认值假设)' : '';
+}
+
+/** 基数没填 → 不出金额, 也不要把默认的比率印成客户的数据 */
+function isBlank(v: unknown): boolean {
+  return v === undefined || v === null || v === '';
+}
+
+/** 「分」→ 「元」, 带千分位(报告里所有金额都走这里) */
+function yuan(cents: number): string {
+  return `¥${(cents / 100).toLocaleString('en-US')}`;
+}
+
 export type ImpactContext = {
   assumption: IndustryAssumption;
   answer: AnswerInput;
@@ -85,6 +106,31 @@ export type ImpactRule = {
    *   改造前后的金额口径完全一致。
    */
   qualitative?: boolean;
+  /**
+   * 本规则读取的输入(answer 里的键) —— **给守卫用的元数据**(2026-12-01, 第十八版)
+   *
+   * ⚠ 为什么要有它:
+   *   「formula 漏了预期违约率」「同一笔敞口被挂了好几项各算一遍」这类错,
+   *   光靠人读是守不住的 —— 必须让守卫能机械判定:
+   *     ① compute 确实读了每个 key(不然 formula 写了一个不存在的输入);
+   *     ② formula 里逐项提到了每个 label(不然客户按 formula 复算得不到报告里的数);
+   *     ③ 清单里挂了这条规则的项, answerSchema 必须声明了全部 key
+   *        (不然用户没有输入的入口, 规则永远算不出东西);
+   *     ④ 挂载项声明的字段必须 ⊆ 本规则读的 key
+   *        (不然表单里挂着根本用不上的字段, 客户填了以为有影响)。
+   */
+  inputs?: Array<{ key: string; label: string; base?: boolean }>;
+  /**
+   * 本规则的默认输入值 —— **给守卫用的元数据**(2026-12-01, 第十八版)
+   *
+   * ⚠ 机械保障的两条硬规则(守卫会判红):
+   *   ① **基数输入(base)的默认值必须是 0** —— 基数是「金额/件数」这类
+   *      不填就不该有任何数字的东西。基数默认值 > 0 = 平台替客户编一个数,
+   *      这正是 `unclear_jurisdiction` 零输入造出 ¥8,400 的成因。
+   *   ② **非基数输入的默认值必须在 narrative 里标明「(默认值假设)」** ——
+   *      默认值是典型值假设, 不是客户的事实。
+   */
+  defaults?: Record<string, number>;
   compute: (ctx: ImpactContext) => { impactCents: number; narrative: string };
 };
 
@@ -256,85 +302,235 @@ export const labourImpactRules: ImpactRule[] = [
 // =====================================================
 // 合同审核模块的量化规则
 // =====================================================
+// ⚠ 2026-12-01(第十八版): 这一整块按现行法重写, 修掉六类硬缺陷
+//   (依据: 6 个 worker 的官方源核实报告):
+//   ① **法律定性错**: 原来只有一条 `invalid_contract_subject`「合同无效风险」,
+//      挂在越权代表(民法典504条: **原则有效**)、超经营范围(505条: **不得仅以
+//      超经营范围认定无效**)、可撤销事由(147-151条: **可撤销 ≠ 无效**)、
+//      形式瑕疵(502条: **不影响效力**)等 13 项上 —— 报告里印「合同无效风险」,
+//      而清单自己写着「原则上对法人发生效力」, **同一份报告两套口径打架**。
+//      → 拆成 `contract_effect_flaw`(效力瑕疵: 待定/表见代理/可撤销/形式)
+//        与 `contract_invalid`(真正会被认定无效)两条。
+//   ② **零输入凭空造金额**: `unclear_jurisdiction` 不以金额为基数, 用户什么都不填,
+//      7 个 HIGH 项**每项照样出 ¥1,200**, 合计 ¥8,400, 报告还印「年 1 起」「概率 40%」。
+//      → 预期案件数默认改 0: 用户不填就不出金额。
+//   ③ **单位错 10 倍**: costPerCase 写 200000 分 = **2,000 元**, 注释却写「2 万/案」。
+//   ④ **formula 与 compute 不一致**: unclear_jurisdiction 的 formula 漏了
+//      「单案额外损失」与「触发概率」; penalty_too_low 的 formula 漏了「预期违约率」。
+//      客户按 formula 复算, 得不到报告里的数。
+//      → 每条规则新增 `inputs` 元数据, 守卫**机械校验** formula 提到了每个输入。
+//   ⑤ **同一笔敞口被乘 N 倍**: 原规则一律拿「合同金额 × 一个编出来的概率」当基数,
+//      而同一类风险往往横跨好几项(效力瑕疵 8 项、管辖 6 项、举证 5 项、违约金 6 项),
+//      每项各算一遍 → 合同金额的 2~3 倍, 报告上的损失额直接失真。
+//      → 定性识别项统一挂 `contract_qualitative`(金额恒 0, 复用劳动模块
+//        `industry_qualitative` 的做法); 真正要折算金额的, **每类只挂一个承载项**
+//        (挂载表见 contract-items.ts, 守卫会机械校验「每条定量规则恰好 1 个载体」)。
+//   ⑥ **申请执行期间 ≠ 诉讼时效**: 民诉法第250条(2年)与民法典第188条(3年)
+//      是两个制度, 起算点与失效后果都不同, 不能共用一个「失效率」。
+//      → 拆出独立的 `enforcement_period`。
+//
+// ⚠ 口径纪律(与劳动模块一致): 默认值是**典型值假设**, 不是事实 ——
+//   所以 narrative 里必须标出哪些数字是用户填的、哪些是默认值假设;
+//   基数没填就**不出金额**, 也不把默认比率印成客户的数据。
+// ⚠ 默认值集中在这里, 同时供 `defaults` 元数据与 compute 使用 ——
+//   两处各写一份的话, 守卫查的默认值和真正生效的默认值会对不上。
+const PENALTY_DEFAULTS = { contractAmountCents: 0, expectedBreachRate: 0.1, actualLossRatio: 0.5, currentPenaltyCoverage: 0.1 };
+const JURISDICTION_DEFAULTS = { expectedCasesPerYear: 0, costPerCaseCents: 2000000, extraLossPerCaseCents: 1000000, jurisdictionIssueRate: 0.4 };
+const EVIDENCE_DEFAULTS = { contractAmountCents: 0, evidenceLossRate: 0.2 };
+const LIMITATION_DEFAULTS = { receivableCents: 0, expectedLossRate: 0.05 };
+
 export const contractImpactRules: ImpactRule[] = [
   {
-    key: 'invalid_contract_subject',
+    key: 'contract_effect_flaw',
     module: 'contract',
-    description: '对方签约主体不适格(无权/超越经营范围), 合同无效风险',
-    formula: 'impact = 合同金额 × 履行不能概率',
-    compute: ({ answer }) => {
-      const contractAmount = Number(answer.contractAmountCents ?? 0);
-      const voidProbability = Number(answer.voidProbability ?? 0.3);
-      const impact = Math.round(contractAmount * voidProbability);
-      return {
-        impactCents: impact,
-        narrative: `合同金额 ¥${(contractAmount / 100).toLocaleString()} × 无效概率 ${voidProbability * 100}%`,
-      };
-    },
+    description:
+      '签约主体或意思表示存在效力瑕疵(越权代表、无权代理、可撤销事由、形式瑕疵), 合同效力待定或被撤销的风险',
+    formula:
+      '定性识别项 —— 不折算金额。效力瑕疵是**或然风险**, 平台不预设发生概率(无权威依据); 金额以专项评估/实际发生额为准',
+    qualitative: true,
+    compute: () => ({
+      impactCents: 0,
+      narrative:
+        '效力瑕疵风险识别项(定性, 不折算金额): 越权代表/无权代理属效力待定或表见代理, 欺诈胁迫重大误解显失公平属**可撤销**, 形式瑕疵不影响效力 —— 均**不等于「合同无效」**; 金额以专项评估为准',
+    }),
+  },
+  {
+    key: 'contract_invalid',
+    module: 'contract',
+    description:
+      '合同因违反强制性规定、违背公序良俗或缺失资质而被认定无效的风险(民法典第153条、第144条等)',
+    formula:
+      '定性识别项 —— 不折算金额。合同无效的后果是返还财产/折价补偿, 不是损失全部合同金额',
+    qualitative: true,
+    compute: () => ({
+      impactCents: 0,
+      narrative:
+        '合同无效风险识别项(定性, 不折算金额): 违反强制性规定/违背公序良俗/无资质经营可致合同无效; 依法的后果是返还财产或折价补偿, 非合同全额; 金额以专项评估为准',
+    }),
+  },
+  {
+    key: 'contract_qualitative',
+    module: 'contract',
+    description: '合同合规风险识别项(定性), 未配置量化公式, 不计入金额估算',
+    formula: '不折算金额 —— 风险识别项, 金额以专项评估/实际发生额为准',
+    qualitative: true,
+    compute: () => ({
+      impactCents: 0,
+      narrative: '合同合规风险识别项(定性), 未配置量化公式, 不计入金额估算',
+    }),
   },
   {
     key: 'penalty_too_low',
     module: 'contract',
-    description: '违约金/赔偿条款过低, 难以覆盖实际损失',
-    formula: 'impact = 合同金额 × 实际损失率 × 差额比例',
+    description:
+      '违约金约定不足以弥补实际违约损失(依民法典第585条可请求增加), 或约定过分高于损失(超损失30%, 依合同编通则解释第65条可请求减少)',
+    formula:
+      'impact = 合同金额 × 预期违约率 × max(0, 实际损失率 − 违约金覆盖率)   [低于损失方向; 调整须当事人依《合同编通则解释》第64条主张, 损失由主张方举证; 「过分高于损失」以超损失 30% 为界(第65条)]',
+    inputs: [
+      { key: 'contractAmountCents', label: '合同金额', base: true },
+      { key: 'expectedBreachRate', label: '预期违约率' },
+      { key: 'actualLossRatio', label: '实际损失率' },
+      { key: 'currentPenaltyCoverage', label: '违约金覆盖率' },
+    ],
+    defaults: PENALTY_DEFAULTS,
     compute: ({ answer }) => {
-      const contractAmount = Number(answer.contractAmountCents ?? 0);
-      const expectedBreachRate = Number(answer.expectedBreachRate ?? 0.1);
-      const actualLossRatio = Number(answer.actualLossRatio ?? 0.5);
-      const penaltyCoverage = Number(answer.currentPenaltyCoverage ?? 0.1);
-      const impact = Math.round(
-        contractAmount * expectedBreachRate * Math.max(0, actualLossRatio - penaltyCoverage),
-      );
+      const contractAmount = Number(answer.contractAmountCents ?? PENALTY_DEFAULTS.contractAmountCents);
+      const expectedBreachRate = Number(answer.expectedBreachRate ?? PENALTY_DEFAULTS.expectedBreachRate);
+      const actualLossRatio = Number(answer.actualLossRatio ?? PENALTY_DEFAULTS.actualLossRatio);
+      const penaltyCoverage = Number(answer.currentPenaltyCoverage ?? PENALTY_DEFAULTS.currentPenaltyCoverage);
+      const gap = Math.max(0, actualLossRatio - penaltyCoverage);
+      const impact = Math.round(contractAmount * expectedBreachRate * gap);
+      if (!contractAmount) {
+        return {
+          impactCents: 0,
+          narrative:
+            '违约金不足的敞口(依《民法典》第585条可请求增加): 未填写合同金额, 未估算金额',
+        };
+      }
       return {
         impactCents: impact,
-        narrative: `合同金额 × 预期违约率 × (实际损失 ${actualLossRatio * 100}% - 当前违约金覆盖 ${penaltyCoverage * 100}%)`,
+        narrative: `合同金额 ${yuan(contractAmount)} × 预期违约率 ${expectedBreachRate * 100}%${markAssumption(answer, 'expectedBreachRate')} × (实际损失率 ${actualLossRatio * 100}%${markAssumption(answer, 'actualLossRatio')} − 违约金覆盖率 ${penaltyCoverage * 100}%${markAssumption(answer, 'currentPenaltyCoverage')})`,
       };
     },
   },
   {
     key: 'unclear_jurisdiction',
     module: 'contract',
-    description: '争议管辖约定不明, 管辖异议成本 + 败诉风险',
-    formula: 'impact = 单案成本 × 预期案件数',
+    description:
+      '争议解决条款约定不明或与强制性规定冲突, 导致管辖权异议、移送审理或仲裁条款无效的额外成本',
+    formula: 'impact = 预计年案件数 × (单案成本 + 单案额外损失) × 触发概率',
+    inputs: [
+      { key: 'expectedCasesPerYear', label: '预计年案件数', base: true },
+      { key: 'costPerCaseCents', label: '单案成本' },
+      { key: 'extraLossPerCaseCents', label: '单案额外损失' },
+      { key: 'jurisdictionIssueRate', label: '触发概率' },
+    ],
+    defaults: JURISDICTION_DEFAULTS,
     compute: ({ answer }) => {
-      const expectedCases = Number(answer.expectedCasesPerYear ?? 1);
-      const costPerCase = Number(answer.costPerCaseCents ?? 200000); // 2 万/案(律师费+差旅)
-      const extraLoss = Number(answer.extraLossPerCaseCents ?? 100000);
-      const probability = Number(answer.jurisdictionIssueRate ?? 0.4);
+      // ⚠ 预期案件数默认 **0** —— 这条规则不以金额为基数, 若默认给 1,
+      //   用户什么都不填也会凭空出 ¥1,200/项(7 个 HIGH 项 = ¥8,400)。
+      const expectedCases = Number(answer.expectedCasesPerYear ?? JURISDICTION_DEFAULTS.expectedCasesPerYear);
+      const costPerCase = Number(answer.costPerCaseCents ?? JURISDICTION_DEFAULTS.costPerCaseCents); // 2 万元/案(律师费+差旅)
+      const extraLoss = Number(answer.extraLossPerCaseCents ?? JURISDICTION_DEFAULTS.extraLossPerCaseCents); // 1 万元/案
+      const probability = Number(answer.jurisdictionIssueRate ?? JURISDICTION_DEFAULTS.jurisdictionIssueRate);
       const impact = Math.round(expectedCases * (costPerCase + extraLoss) * probability);
+      if (!expectedCases) {
+        return {
+          impactCents: 0,
+          narrative:
+            '争议解决条款约定不明的额外成本(管辖权异议/移送审理/仲裁条款无效): 未填写预计年案件数, 未估算金额',
+        };
+      }
       return {
         impactCents: impact,
-        narrative: `年 ${expectedCases} 起 × 管辖异议成本 + 额外损失, 触发概率 ${probability * 100}%`,
+        narrative: `预计年案件数 ${expectedCases} 起${markAssumption(answer, 'expectedCasesPerYear')} × (单案成本 ${yuan(costPerCase)}${markAssumption(answer, 'costPerCaseCents')} + 单案额外损失 ${yuan(extraLoss)}${markAssumption(answer, 'extraLossPerCaseCents')}) × 触发概率 ${probability * 100}%${markAssumption(answer, 'jurisdictionIssueRate')}`,
       };
     },
   },
   {
     key: 'missing_performance_evidence',
     module: 'contract',
-    description: '履行证据链缺失, 主张权利时举证不能',
-    formula: 'impact = 合同金额 × 举证不能概率',
+    description:
+      '履行证据链缺失或证据未按期提交, 导致相应权利主张得不到支持的风险(依民诉法第67、68条)',
+    formula:
+      'impact = 权利金额 × 举证不能比例(举证不能导致该权利不被支持的比例, 不得以合同全额为基数)',
+    inputs: [
+      { key: 'contractAmountCents', label: '权利金额', base: true },
+      { key: 'evidenceLossRate', label: '举证不能比例' },
+    ],
+    defaults: EVIDENCE_DEFAULTS,
     compute: ({ answer }) => {
-      const contractAmount = Number(answer.contractAmountCents ?? 0);
-      const evidenceLossRate = Number(answer.evidenceLossRate ?? 0.2);
-      const impact = Math.round(contractAmount * evidenceLossRate);
+      const claimAmount = Number(answer.contractAmountCents ?? EVIDENCE_DEFAULTS.contractAmountCents);
+      const evidenceLossRate = Number(answer.evidenceLossRate ?? EVIDENCE_DEFAULTS.evidenceLossRate);
+      const impact = Math.round(claimAmount * evidenceLossRate);
+      if (!claimAmount) {
+        return {
+          impactCents: 0,
+          narrative:
+            '举证不能导致权利主张得不到支持(依《民事诉讼法》第67、68条): 未填写权利金额, 未估算金额',
+        };
+      }
       return {
         impactCents: impact,
-        narrative: `合同金额 × 举证不能风险 ${evidenceLossRate * 100}%`,
+        narrative: `权利金额 ${yuan(claimAmount)} × 举证不能导致该权利不被支持的比例 ${evidenceLossRate * 100}%${markAssumption(answer, 'evidenceLossRate')}`,
       };
     },
   },
   {
     key: 'statute_of_limitations',
     module: 'contract',
-    description: '诉讼时效管理缺失, 债权过期',
-    formula: 'impact = 应收账款余额 × 失效率',
+    description:
+      '诉讼时效(3年)管理缺失, 义务人提出时效抗辩后权利可能无法实现的风险(法院不得主动适用, 民法典第193条)',
+    formula:
+      'impact = 应收账款余额 × 失效率(因未主张时效抗辩而实际无法收回的比例; 时效届满本身不直接产生损失; 法院不得主动适用诉讼时效)',
+    inputs: [
+      { key: 'receivableCents', label: '应收账款余额', base: true },
+      { key: 'expectedLossRate', label: '失效率' },
+    ],
+    defaults: LIMITATION_DEFAULTS,
     compute: ({ answer }) => {
-      const receivableCents = Number(answer.receivableCents ?? 0);
-      const lossRate = Number(answer.expectedLossRate ?? 0.05);
+      const receivableCents = Number(answer.receivableCents ?? LIMITATION_DEFAULTS.receivableCents);
+      const lossRate = Number(answer.expectedLossRate ?? LIMITATION_DEFAULTS.expectedLossRate);
       const impact = Math.round(receivableCents * lossRate);
+      if (!receivableCents) {
+        return {
+          impactCents: 0,
+          narrative:
+            '诉讼时效(3年)届满后义务人提出抗辩, 权利可能无法实现(法院不得主动适用): 未填写应收账款余额, 未估算金额',
+        };
+      }
       return {
         impactCents: impact,
-        narrative: `应收账款余额 × 失效率 ${lossRate * 100}%`,
+        narrative: `应收账款余额 ${yuan(receivableCents)} × 因未主张时效抗辩而实际无法收回的比例 ${lossRate * 100}%${markAssumption(answer, 'expectedLossRate')}`,
+      };
+    },
+  },
+  {
+    key: 'enforcement_period',
+    module: 'contract',
+    description:
+      '申请执行期间(2年, 民事诉讼法第250条)管理缺失, 判决确定的债权未及时申请执行而丧失强制执行机会的风险',
+    formula:
+      'impact = 申请执行标的 × 未能实现比例(因未在申请执行期间内申请执行而实际无法实现的比例; 申请执行期间为 2 年, 与 3 年诉讼时效是两个制度)',
+    inputs: [
+      { key: 'receivableCents', label: '申请执行标的', base: true },
+      { key: 'expectedLossRate', label: '未能实现比例' },
+    ],
+    defaults: LIMITATION_DEFAULTS,
+    compute: ({ answer }) => {
+      const enforcementCents = Number(answer.receivableCents ?? LIMITATION_DEFAULTS.receivableCents);
+      const lossRate = Number(answer.expectedLossRate ?? LIMITATION_DEFAULTS.expectedLossRate);
+      const impact = Math.round(enforcementCents * lossRate);
+      if (!enforcementCents) {
+        return {
+          impactCents: 0,
+          narrative:
+            '申请执行期间(2年, 《民事诉讼法》第250条)内未申请执行, 判决债权可能无法实现: 未填写申请执行标的, 未估算金额',
+        };
+      }
+      return {
+        impactCents: impact,
+        narrative: `申请执行标的 ${yuan(enforcementCents)} × 因未在申请执行期间内申请执行而实际无法实现的比例 ${lossRate * 100}%${markAssumption(answer, 'expectedLossRate')}`,
       };
     },
   },
@@ -391,9 +587,13 @@ export function computeImpact(
   // 风险等级系数: HIGH 全额, MID 折半, LOW 四分之一
   const factor = riskLevel === 'HIGH' ? 1 : riskLevel === 'MID' ? 0.5 : 0.25;
   const adjusted = Math.round(impactCents * factor);
+  // ⚠ 2026-12-01(第十八版): 原措辞是「风险系数 1 (HIGH)」——
+  //   那个 1 是**平台自己的折算系数**, 印在客户报告里极易被读成「损失系数 1(=全额损失)」。
+  //   → 改成明示「这是平台按风险等级取的折算系数」。
+  const factorText = factor === 1 ? '全额' : factor === 0.5 ? '半额' : '四分之一';
   return {
     impactCents: adjusted,
-    narrative: `${narrative}; 风险系数 ${factor} (${riskLevel})`,
+    narrative: `${narrative}; 风险等级 ${riskLevel}(按方法论取${factorText}系数)`,
     revenueImpactPct: safeDiv(adjusted, assumption.revenueCents),
     profitImpactPct: safeDiv(adjusted, assumption.estimatedNetProfitCents),
   };

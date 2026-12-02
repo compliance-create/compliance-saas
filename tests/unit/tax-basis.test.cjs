@@ -310,6 +310,22 @@ let BASIS_BLOCK = '';
   if (errs.length) errs.slice(0, 6).forEach((e) => bad('依据块缺「未指定条号」标注', e));
   else ok('没有条号的依据都被显式标注', `${ch9.length} 项 / 第九章`);
 
+  // ⚠⚠ 2026-12-01(第十八版): 第九章的依据**已全部归一成规范形式**,
+  //   于是上面那条检查在真实数据上**没有对象可查** —— 没东西可标就不报错,
+  //   看上去一直绿, 实际已经失去牙齿(恒真的检查等于没有检查)。
+  //   → 必须自己造一个「没有条号的依据」渲染一遍, 证明标注机制真的还在。
+  const NO_ART_BASIS = '仲裁法 相关司法解释';
+  const synthetic = ch9.map((it, i) =>
+    i === 0 ? { ...it, legalBasis: [...(it.legalBasis || []), NO_ART_BASIS] } : it,
+  );
+  const syntheticBlock = M.prompt.renderChapterBasis('9', synthetic);
+  const errs2 = checkBasisBlockMarking(synthetic, syntheticBlock, M.prompt.NO_ARTICLE_MARK);
+  if (errs2.length) {
+    errs2.slice(0, 4).forEach((e) => bad('造出来的「无条号依据」没被标注(检查已失效)', e));
+  } else {
+    ok('造出来的「无条号依据」确实被显式标注(这条检查还活着)', NO_ART_BASIS);
+  }
+
   // 规则本身必须禁止补写条号
   const rules = M.prompt.DISPUTE_RESOLUTION_RULES || '';
   if (rules.includes('禁止补写') && rules.includes('未指定条号')) {
@@ -383,8 +399,15 @@ console.log('\n▶ 4 反证(改坏必须报红)');
 // 反证 4: 依据块里把「未指定条号」的标注去掉
 {
   const ch9 = CONTRACT.filter((i) => i.chapter === '9');
-  const stripped = BASIS_BLOCK.replace(/\s*（未指定条号, 不得自行补写条号）/g, '');
-  const errs = checkBasisBlockMarking(ch9, stripped, M.prompt.NO_ARTICLE_MARK);
+  // ⚠ 2026-12-01(第十八版): 第九章的依据已全部归一, 真实数据里**没有**「没有条号的依据」了 ——
+  //   所以反证必须自己造一个, 否则「去掉标注」没有任何东西可检 → 恒绿 → 反证失效。
+  const NO_ART_BASIS = '仲裁法 相关司法解释';
+  const synthetic = ch9.map((it, i) =>
+    i === 0 ? { ...it, legalBasis: [...(it.legalBasis || []), NO_ART_BASIS] } : it,
+  );
+  const syntheticBlock = M.prompt.renderChapterBasis('9', synthetic);
+  const stripped = syntheticBlock.replace(/\s*（未指定条号, 不得自行补写条号）/g, '');
+  const errs = checkBasisBlockMarking(synthetic, stripped, M.prompt.NO_ARTICLE_MARK);
   if (errs.length) ok('反证4 标注被去掉时判定报红', errs[0].slice(0, 72));
   else bad('反证4 标注被去掉时判定报红', '没报错');
 }
