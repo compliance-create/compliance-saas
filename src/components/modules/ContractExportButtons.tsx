@@ -102,7 +102,7 @@ export function ContractExportButtons({
       </div>
       {!compact && (
         <p className="mt-2 text-xs text-slate-500">
-          审核批注版**不改动原合同任何文字**, 表格与排版原样保留, 修改/新增/删除三类意见都以批注形式挂在对应条款右侧,
+          审核批注版<strong>不改动原合同任何文字</strong>, 表格与排版原样保留, 修改/新增/删除三类意见都以批注形式挂在对应条款右侧,
           批注内含建议怎么改、理由与法律依据。Excel「建议」列黑色为保留、蓝色为新增、蓝色删除线为删除。
         </p>
       )}

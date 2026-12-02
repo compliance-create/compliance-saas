@@ -217,7 +217,7 @@ function CitCalc() {
               平台一句话可能让客户多缴税。
               现在平台不判定行业, 如实写明「需自行核对目录」。 */}
           <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
-            ⚠ 行业限制: 优惠公告**未列举具体行业**, 平台不代为判定 ——
+            ⚠ 行业限制: 优惠公告<strong>未列举具体行业</strong>, 平台不代为判定 ——
             请自行核对国家限制和禁止行业目录。若企业属于限制或禁止行业, 不享受本优惠。
           </div>
         </div>

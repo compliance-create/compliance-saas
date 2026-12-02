@@ -171,7 +171,7 @@ function ResultSimilarCases({ cases }: { cases: CaseAnalysisResult['similarCases
       <div className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
         <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
         <span>
-          以下案例由 AI 依据训练数据生成, 属**示意性参考案例, 并非真实判例**,
+          以下案例由 AI 依据训练数据生成, 属<strong>示意性参考案例, 并非真实判例</strong>,
           案号与法院名称均已脱敏。实际类案请以
           <a
             href="https://wenshu.court.gov.cn"

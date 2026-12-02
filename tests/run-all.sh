@@ -48,7 +48,7 @@
 #  32. 支付二维码渲染回归  (PC 扫码支付必须真的画出二维码, 不能只打一行 code_url)
 #  33. 交付包静态守卫      (中文文件名 / 私钥进包 / 打包与指纹规则不一致)
 #  15b. 演示模型夹具守卫  (seed 与验收脚本共用一份数据源; 夹具本身必须是好夹具)
-#  4t. JSX 空白子节点守卫 (JSX 注释后漏换行 → 空白变成非 Text 的 string child, 4 项)
+#  4t. JSX 空白子节点守卫 (JSX 注释后漏换行 → 空白变成非 Text 的 string child; 另查会被渲染出来的 ** 星号, 6 项含 2 条反证)
 #  4u. 行业风险类型化守卫 (54 条行业项结构 / 金额恒为 0 / 13 处接线 / 分区排序, 34 项)
 #  4v. 报告分区渲染守卫 (PDF/DOCX 真跑, 区块标题确实印出来了, 9 项)
 #  4w. 行业上下文守卫    (行业参数跨登录跳转不丢: query→cookie→资料 三级回落, 25 项含 6 条反证)
@@ -218,7 +218,7 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4t/59 JSX 空白子节点守卫 (注释后漏换行 → 空白变成非 Text 的 string child, 4 项)"
+  echo "▶ 4t/59 JSX 渲染守卫 (注释后漏换行 → 空白变成非 Text 的 string child; 会被渲染出来的 ** 星号, 6 项含 2 条反证)"
   # ⚠ 这个守卫**不复制到 $OUT**: 它要读真实的 src/**/*.tsx 并自己编译真实源码,
   #   放在仓库里跑路径最可靠(子进程里的 react/jsx-runtime 靠 NODE_PATH 解析)。
   if node "$BASE/unit/jsx-whitespace.test.cjs" "$BASE" "$ROOT"; then

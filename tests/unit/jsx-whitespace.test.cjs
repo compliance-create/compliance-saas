@@ -101,6 +101,18 @@ function listTsx(dir, out) {
   return out;
 }
 
+/**
+ * 只列 .tsx —— 「会被渲染出来的 **」这条只对 **JSX 文本节点**成立。
+ * ⚠ .ts 文件里的 `**` 有三种正当用途:
+ *   ① 注册表 note / 内部备注(根本不进页面);
+ *   ② 喂给 LLM 的提示词(模型自己渲染 markdown → 那里 `**` 是对的);
+ *   ③ 数据文件的 keyPoints(通过 renderKeyPoints 渲染 → 那里 `**` 是对的)。
+ *   把 .ts 一起扫 → 98 条误报。
+ */
+function listTsxOnly(dir, out) {
+  return listTsx(dir, out).filter((f) => /\.tsx$/.test(f));
+}
+
 // ============================================================
 // 1. 静态扫描
 // ============================================================
@@ -333,6 +345,99 @@ console.log('▶ 3 反证: 静态规则必须能抓到坏写法, 且该写法必
     }
   } catch (e) {
     bad('坏元素树渲染抛异常', (e && e.message ? e.message : String(e)).slice(0, 200));
+  }
+}
+
+// ============================================================
+// 4. 会被渲染出来的 ** 标记(2026-12-02)
+// ============================================================
+//
+// ⚠ 为什么单独立一条:
+//   React **不解析 markdown** —— JSX 文本节点里的 `**重点**` 会**原样显示成星号**
+//   (客户在页面上看到的是 `**未达到**`, 不是「未达到」)。
+//   数据文件(keyPoints)里的 `**` 是**喂给 AI** 的, 模型自己会渲染 markdown → 那没问题;
+//   但**直接写在 JSX 文本里的** `**` 是直接印给客户看的 → 必须是 <strong>。
+//   2026-12-02 实测: 税务计算器 1 处 + 案件分析 1 处 + 合同导出按钮 1 处, 三处都会显示星号。
+//
+// 唯一的豁免: 渲染器自己按 ** 切分的实现(split('**'))—— 那是**代码**, 不是被渲染的文案。
+const STAR_EXEMPT_RE = /split\(\s*'\*\*'\s*\)|replace\(\s*\/\\\*\\\*\/\s*[a-z]*\s*,/;
+
+/** 剥掉行注释与块注释, 保留行号; 引号内的 // 不当注释 */
+function codeLines(src) {
+  const raw = src.split(/\r?\n/);
+  const out = [];
+  let inBlock = false;
+  for (const line of raw) {
+    let s = line;
+    if (inBlock) {
+      const end = s.indexOf('*/');
+      if (end === -1) {
+        out.push('');
+        continue;
+      }
+      s = ' '.repeat(end + 2) + s.slice(end + 2);
+      inBlock = false;
+    }
+    let inS = false;
+    let inD = false;
+    let cut = -1;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === "'" && !inD) inS = !inS;
+      else if (c === '"' && !inS) inD = !inD;
+      else if (!inS && !inD && c === '/' && s[i + 1] === '/') { cut = i; break; }
+      else if (!inS && !inD && c === '/' && s[i + 1] === '*') { cut = i; inBlock = true; break; }
+    }
+    out.push(cut === -1 ? s : s.slice(0, cut));
+  }
+  return out;
+}
+
+/** 找出会被渲染出来的 ** 标记 */
+function findRenderedStars(src) {
+  const hits = [];
+  codeLines(src).forEach((text, i) => {
+    if (!text.includes('**')) return;
+    if (STAR_EXEMPT_RE.test(text)) return;
+    hits.push({ line: i + 1, snippet: text.trim().slice(0, 70) });
+  });
+  return hits;
+}
+
+console.log('▶ 4 静态: 会被渲染出来的 ** 标记(React 不解析 markdown, 会原样显示星号)');
+{
+  const files = listTsxOnly(path.join(ROOT, 'src'));
+  let total = 0;
+  for (const f of files) {
+    const src = fs.readFileSync(f, 'utf8');
+    for (const h of findRenderedStars(src)) {
+      total++;
+      bad(
+        path.relative(ROOT, f).replace(/\\/g, '/') + ':' + h.line,
+        '这里的 ** 会被原样渲染成星号 —— 改成 <strong>重点</strong>。片段: ' + h.snippet,
+      );
+    }
+  }
+  if (total === 0) ok('src 下 ' + files.length + ' 个 .tsx 文件没有会被渲染的 ** 标记');
+}
+
+// ============================================================
+// 5. 反证: 注入一个 ** 到源码文本上, 判定必须命中
+// ============================================================
+console.log('▶ 5 反证: 星号判定在坏副本上必须命中');
+{
+  const src = fs.readFileSync(REPORT_SRC, 'utf8');
+  const anchor = '<Text style={styles.sectionTitle}>一、总体评级</Text>';
+  const broken = src.replace(anchor, '<Text style={styles.sectionTitle}>一、**总体评级**</Text>');
+  if (broken === src) {
+    bad('找不到可注入的锚点', 'pdf-report.tsx 里没有「一、总体评级」这一行');
+  } else {
+    const hits = findRenderedStars(broken);
+    if (hits.length === 0) {
+      bad('星号判定在坏副本上没命中', '这条守卫可能已经恒绿(证明不了它在看)');
+    } else {
+      ok('星号判定在坏副本上命中', '坏副本第 ' + hits[0].line + ' 行: ' + hits[0].snippet);
+    }
   }
 }
 
