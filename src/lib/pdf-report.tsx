@@ -19,6 +19,7 @@ import {
   renderToBuffer,
 } from '@react-pdf/renderer';
 import React from 'react';
+import { Fragment } from 'react';
 import fs from 'fs';
 import { saveStoredFile } from './file-storage';
 import {
@@ -199,6 +200,12 @@ type Item = {
   answer: string;
   impactCents?: number | undefined;
   impactNarrative?: string | undefined;
+  /**
+   * ⚠ 2026-12-03(第二十四版) 逐项「计算依据」——
+   *   每一项的具体量化公式。PDF 里单独占一整行(表格里没有多宽的列放得下)。
+   *   ⚠ 无量化权限时不给代入值(代入值里就是金额)。
+   */
+  quantBasis?: string | undefined;
 };
 
 export type PdfReportInput = {
@@ -458,13 +465,13 @@ function PdfReport({ data, fontFamily }: { data: PdfReportInput; fontFamily: str
                 </Text>
               </View>
               {sec.items.map((it, i) => (
-                <View
-                  key={i}
-                  style={[
-                    styles.tableRow,
-                    i === sec.items.length - 1 ? styles.tableRowLast : {},
-                  ]}
-                >
+                <Fragment key={i}>
+                  <View
+                    style={[
+                      styles.tableRow,
+                      i === sec.items.length - 1 ? styles.tableRowLast : {},
+                    ]}
+                  >
                   <Text style={{ width: colWidths.chapter, fontSize: 8.5 }}>
                     {it.chapter}
                   </Text>
@@ -527,7 +534,31 @@ function PdfReport({ data, fontFamily }: { data: PdfReportInput; fontFamily: str
                       <Text style={{ fontSize: 8, color: colors.textMuted }}>—</Text>
                     )}
                   </View>
-                </View>
+                  </View>
+                  {/* ⚠ 2026-12-03(第二十四版): 「计算依据」单独占一整行 ——
+                      表格里没有多宽的列放得下一条具体公式。 */}
+                  {it.quantBasis ? (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        paddingLeft: 6,
+                        paddingRight: 6,
+                        paddingBottom: 4,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          width: '100%',
+                          fontSize: 7,
+                          color: colors.textMuted,
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        计算依据: {it.quantBasis}
+                      </Text>
+                    </View>
+                  ) : null}
+                </Fragment>
               ))}
             </View>
           </View>

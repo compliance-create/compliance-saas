@@ -528,12 +528,16 @@ export const labourImpactRules: ImpactRule[] = [
     //   两条路都是编造金额, 所以走第三条: 注册一条恒返回 0 的定性规则。
     key: 'industry_qualitative',
     module: 'labour',
-    description: '行业专属风险识别项(定性), 未配置量化公式, 不计入金额估算',
+    // ⚠ 2026-12-03(第二十四版): 原文案写「未配置量化公式」——
+    //   客户看到的是「**没配公式**」, 像是个坑。
+    //   现在每一项都在 src/lib/data/quant-basis-*.ts 里登记了**具体**量化公式,
+    //   报告「计算依据」栏会逐项印出来。这里只说明「本项不折算金额」。
+    description: '行业专属风险识别项 —— 本项不折算金额, 具体量化公式见「计算依据」',
     formula: '不折算金额 —— 行业专属识别项, 金额以专项评估/实际发生额为准',
     qualitative: true,
     compute: () => ({
       impactCents: 0,
-      narrative: '行业专属风险识别项, 未配置量化公式, 不计入金额估算',
+      narrative: '行业专属风险识别项 —— 本项不折算金额, 具体量化公式见「计算依据」',
     }),
   },
   {
@@ -549,12 +553,15 @@ export const labourImpactRules: ImpactRule[] = [
     //     那条是**行业专属项**专用; 通用项与行业项混用会让报告分不清来源。
     key: 'labour_qualitative',
     module: 'labour',
-    description: '劳动合规风险识别项(定性), 未配置量化公式, 不计入金额估算',
+    // ⚠ 2026-12-03(第二十四版): 原文案写「未配置量化公式」——
+    //   客户看到的是「**没配公式**」。现在每一项都登记了具体量化公式
+    //   (src/lib/data/quant-basis-labour.ts), 报告「计算依据」栏逐项印出。
+    description: '劳动合规风险识别项 —— 本项不折算金额, 具体量化公式见「计算依据」',
     formula: '不折算金额 —— 劳动合规识别项, 金额以专项评估/实际发生额为准',
     qualitative: true,
     compute: () => ({
       impactCents: 0,
-      narrative: '劳动合规风险识别项, 未配置量化公式, 不计入金额估算',
+      narrative: '劳动合规风险识别项 —— 本项不折算金额, 具体量化公式见「计算依据」',
     }),
   },
 ];
@@ -631,12 +638,15 @@ export const contractImpactRules: ImpactRule[] = [
   {
     key: 'contract_qualitative',
     module: 'contract',
-    description: '合同合规风险识别项(定性), 未配置量化公式, 不计入金额估算',
+    // ⚠ 2026-12-03(第二十四版): 原文案写「未配置量化公式」——
+    //   客户看到的是「**没配公式**」。现在每一项都登记了具体量化公式
+    //   (src/lib/data/quant-basis-contract.ts), 报告「计算依据」栏逐项印出。
+    description: '合同合规风险识别项 —— 本项不折算金额, 具体量化公式见「计算依据」',
     formula: '不折算金额 —— 风险识别项, 金额以专项评估/实际发生额为准',
     qualitative: true,
     compute: () => ({
       impactCents: 0,
-      narrative: '合同合规风险识别项(定性), 未配置量化公式, 不计入金额估算',
+      narrative: '合同合规风险识别项 —— 本项不折算金额, 具体量化公式见「计算依据」',
     }),
   },
   {
@@ -835,12 +845,15 @@ export const taxImpactRules: ImpactRule[] = [
   {
     key: 'tax_qualitative',
     module: 'tax',
-    description: '税务合规风险识别项(定性), 未配置量化公式, 不计入金额估算',
+    // ⚠ 2026-12-03(第二十四版): 原文案写「未配置量化公式」——
+    //   客户看到的是「**没配公式**」。现在每一项都登记了具体量化公式
+    //   (src/lib/data/quant-basis-tax.ts), 报告「计算依据」栏逐项印出。
+    description: '税务合规风险识别项 —— 本项不折算金额, 具体量化公式见「计算依据」',
     formula: '不折算金额 —— 税务风险识别项, 金额以专项评估/实际发生额为准',
     qualitative: true,
     compute: () => ({
       impactCents: 0,
-      narrative: '税务合规风险识别项(定性), 未配置量化公式, 不计入金额估算',
+      narrative: '税务合规风险识别项 —— 本项不折算金额, 具体量化公式见「计算依据」',
     }),
   },
   {
@@ -1174,6 +1187,20 @@ export type SummaryInput = {
     impactKey: string | null;
     riskLevel: 'HIGH' | 'MID' | 'LOW';
     answer: AnswerInput;
+    /**
+     * ⚠ 2026-12-03(第二十四版) 逐项「计算依据」登记项算出的敞口(分)。
+     *   登记表(src/lib/data/quant-basis-*.ts)给定性项配了**具体公式**,
+     *   其中「企业自报敞口」类会算出金额 —— 这笔金额必须并进总额,
+     *   否则报告里「这一项 ¥X」和「合计 ¥Y」对不上。
+     */
+    quantAmountCents?: number;
+    /**
+     * 登记项的口径说明 —— 替代定性规则默认的 narrative。
+     * ⚠ 必须并进 breakdown.result.narrative(而不是另开一个字段):
+     *   付费墙的脱敏(redactSummaryJson)只清 result.impactCents / result.narrative,
+     *   另开字段 = 金额从后门漏出去。
+     */
+    quantNarrative?: string;
   }>;
 };
 
@@ -1185,6 +1212,16 @@ export function summarizeRun(input: SummaryInput) {
   const breakdown: Array<{ impactKey: string | null; riskLevel: string; result: ImpactResult }> = [];
   for (const it of input.items) {
     const result = computeImpact(it.impactKey, it.riskLevel, input.assumption, it.answer);
+    // ⚠ 2026-12-03(第二十四版): 把登记项算出的敞口并进来。
+    //   登记项挂的是**定性规则**(金额恒 0), 所以这里是「加上」而不是「覆盖」。
+    if (it.quantAmountCents) {
+      result.impactCents += it.quantAmountCents;
+      result.revenueImpactPct = safeDiv(result.impactCents, input.assumption.revenueCents);
+      result.profitImpactPct = safeDiv(result.impactCents, input.assumption.estimatedNetProfitCents);
+    }
+    if (it.quantNarrative) {
+      result.narrative = it.quantNarrative;
+    }
     total += result.impactCents;
     if (it.riskLevel === 'HIGH') high++;
     else if (it.riskLevel === 'MID') mid++;

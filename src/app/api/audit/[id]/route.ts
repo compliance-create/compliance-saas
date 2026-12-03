@@ -9,6 +9,7 @@ import {
   deriveAssumptions,
   summarizeRun,
 } from '@/lib/impact-engine';
+import { resolveItemQuantBasis } from '@/lib/quant-basis-report';
 
 const answerSchema = z.object({
   answers: z.array(
@@ -56,6 +57,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const stored = await prisma.industryAssumption.findFirst({ where: { userId: user.id } });
   if (stored) assumption.avgSalaryCents = stored.avgSalaryCents;
 
+  // ⚠ 2026-12-03(第二十四版) 逐项「计算依据」的基数:
+  //   用工总人数 + 人均月工资 —— 与报告页/导出同一份口径。
+  const quantAssumption = {
+    headcount: assumption.headcount,
+    avgSalaryCents: assumption.avgSalaryCents,
+  };
+
   for (const a of parsed.data.answers) {
     const item = itemMap.get(a.itemId);
     if (!item) continue;
@@ -65,20 +73,41 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       assumption,
       a.answer as Record<string, unknown>,
     );
+    // ⚠ 2026-12-03(第二十四版): 登记项(定性项)按各自的具体公式算敞口。
+    //   登记项挂的是定性规则(金额恒 0), 所以这里是**加上**。
+    //   ⚠ 金额只在审核判定为「不合规」时产生(见 resolveItemQuantBasis)。
+    const quant = resolveItemQuantBasis({
+      module: run.moduleId,
+      chapter: item.chapter,
+      orderIndex: item.orderIndex,
+      impactKey: item.impactKey,
+      answer: a.answer as Record<string, unknown>,
+      assumption: quantAssumption,
+      quantified: true,
+    });
+    const impactCents = result.impactCents + quant.amountCents;
+    // ⚠ narrative 只写**口径**, 不写公式全文 ——
+    //   公式全文在报告的「计算依据」栏(docx/pdf 同源), 重复印两遍很难看。
+    const impactNarrative =
+      quant.amountCents > 0
+        ? `本项敞口按「计算依据」栏登记的量化公式计算（${
+            quant.kind === 'self-reported' ? '基数由企业填写' : '法定系数取自「法律依据」栏'
+          }）`
+        : result.narrative;
     await prisma.auditAnswer.upsert({
       where: { runId_itemId: { runId: run.id, itemId: item.id } },
       update: {
         answerJson: JSON.stringify(a.answer),
-        impactCents: result.impactCents,
-        impactNarrative: result.narrative,
+        impactCents,
+        impactNarrative,
         computedAt: new Date(),
       },
       create: {
         runId: run.id,
         itemId: item.id,
         answerJson: JSON.stringify(a.answer),
-        impactCents: result.impactCents,
-        impactNarrative: result.narrative,
+        impactCents,
+        impactNarrative,
         computedAt: new Date(),
       },
     });
@@ -93,10 +122,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         .map((a) => {
           const item = itemMap.get(a.itemId);
           if (!item) return null;
+          const answer = safeJson(a.answerJson, {});
+          // ⚠ 2026-12-03(第二十四版): 登记项算出的敞口并进总额 ——
+          //   否则报告里「这一项 ¥X」和「合计 ¥Y」对不上。
+          const quant = resolveItemQuantBasis({
+            module: run.moduleId,
+            chapter: item.chapter,
+            orderIndex: item.orderIndex,
+            impactKey: item.impactKey,
+            answer,
+            assumption: quantAssumption,
+            quantified: true,
+          });
           return {
             impactKey: item.impactKey,
             riskLevel: item.riskLevel as 'HIGH' | 'MID' | 'LOW',
-            answer: safeJson(a.answerJson, {}),
+            answer,
+            quantAmountCents: quant.amountCents,
+            quantNarrative:
+              quant.amountCents > 0
+                ? `本项敞口按「计算依据」栏登记的量化公式计算（${
+                    quant.kind === 'self-reported' ? '基数由企业填写' : '法定系数取自「法律依据」栏'
+                  }）`
+                : undefined,
           };
         })
         .filter(Boolean) as never,

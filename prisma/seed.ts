@@ -14,6 +14,10 @@ import { contractItems } from '../src/lib/data/contract-items';
 import { taxItems } from '../src/lib/data/tax-items';
 import { legalTemplates } from '../src/lib/data/legal-templates';
 import { methodPages } from '../src/lib/data/method-content';
+// ⚠ 2026-12-03(第二十四版): 逐项「计算依据」登记表 ——
+//   公式、基数输入字段、给人看的公式文本, 都由它提供。
+import { getQuantBasis, getQuantBasisFields, renderQuantFormulaTemplate } from '../src/lib/quant-basis';
+import { getRule } from '../src/lib/impact-engine';
 import { parseDemoDays, parseDemoPlanCode } from '../src/lib/demo-account';
 import { getPlan } from '../src/lib/plans';
 import fs from 'node:fs';
@@ -161,6 +165,25 @@ async function main() {
 
     for (const it of items) {
       const key = `${it.chapter}::${it.orderIndex}`;
+      // ⚠ 2026-12-03(第二十四版) 逐项「计算依据」登记表。
+      //   登记表是**计算口径**的唯一来源: 它给每一项配了具体量化公式,
+      //   并声明了该项需要哪些**新增**基数输入。
+      const registryEntry = getQuantBasis(m.slug, it.chapter, it.orderIndex);
+      // ⚠ 只补不覆盖: 清单里本来就有的字段以清单为准。
+      const extraFields = Object.fromEntries(
+        Object.entries(getQuantBasisFields(m.slug, it.chapter, it.orderIndex)).map(
+          ([k, def]) => [
+            k,
+            {
+              ...(def as Record<string, unknown>),
+              // ⚠ 量化基数只在判定「不合规」时才展开 —— 判了合规就没有敞口,
+              //   190 项全常驻会把审核表单撑爆。
+              onlyWhenNonCompliant: true,
+            },
+          ],
+        ),
+      );
+      const mergedAnswerSchema = { ...extraFields, ...it.answerSchema };
       const data = {
         chapter: it.chapter,
         chapterTitle: it.chapterTitle,
@@ -172,14 +195,20 @@ async function main() {
         // ⚠ 行业归属: '' = 通用项; 'catering' 等 = 该行业专属项
         //   审核页按 run.industryCode 过滤 → 不同行业看到的清单不同。
         industryScope: it.industryScope ?? '',
-        impactKey: it.impactKey ?? null,
-        // ⚠ 行业专属项存一条**人能看懂**的公式说明:
-        //   impactKey 是机器 key('industry_qualitative'), 直接塞进 impactFormula
-        //   会让这一列变成一行看不懂的英文。
-        impactFormula: it.industryScope
-          ? '定性识别项 · 未配置量化公式 · 不计入金额估算'
-          : (it.impactKey ?? null),
-        answerSchema: JSON.stringify(it.answerSchema),
+        // ⚠ 2026-12-03: 兜底 —— 行业专属项若漏挂了 impactKey, 这里补上
+        //   `industry_qualitative`。漏挂的后果是报告里印「未挂载量化规则」,
+        //   按本仓纪律那等于「漏配」(守卫 industry-items.test.cjs 会报红)。
+        impactKey: it.impactKey ?? (it.industryScope ? 'industry_qualitative' : null),
+        // ⚠ 2026-12-03(第二十四版): impactFormula 存**人能看懂的公式**。
+        //   原来这里塞的是机器 key('contract_qualitative') 或
+        //   「定性识别项 · 未配置量化公式 · 不计入金额估算」——
+        //   客户看到的是一行看不懂的英文, 或者一句「没配公式」。
+        //   现在: 定性项取登记表的公式(占位符换成基数名称),
+        //   定量项取 ImpactRule.formula(本来就把法定系数写全了)。
+        impactFormula: registryEntry
+          ? renderQuantFormulaTemplate(registryEntry)
+          : (getRule(it.impactKey)?.formula ?? it.impactKey ?? null),
+        answerSchema: JSON.stringify(mergedAnswerSchema),
       };
       const old = existingByKey.get(key);
       if (old) {

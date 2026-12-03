@@ -347,7 +347,11 @@ function ItemEditor({
             max?: number;
             step?: number;
             options?: Array<{ value: string; label?: string }>;
+            onlyWhenNonCompliant?: boolean;
           };
+          // ⚠ 2026-12-03(第二十四版): 量化基数字段**只在判定「不合规」时展开**。
+          //   判了合规就没有敞口, 让用户填基数是白填; 190 项全常驻更会把表单撑爆。
+          if (d.onlyWhenNonCompliant && v.compliant !== false) return null;
           // ⚠ 2026-12-02: **select 必须渲染成下拉框**。
           //   原来这里只认 number/text, `type: 'select'` 的字段(如税务模块的
           //   「合同类型」「纳税人类型」)被渲染成**文本输入框** —— 用户得手打

@@ -1,0 +1,119 @@
+// =====================================================
+// 逐项「计算依据」的统一解析 (quant-basis-report.ts)
+// =====================================================
+//
+// ⚠ 2026-12-03(第二十四版) 新增。
+//
+// ⚠ 为什么要单独一个文件:
+//   「计算依据」要在**四个地方**出现 —— 报告页、DOCX 导出、PDF 导出、
+//   审核写入(把金额落进 AuditAnswer)。四处的口径必须**完全一致**,
+//   否则会出现「页面上写着公式, 导出的 docx 里没有」这种对不上。
+//   这里放唯一的一份解析逻辑, 四个地方都调它。
+//
+// ⚠ 口径(三条):
+//   ① 定性项 → 公式来自登记表(src/lib/data/quant-basis-*.ts);
+//      定量项 → 公式来自 ImpactRule.formula(该规则本来就算得准)。
+//   ② **只有审核判定为「不合规」的项才产生敞口**。判定为合规或未判定的,
+//      公式照样印出来(客户能看到「这项我们是怎么算的」), 但金额恒为 0。
+//   ③ 同一敞口(exposureKey)只有承载项计入总额, 其余项不重复计钱。
+// =====================================================
+
+import { getRule } from './impact-engine';
+import { formatCents } from './utils';
+import {
+  buildQuantBasisText,
+  evaluateQuantBasis,
+  getQuantBasis,
+  renderQuantFormulaTemplate,
+  type QuantAssumptionInput,
+  type QuantAnswerInput,
+} from './quant-basis';
+
+export type ItemQuantBasis = {
+  /** 客户可见的「计算依据」文本 */
+  basisText: string;
+  /** 这一项按公式算出的敞口(分); 不合规/未判定/非承载项 → 0 */
+  amountCents: number;
+  /** 是否命中登记表(定性项) */
+  hasRegistry: boolean;
+  /** 命中登记表时的公式类型 */
+  kind?: 'statutory' | 'self-reported' | 'recognition';
+};
+
+export type ResolveItemQuantBasisInput = {
+  /** 模块 slug: labour | contract | tax */
+  module: string;
+  chapter: string | null | undefined;
+  orderIndex: number | null | undefined;
+  impactKey: string | null | undefined;
+  answer: QuantAnswerInput;
+  assumption: QuantAssumptionInput;
+  /** 是否有行业方法论量化权限(专业年包) */
+  quantified: boolean;
+  /**
+   * ⚠ 这一项**已经计入**报告总额的金额(分) —— 通常取 AuditAnswer.impactCents。
+   *   传它是为了处理**存量报告**: 存量审核发生在本功能上线之前, 公式能算出金额,
+   *   但那笔金额**没有**进过总额。此时若只印公式, 客户会以为「按公式算应该是 ¥X,
+   *   为什么报告上是 —」—— 所以必须把这句话讲清楚。
+   *   不传 = 不做这个提示(审核写入时用, 那时金额是现算现记的)。
+   */
+  recordedCents?: number | null;
+};
+
+/**
+ * 解析某一项的「计算依据」。
+ *
+ * ⚠ 金额只在**审核判定为不合规**时产生:
+ *   - 审计结论本身就是「概率」, 判了合规就不该再挂敞口;
+ *   - 判定为合规还出金额 = 凭空造钱, 与上一版被删掉的兜底公式同一类错误。
+ */
+export function resolveItemQuantBasis(
+  input: ResolveItemQuantBasisInput,
+): ItemQuantBasis {
+  const { module, chapter, orderIndex, impactKey, answer, assumption, quantified } = input;
+  const entry = getQuantBasis(module, chapter, orderIndex);
+
+  if (!entry) {
+    // 定量项: 公式用 ImpactRule.formula(它已经把法定系数和基数写全了)。
+    const rule = getRule(impactKey);
+    const basisText = rule
+      ? rule.formula
+      : '本项未挂载量化规则, 金额以专项评估或实际发生额为准';
+    return { basisText, amountCents: 0, hasRegistry: false };
+  }
+
+  const compliant = answer?.compliant;
+  const judgedNonCompliant = compliant === false;
+  const ev = evaluateQuantBasis(entry, answer, assumption);
+
+  // 判定为合规 / 未判定 → 不计敞口
+  const amountCents =
+    judgedNonCompliant && entry.carrier ? ev.amountCents : 0;
+
+  let basisText = buildQuantBasisText(entry, answer, assumption, { quantified });
+  if (quantified) {
+    if (!judgedNonCompliant) {
+      const reason = compliant === true ? '审核判定为合规, 不计敞口' : '审核未判定, 不计敞口';
+      basisText = `计算依据: ${ev.substituted}（${reason}）`;
+    } else if (!entry.carrier) {
+      basisText = `计算依据: ${ev.substituted}（${ev.sourceNote}; 本项敞口并入同类的承载项, 不重复计入总额）`;
+    } else if (input.recordedCents !== undefined && !input.recordedCents && ev.amountCents > 0) {
+      // ⚠ 存量报告: 审核发生在本功能上线前, 这笔敞口**没有**进过总额。
+      basisText = `计算依据: ${ev.substituted} = ${formatCents(ev.amountCents)}（${ev.sourceNote}; 本次审核发生在量化公式上线前, 该笔敞口**未计入**报告总额, 重新审核后按此公式计入）`;
+    }
+  }
+
+  return { basisText, amountCents, hasRegistry: true, kind: entry.kind };
+}
+
+/** 给定一个项, 返回「计算依据」的**纯结构**文本(不含任何数值) */
+export function resolveItemQuantBasisTemplate(
+  module: string,
+  chapter: string | null | undefined,
+  orderIndex: number | null | undefined,
+  impactKey: string | null | undefined,
+): string {
+  const entry = getQuantBasis(module, chapter, orderIndex);
+  if (entry) return renderQuantFormulaTemplate(entry);
+  return getRule(impactKey)?.formula ?? '本项未挂载量化规则, 金额以专项评估或实际发生额为准';
+}

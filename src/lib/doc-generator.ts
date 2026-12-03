@@ -72,6 +72,12 @@ export type DocxGenerateInput = {
       answer: string;
       impactCents?: number;
       impactNarrative?: string;
+      /**
+       * ⚠ 2026-12-03(第二十四版) 逐项「计算依据」——
+       *   每一项的具体量化公式。渲染在「量化影响」格里(公式在前)。
+       *   ⚠ 无量化权限时**不给代入值**(代入值里就是金额), 只给公式结构。
+       */
+      quantBasis?: string;
     }>;
   }>;
   summaryBullets: string[];
@@ -196,6 +202,18 @@ export async function generateSummaryDocx(input: DocxGenerateInput): Promise<Buf
                       children: [
                         new Paragraph({
                           children: [
+                            // ⚠ 2026-12-03(第二十四版): 计算依据排在最前 ——
+                            //   客户拿到报告先看「这笔钱是按什么公式算出来的」。
+                            ...(it.quantBasis
+                              ? [
+                                  new TextRun({
+                                    text: `计算依据: ${it.quantBasis}`,
+                                    break: 1,
+                                    size: 16,
+                                    color: '595959',
+                                  }),
+                                ]
+                              : []),
                             new TextRun({
                               text: it.impactCents ? yuan(it.impactCents) : '—',
                               bold: true,

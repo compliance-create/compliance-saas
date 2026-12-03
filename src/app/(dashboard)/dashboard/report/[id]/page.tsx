@@ -20,6 +20,7 @@ import {
 } from '@/lib/report-estimate-basis';
 import { getIndustryLabel } from '@/lib/industry-codes';
 import { buildReportSections } from '@/lib/industry-scope';
+import { resolveItemQuantBasis } from '@/lib/quant-basis-report';
 
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -61,6 +62,42 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
     .filter((a) => (a.impactCents ?? 0) > 0)
     .sort((a, b) => (b.impactCents ?? 0) - (a.impactCents ?? 0))
     .slice(0, 5);
+
+  // ⚠ 2026-12-03(第二十四版) 逐项「计算依据」。
+  //   报告里每一项都要有一条**具体**的量化公式 ——
+  //   定性项取自登记表(src/lib/data/quant-basis-*.ts),
+  //   定量项取自 ImpactRule.formula。
+  //   公式里要代入基数(人数/工资/金额/时长), 基数来自审核时填的数字与行业假设。
+  //   ⚠ 付费墙: 无量化权限的人只拿到**公式结构**, 不含任何数值 ——
+  //     代入值里就是金额, 泄了等于把付费产出送出去。
+  const storedAssumption = await prisma.industryAssumption.findFirst({
+    where: { userId: user.id },
+  });
+  const quantAssumption = {
+    headcount: report.run.headcount ?? 0,
+    avgSalaryCents: storedAssumption?.avgSalaryCents ?? 0,
+  };
+  const quantBasisByAnswerId = new Map<string, string>();
+  for (const a of report.run.answers) {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(a.answerJson) as Record<string, unknown>;
+    } catch {
+      parsed = {};
+    }
+    const resolved = resolveItemQuantBasis({
+      module: report.module.slug,
+      chapter: a.item.chapter,
+      orderIndex: a.item.orderIndex,
+      impactKey: a.item.impactKey,
+      answer: parsed,
+      assumption: quantAssumption,
+      quantified: hasMethodology,
+      // ⚠ 存量报告: 审核发生在量化公式上线前, 这笔敞口没进过总额 —— 页面要讲清楚。
+      recordedCents: a.impactCents,
+    });
+    quantBasisByAnswerId.set(a.id, resolved.basisText);
+  }
 
   // ⚠ 2026-11-21: 明细缺失检测。
   //   历史上有 2 份报告的逐项作答被 seed 的级联删删光(schema 里
@@ -352,6 +389,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                   <th className="py-2 pr-3">风险</th>
                   <th className="py-2 pr-3">事项</th>
                   <th className="py-2 pr-3">现场</th>
+                  <th className="py-2 pr-3">计算依据</th>
                   <th className="py-2 pr-3 text-right">量化</th>
                 </tr>
               </thead>
@@ -362,18 +400,18 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                   <Fragment key={`${g.section}::${g.chapter}`}>
                     {g.blockTitle ? (
                       <tr className="bg-brand-50">
-                        <td colSpan={5} className="py-2 pl-1 text-xs font-semibold text-brand-800">
+                        <td colSpan={6} className="py-2 pl-1 text-xs font-semibold text-brand-800">
                           {g.blockTitle}
                           <span className="ml-2 font-normal text-slate-500">
                             {g.section === 'industry'
-                              ? `${industryRowCount} 项, 均为定性识别项, 未配置量化公式, 不计入金额估算`
+                              ? `${industryRowCount} 项, 已逐项配置计算依据(见「计算依据」栏)`
                               : `${generalRowCount} 项, 所有企业通用`}
                           </span>
                         </td>
                       </tr>
                     ) : null}
                     <tr className="bg-slate-50">
-                      <td colSpan={5} className="py-1.5 pl-1 text-xs font-medium text-slate-600">
+                      <td colSpan={6} className="py-1.5 pl-1 text-xs font-medium text-slate-600">
                         {g.chapterTitle}
                       </td>
                     </tr>
@@ -411,6 +449,15 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                                 return '—';
                               }
                             })()}
+                          </td>
+                          {/* ⚠ 2026-12-03(第二十四版) 「计算依据」栏 ——
+                              每一项都要有一条**具体**的量化公式, 不再出现
+                              「未配置量化公式」这种看起来像漏配的措辞。
+                              无量化权限时只给公式结构(不含代入值), 代入值里就是金额。 */}
+                          <td className="py-2 pr-3 text-xs text-slate-600 max-w-[16rem] align-top">
+                            <span title={quantBasisByAnswerId.get(a.id)}>
+                              {quantBasisByAnswerId.get(a.id) ?? '—'}
+                            </span>
                           </td>
                           <td className="py-2 pr-3 text-right font-medium">
                             {/* ⚠ 2026-11-19 安全整改(中风险 #4): 逐项金额同属量化产出,

@@ -21,6 +21,7 @@ import {
 } from '@/lib/report-estimate-basis';
 import { getIndustryLabel } from '@/lib/industry-codes';
 import { buildReportSections } from '@/lib/industry-scope';
+import { resolveItemQuantBasis } from '@/lib/quant-basis-report';
 
 // 与 docx 路由共享同一份数据组装
 async function loadReportData(reportId: string, userId: string) {
@@ -99,6 +100,16 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     answer: string;
     impactCents?: number;
     impactNarrative?: string;
+    quantBasis?: string;
+  };
+  // ⚠ 2026-12-03(第二十四版) 逐项「计算依据」的基数来源:
+  //   用工总人数取审核记录, 人均月工资取行业假设 —— 与报告页/docx 导出同一份口径。
+  const storedAssumption = await prisma.industryAssumption.findFirst({
+    where: { userId: user.id },
+  });
+  const quantAssumption = {
+    headcount: report.run.headcount ?? 0,
+    avgSalaryCents: storedAssumption?.avgSalaryCents ?? 0,
   };
   const docRows: DocItem[] = [];
   for (const ans of report.run.answers) {
@@ -129,7 +140,19 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       answer: answerText,
       impactCents: quantified ? (ans.impactCents ?? undefined) : undefined,
       impactNarrative: quantified ? (ans.impactNarrative ?? undefined) : undefined,
-    });
+      // ⚠ 2026-12-03(第二十四版): 每一项的具体量化公式。
+      //   无量化权限时只剩公式结构(不含代入值) —— 代入值里就是金额。
+      quantBasis: resolveItemQuantBasis({
+        module: report.module.slug,
+        chapter: ans.item.chapter,
+        orderIndex: ans.item.orderIndex,
+        impactKey: ans.item.impactKey,
+        answer: parsed,
+        assumption: quantAssumption,
+        quantified,
+        // ⚠ 存量报告: 审核发生在量化公式上线前, 这笔敞口没进过总额 —— 导出里要讲清楚。
+        recordedCents: ans.impactCents,
+      }).basisText,    });
   }
   // ⚠ 2026-11-27 行业风险类型化: 导出也按「行业专属 / 通用」分区,
   //   行业专属排在前面。分组规则与审核页、报告页共用同一套纯函数
