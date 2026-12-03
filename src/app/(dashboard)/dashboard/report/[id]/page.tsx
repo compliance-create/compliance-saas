@@ -95,6 +95,8 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
       quantified: hasMethodology,
       // ⚠ 存量报告: 审核发生在量化公式上线前, 这笔敞口没进过总额 —— 页面要讲清楚。
       recordedCents: a.impactCents,
+      // ⚠ 存量旧口径(修复前第9章一律按 2N 算): 认出它就在这一项后面挂说明。
+      recordedNarrative: a.impactNarrative,
     });
     quantBasisByAnswerId.set(a.id, resolved.basisText);
   }

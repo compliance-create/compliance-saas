@@ -20,6 +20,7 @@
 
 import { getRule } from './impact-engine';
 import { formatCents } from './utils';
+import { isLegacyTerminationNarrative } from './report-estimate-basis';
 import {
   buildQuantBasisText,
   evaluateQuantBasis,
@@ -59,7 +60,30 @@ export type ResolveItemQuantBasisInput = {
    *   不传 = 不做这个提示(审核写入时用, 那时金额是现算现记的)。
    */
   recordedCents?: number | null;
+  /**
+   * ⚠ 这一项**存量**的 narrative(AuditAnswer.impactNarrative) —— 2026-12-04 第二十五版。
+   *   劳动第9章在修复前 6 项一律按 2N 算, 存量的文案与金额都来自那条旧口径;
+   *   现在「计算依据」栏印的是**现行**口径(N / 2N 分开), 两列会自相矛盾。
+   *   → 认出旧口径就在这一项后面挂一句说明(**不改数**: 存量金额是用户的历史数据)。
+   *   不传 = 不做这个提示(审核写入时用, 那时文案是现算现写的)。
+   */
+  recordedNarrative?: string | null;
 };
+
+/**
+ * 逐项的旧口径说明(2026-12-04 第二十五版)。
+ *
+ * ⚠ 为什么挂在「计算依据」这一栏而不是别的栏:
+ *   客户就是对着这一栏核数字的 —— 金额在左边、按新口径的公式在右边,
+ *   不讲清楚就成了「这笔钱到底是按哪条算的」。
+ *
+ * ⚠ 措辞红线:
+ *   · 只说事实(这笔金额按什么口径算的、现在什么口径), 不承诺修正存量数据;
+ *   · 不含具体金额 —— 付费墙! (无量化权限时整条说明都不出现);
+ *   · 不用 markdown 星号 —— 报告的表格单元格不解析 markdown, 星号会原样印给客户。
+ */
+export const LEGACY_TERMINATION_ITEM_NOTE =
+  '（⚠ 本项金额按修复前口径计算 —— 修复前劳动第9章一律按 2N 算, 法定口径有误; 重新发起一次审核后按现行口径重算, 详见报告「量化金额口径说明」）';
 
 /**
  * 解析某一项的「计算依据」。
@@ -73,6 +97,10 @@ export function resolveItemQuantBasis(
 ): ItemQuantBasis {
   const { module, chapter, orderIndex, impactKey, answer, assumption, quantified } = input;
   const entry = getQuantBasis(module, chapter, orderIndex);
+  // ⚠ 存量口径: 修复前第9章一律按 2N 算, 存量文案带着那个标记。
+  //   认出它就在这一项后面挂说明 —— **不改数**(存量金额是用户的历史数据)。
+  const legacyTermination =
+    quantified && isLegacyTerminationNarrative(input.recordedNarrative);
 
   if (!entry) {
     // 定量项: 公式用 ImpactRule.formula(它已经把法定系数和基数写全了)。
@@ -82,7 +110,10 @@ export function resolveItemQuantBasis(
       : '本项未挂载量化规则, 金额以专项评估或实际发生额为准';
     // ⚠ 统一加「计算依据: 」前缀 —— 定量项与定性项的列里读法必须一致。
     //   公式里的 `**` 会被 normalizeFormulaForDisplay 去掉(报告单元格不解析 markdown)。
-    return { basisText: `计算依据: ${normalizeFormulaForDisplay(raw)}`, amountCents: 0, hasRegistry: false };
+    const basisText =
+      `计算依据: ${normalizeFormulaForDisplay(raw)}` +
+      (legacyTermination ? LEGACY_TERMINATION_ITEM_NOTE : '');
+    return { basisText, amountCents: 0, hasRegistry: false };
   }
 
   const compliant = answer?.compliant;
@@ -103,6 +134,9 @@ export function resolveItemQuantBasis(
     } else if (input.recordedCents !== undefined && !input.recordedCents && ev.amountCents > 0) {
       // ⚠ 存量报告: 审核发生在本功能上线前, 这笔敞口**没有**进过总额。
       basisText = `计算依据: ${ev.substituted} = ${formatCents(ev.amountCents)}（${ev.sourceNote}; 本次审核发生在量化公式上线前, 该笔敞口**未计入**报告总额, 重新审核后按此公式计入）`;
+    }
+    if (legacyTermination) {
+      basisText = `${basisText}${LEGACY_TERMINATION_ITEM_NOTE}`;
     }
   }
 

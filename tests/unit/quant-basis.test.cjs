@@ -168,6 +168,9 @@ const REL = {
   seed: 'prisma/seed.ts',
   runner: 'src/components/modules/AuditRunner.tsx',
   impact: 'src/lib/impact-engine.ts',
+  // ⚠ 逐项旧口径说明的判定在这个模块里(第二十五版)——
+  //   解析层 import 它, 所以反证副本也得带上, 否则 require 不到会抛异常。
+  estimateBasis: 'src/lib/report-estimate-basis.ts',
 };
 
 const ALL_FILES = Object.values(REL);
@@ -524,6 +527,36 @@ function checkBehavior(root) {
   if (noPrefix) errs.push(`有 ${noPrefix} 项的计算依据没有「计算依据: 」前缀(定量项与定性项读法必须一致)`);
   if (withStar) errs.push(`有 ${withStar} 项的计算依据里漏出了 markdown 星号 **`);
   if (dupLabel) errs.push(`有 ${dupLabel} 项的公式结构版里基数名称重复了(「标签 标签」)`);
+
+  // ⚠⚠ 2026-12-04(第二十五版) 存量旧口径的**逐项**说明。
+  //   修复前劳动第9章 6 项一律按 2N 算, 存量文案带着那个标记;
+  //   现在「计算依据」栏印的是现行口径(N / 2N 分开), 两列会自相矛盾 ——
+  //   → 认出旧口径就必须在这一项后面挂一句说明(**不改数**)。
+  {
+    const OLD_TERM = '违法解除 1 人 × 平均工龄 1 年 × 2N 赔偿; 风险系数 1 (HIGH)';
+    const base = {
+      module: 'labour',
+      chapter: '9',
+      orderIndex: 2,
+      impactKey: 'economic_compensation',
+      answer: { compliant: false, affectedHeadcount: 1, avgTenureYears: 1 },
+      assumption: { headcount: 5, avgSalaryCents: 500000 },
+      quantified: true,
+    };
+    const withLegacy = report2.resolveItemQuantBasis({ ...base, recordedNarrative: OLD_TERM });
+    if (!String(withLegacy.basisText).includes('修复前口径')) {
+      errs.push('第9章存量旧口径的项没有挂「修复前口径」说明(旧金额配新公式, 两列自相矛盾)');
+    }
+    const fresh = report2.resolveItemQuantBasis({ ...base });
+    if (String(fresh.basisText).includes('修复前口径')) {
+      errs.push('没有存量旧口径的项却挂了旧口径说明');
+    }
+    // 付费墙: 无量化权限时不许出现这条说明(它会暴露「这一项有金额」)
+    const noQuant = report2.resolveItemQuantBasis({ ...base, recordedNarrative: OLD_TERM, quantified: false });
+    if (String(noQuant.basisText).includes('修复前口径')) {
+      errs.push('无量化权限时仍印出旧口径说明');
+    }
+  }
   return errs;
 }
 
@@ -1023,9 +1056,9 @@ expectBehaviorCaught(
   '反证11 定量项丢掉前缀后报红',
   REL.report,
   (s) => {
-    const m = s.match(/basisText: `计算依据: \$\{normalizeFormulaForDisplay\(raw\)\}`/);
+    const m = s.match(/`计算依据: \$\{normalizeFormulaForDisplay\(raw\)\}`/);
     if (!m) throw new Error('没找到前缀锚点');
-    return replaceAll(s, m[0], 'basisText: normalizeFormulaForDisplay(raw)');
+    return replaceAll(s, m[0], '`${normalizeFormulaForDisplay(raw)}`');
   },
   '前缀',
 );
@@ -1050,6 +1083,18 @@ expectBehaviorCaught(
       : bad('反证12 导出层重复加前缀后报红', '检查没有报错');
   }
 }
+
+// 反证13: 逐项的旧口径说明被删掉 → 必须报红(旧金额配新公式, 两列自相矛盾)
+expectBehaviorCaught(
+  '反证13 逐项旧口径说明被删掉后报红',
+  REL.report,
+  (s) => {
+    const m = s.match(/本项金额按修复前口径计算/);
+    if (!m) throw new Error('没找到逐项旧口径说明锚点');
+    return replaceAll(s, m[0], '本项金额按旧口径算');
+  },
+  '修复前口径',
+);
 
 rmrf(WORK);
 

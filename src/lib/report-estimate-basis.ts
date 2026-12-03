@@ -39,6 +39,32 @@
  */
 export const LEGACY_ESTIMATE_MARKER = '按风险等级粗估';
 
+/**
+ * 修复前劳动第9章「一律按 2N 算」的旧口径标记(2026-12-04 第二十五版)。
+ *
+ * ⚠ 旧文案形如「违法解除 1 人 × 平均工龄 1 年 × 2N 赔偿; 风险系数 1 (HIGH)」。
+ *   那条老规则把**全部 6 项**都按 2N 算 —— 而依《劳动合同法》第46、47条,
+ *   劳动者被迫解除/非过错性辞退/经济性裁员/经济补偿计算依法只赔 **N**,
+ *   只有违法解除/终止(第87条)才是 2N。法定口径错, 敞口虚高一倍。
+ *
+ * ⚠ 为什么用「2N 赔偿」这三个字当标记:
+ *   现行文案里**不可能**出现它 —— 现在的 2N 文案是
+ *   「违法解除/终止赔偿金 2N(《劳动合同法》第87条): … × 月薪 × 2」,
+ *   N 文案里更没有「2N」。所以这个字串是「存量旧口径」最可靠的标记,
+ *   与 '按风险等级粗估' 一样, **只允许出现在本文件里**。
+ *
+ * ⚠ 为什么要单独认它: 存量报告里这 6 项的金额**不是**兜底公式算的,
+ *   所以不会被「量化金额口径说明」统计到 —— 客户看到的是
+ *   「按 2N 算的旧金额」配「按 N 算的新公式」, 两列自相矛盾。
+ *   → 认出来、讲清楚(不改数), 重新审核后自然按现行口径重算。
+ */
+export const LEGACY_TERMINATION_MARKER = '2N 赔偿';
+
+/** 这条 narrative 是不是修复前第9章「一律按 2N」的口径留下的? */
+export function isLegacyTerminationNarrative(narrative: string | null | undefined): boolean {
+  return typeof narrative === 'string' && narrative.includes(LEGACY_TERMINATION_MARKER);
+}
+
 /** 对外提示的标题(页面与导出统一) */
 export const ESTIMATE_BASIS_NOTICE_TITLE = '量化金额口径说明';
 
@@ -68,6 +94,10 @@ export type LegacyEstimateStatus = {
   legacyImpactCents: number;
   /** 报告总额(分) */
   totalImpactCents: number;
+  /** 修复前第9章「一律按 2N」口径的条目数 */
+  legacyTerminationItemCount: number;
+  /** 这些条目贡献的金额(分) */
+  legacyTerminationImpactCents: number;
   /** 旧口径金额占报告总额的比例; null = 总额为 0, 算不出占比(不猜) */
   legacyShare: number | null;
   /** 报告生成日期 YYYY-MM-DD */
@@ -119,8 +149,10 @@ export function isLegacyEstimateNarrative(narrative: string | null | undefined):
 function scanSummaryBreakdown(summaryJson: string | null | undefined): {
   legacyCount: number;
   legacyCents: number;
+  termCount: number;
+  termCents: number;
 } {
-  const empty = { legacyCount: 0, legacyCents: 0 };
+  const empty = { legacyCount: 0, legacyCents: 0, termCount: 0, termCents: 0 };
   if (!summaryJson) return empty;
   let parsed: unknown;
   try {
@@ -137,16 +169,24 @@ function scanSummaryBreakdown(summaryJson: string | null | undefined): {
   if (!Array.isArray(breakdown)) return empty;
   let legacyCount = 0;
   let legacyCents = 0;
+  let termCount = 0;
+  let termCents = 0;
   for (const b of breakdown) {
     if (!b || typeof b !== 'object') continue;
     const result = (b as Record<string, unknown>).result;
     if (!result || typeof result !== 'object') continue;
     const r = result as Record<string, unknown>;
-    if (!isLegacyEstimateNarrative(typeof r.narrative === 'string' ? r.narrative : null)) continue;
+    const narrative = typeof r.narrative === 'string' ? r.narrative : null;
+    if (isLegacyTerminationNarrative(narrative)) {
+      termCount++;
+      termCents += num(r.impactCents);
+      continue;
+    }
+    if (!isLegacyEstimateNarrative(narrative)) continue;
     legacyCount++;
     legacyCents += num(r.impactCents);
   }
-  return { legacyCount, legacyCents };
+  return { legacyCount, legacyCents, termCount, termCents };
 }
 
 /**
@@ -162,8 +202,16 @@ export function detectLegacyEstimate(input: LegacyEstimateInput): LegacyEstimate
   const answers = input.answers ?? [];
   let answerCount = 0;
   let answerCents = 0;
+  let answerTermCount = 0;
+  let answerTermCents = 0;
   for (const a of answers) {
-    if (!isLegacyEstimateNarrative(a?.impactNarrative ?? null)) continue;
+    const narrative = a?.impactNarrative ?? null;
+    if (isLegacyTerminationNarrative(narrative)) {
+      answerTermCount++;
+      answerTermCents += num(a?.impactCents);
+      continue;
+    }
+    if (!isLegacyEstimateNarrative(narrative)) continue;
     answerCount++;
     answerCents += num(a?.impactCents);
   }
@@ -172,8 +220,14 @@ export function detectLegacyEstimate(input: LegacyEstimateInput): LegacyEstimate
 
   const legacyItemCount = Math.max(answerCount, fromSummary.legacyCount);
   const legacyImpactCents = Math.max(answerCents, fromSummary.legacyCents);
+  const legacyTerminationItemCount = Math.max(answerTermCount, fromSummary.termCount);
+  const legacyTerminationImpactCents = Math.max(answerTermCents, fromSummary.termCents);
   const source: LegacyEstimateStatus['source'] =
-    legacyItemCount === 0 ? 'none' : fromSummary.legacyCount > answerCount ? 'summary' : 'answers';
+    legacyItemCount === 0 && legacyTerminationItemCount === 0
+      ? 'none'
+      : fromSummary.legacyCount + fromSummary.termCount > answerCount + answerTermCount
+        ? 'summary'
+        : 'answers';
 
   const totalImpactCents = Math.max(0, Math.trunc(num(input.totalImpactCents)));
   // 占比: 总额为 0 时算不出, 返回 null(不猜一个 0% 出来)
@@ -183,9 +237,11 @@ export function detectLegacyEstimate(input: LegacyEstimateInput): LegacyEstimate
   }
 
   return {
-    hasLegacyEstimate: legacyItemCount > 0,
+    hasLegacyEstimate: legacyItemCount > 0 || legacyTerminationItemCount > 0,
     legacyItemCount,
     legacyImpactCents: Math.max(0, Math.trunc(legacyImpactCents)),
+    legacyTerminationItemCount,
+    legacyTerminationImpactCents: Math.max(0, Math.trunc(legacyTerminationImpactCents)),
     totalImpactCents,
     legacyShare,
     reportDate: toDateOnly(input.generatedAt),
@@ -233,20 +289,31 @@ export function buildEstimateBasisNotice(
       ? `有 ${n} 项(合计 ${yuan(status.legacyImpactCents)}${shareText})`
       : `有 ${n} 项(未产生金额)`;
 
-  if (audience === 'export') {
-    const body =
-      `说明: 本报告的量化金额中, ${legacyClause}按修复前的` +
-      `「按风险等级粗估」口径估算, 该口径是按风险等级乘净利系数得到的粗略值, ` +
-      `并非依据具体法定标准与贵司实际数据计算。平台已移除该口径, ` +
-      `重新发起一次审核后将按现行口径重算: 只有能对应具体法定标准、且填了实际数据的项目才计入金额, 其余按 0 计。`;
-    return { kind: 'legacy-estimate', title: ESTIMATE_BASIS_NOTICE_TITLE, body };
-  }
+  // ⚠ 修复前劳动第9章「一律按 2N 算」的旧口径(2026-12-04 第二十五版)——
+  //   这类金额**不是**兜底公式算的, 但同样不是现行口径, 必须一起讲清楚。
+  const termN = status.legacyTerminationItemCount;
+  const terminationClause =
+    termN > 0
+      ? `另有 ${termN} 项(合计 ${yuan(status.legacyTerminationImpactCents)})是修复前劳动第9章「一律按 2N 计算」的口径 —— ` +
+        `那条口径把依法只赔经济补偿 N 的情形(劳动者被迫解除、非过错性辞退、经济性裁员、经济补偿计算)也按 2N 算, 法定口径有误; ` +
+        `平台已拆成 N 与 2N 两条规则, 重新发起一次审核后按分项口径重算, 其中「用人单位过错性辞退」依法不产生经济补偿义务, 该项金额为 0。`
+      : '';
 
+  // ⚠ 兜底口径一项都没有时, 别印「有 0 项……」—— 那是句废话, 读着像坏了。
+  const coarseClause =
+    n > 0
+      ? audience === 'export'
+        ? `本报告的量化金额中, ${legacyClause}按修复前的「按风险等级粗估」口径估算, ` +
+          `该口径是按风险等级乘净利系数得到的粗略值, 并非依据具体法定标准与贵司实际数据计算。平台已移除该口径, ` +
+          `重新发起一次审核后将按现行口径重算: 只有能对应具体法定标准、且填了实际数据的项目才计入金额, 其余按 0 计。`
+        : `这份报告的量化金额里, ${legacyClause}按修复前的「按风险等级粗估」口径估算 —— ` +
+          `那是按风险等级乘净利系数得到的粗略值, 不是依据具体法定标准与贵司实际数据算出的金额。平台已移除该口径: ` +
+          `重新发起一次审核后, 只有能对应具体法定标准、且填了实际数据的项目才计入金额, 其余按 0 计。`
+      : '';
+
+  const parts = [coarseClause, terminationClause].filter(Boolean);
   const body =
-    `这份报告的量化金额里, ${legacyClause}按修复前的` +
-    `「按风险等级粗估」口径估算 —— 那是按风险等级乘净利系数得到的粗略值, ` +
-    `不是依据具体法定标准与贵司实际数据算出的金额。平台已移除该口径: ` +
-    `重新发起一次审核后, 只有能对应具体法定标准、且填了实际数据的项目才计入金额, 其余按 0 计。`;
+    (audience === 'export' ? '说明: ' : '') + parts.join(' ');
   return { kind: 'legacy-estimate', title: ESTIMATE_BASIS_NOTICE_TITLE, body };
 }
 

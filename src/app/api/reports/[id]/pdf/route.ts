@@ -152,6 +152,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
         quantified,
         // ⚠ 存量报告: 审核发生在量化公式上线前, 这笔敞口没进过总额 —— 导出里要讲清楚。
         recordedCents: ans.impactCents,
+        // ⚠ 存量旧口径(修复前第9章一律按 2N 算): 认出它就在这一项后面挂说明。
+        recordedNarrative: ans.impactNarrative,
       }).basisText,    });
   }
   // ⚠ 2026-11-27 行业风险类型化: 导出也按「行业专属 / 通用」分区,

@@ -282,7 +282,38 @@ function behaviorFailures(M) {
   T(M.buildEstimateBasisNotice(s2, 'page', true) === null, '7.1 新报告不出提示');
   T(M.buildEstimateBasisNotice(s2, 'export', true) === null, '7.2 新报告导出也不出提示');
 
-  // --- 8. 告警 ---
+  // --- 8. 修复前第9章「一律按 2N 算」的旧口径(2026-12-04 第二十五版) ---
+  //   存量报告里这 6 项的金额**不是**兜底公式算的 → 不会被上面的口径说明统计到,
+  //   客户看到的是「按 2N 算的旧金额」配「按 N 算的新公式」, 两列自相矛盾。
+  const OLD_TERM_N = '违法解除 1 人 × 平均工龄 1 年 × 2N 赔偿; 风险系数 1 (HIGH)';
+  const NEW_TERM_N = '违法解除/终止赔偿金 2N(《劳动合同法》第87条): 5 人 × 平均工龄 3 年 → 3 个月工资 × 月薪 × 2';
+  T(M.LEGACY_TERMINATION_MARKER === '2N 赔偿', '8.1 第9章旧口径标记常量不对');
+  T(M.isLegacyTerminationNarrative(OLD_TERM_N) === true, '8.2 旧第9章文案被认出来');
+  T(M.isLegacyTerminationNarrative(NEW_TERM_N) === false, '8.3 现行第9章文案不许被误判');
+  T(M.isLegacyTerminationNarrative('经济补偿 N(《劳动合同法》第46、47条): 5 人') === false, '8.4 现行 N 文案不许被误判');
+  const s7 = M.detectLegacyEstimate({
+    answers: [
+      { impactNarrative: OLD_TERM_N, impactCents: 1600000 },
+      { impactNarrative: OLD_TERM_N, impactCents: 1600000 },
+      { impactNarrative: NEW_TERM_N, impactCents: 3000000 },
+    ],
+    totalImpactCents: 6200000,
+  });
+  T(s7.hasLegacyEstimate === true, '8.5 只剩第9章旧口径时也要出提示');
+  T(s7.legacyTerminationItemCount === 2, '8.6 第9章旧口径条目数 = 2');
+  T(s7.legacyTerminationImpactCents === 3200000, '8.7 第9章旧口径金额对');
+  T(s7.legacyItemCount === 0, '8.8 第9章旧口径不许混进兜底口径的计数');
+  const notice7 = M.buildEstimateBasisNotice(s7, 'page', true);
+  T(!!notice7, '8.9 第9章旧口径也有提示');
+  T(notice7 && notice7.body.includes('一律按 2N 计算'), '8.10 提示里说清旧口径是「一律按 2N 计算」');
+  T(notice7 && notice7.body.includes('重新发起一次审核'), '8.11 提示告诉用户怎么重算');
+  T(notice7 && !notice7.body.includes('有 0 项'), '8.12 没有兜底口径时不印「有 0 项」');
+  const en7 = M.buildEstimateBasisNotice(s7, 'export', true);
+  T(en7 && en7.body.includes('说明:'), '8.13 导出文案以「说明:」起头');
+  T(en7 && en7.body.includes('一律按 2N 计算'), '8.14 导出文案也说清旧口径');
+  T(M.buildEstimateBasisNotice(s7, 'page', false) === null, '8.15 无量化权限 → 不出提示(提示里带金额)');
+
+  // --- 9. 告警 ---
   const origWarn = console.warn;
   const lines = [];
   console.warn = (...args) => lines.push(args.join(' '));
@@ -733,6 +764,34 @@ function patchFile(p, from, to) {
   if (r.error) bad('反证12 摘要要点不标旧口径时报红', r.error);
   else if (r.errs && r.errs.length) ok('反证12 摘要要点不标旧口径时报红', r.errs[0]);
   else bad('反证12 摘要要点不标旧口径时报红', '没报错');
+}
+
+// 反证 14: 第9章旧口径识别被改坏(永远认不出来) → 必须报红
+{
+  const r = behaviorCounterEvidence('termination-detect-off', (srcDir) => {
+    patchFile(
+      path.join(srcDir, 'lib', 'report-estimate-basis.ts'),
+      'narrative.includes(LEGACY_TERMINATION_MARKER)',
+      'false',
+    );
+  });
+  if (r.error) bad('反证14 第9章旧口径识别被改坏时报红', r.error);
+  else if (r.fails && r.fails.length) ok('反证14 第9章旧口径识别被改坏时报红', r.fails[0]);
+  else bad('反证14 第9章旧口径识别被改坏时报红', '没报错');
+}
+
+// 反证 15: 第9章旧口径的提示文案被删掉 → 必须报红
+{
+  const r = behaviorCounterEvidence('termination-notice-dropped', (srcDir) => {
+    patchFile(
+      path.join(srcDir, 'lib', 'report-estimate-basis.ts'),
+      '是修复前劳动第9章「一律按 2N 计算」的口径',
+      '是修复前的口径',
+    );
+  });
+  if (r.error) bad('反证15 第9章旧口径的提示文案被删掉时报红', r.error);
+  else if (r.fails && r.fails.length) ok('反证15 第9章旧口径的提示文案被删掉时报红', r.fails[0]);
+  else bad('反证15 第9章旧口径的提示文案被删掉时报红', '没报错');
 }
 
 // 反证 13: 导出路由不再把旧口径金额传给摘要要点 → 必须报红
