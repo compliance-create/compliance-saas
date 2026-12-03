@@ -245,18 +245,32 @@ export function formatQuantTermValue(term: QuantTerm, value: number): string {
 
 /**
  * 把公式里的 `{key}` 占位替换掉。
+ *
+ * @param mode 'value' = 代入实际数值; 'label' = 只换成基数名称(公式结构版)
+ *
  * ⚠ 替换时先吃掉「标签 + 占位符」这个组合, 免得出现「涉及人数 涉及人数」这种废话。
+ * ⚠ 模板版('label')只换一次 —— 否则会印成「涉及员工数 涉及员工数」。
  */
 function substitutePlaceholders(
   text: string,
   terms: QuantTerm[],
   render: (term: QuantTerm) => string | null,
+  mode: 'value' | 'label',
 ): { text: string; missing: string[] } {
   const missing: string[] = [];
   let out = text;
   for (const term of terms) {
     const ph = `{${term.key}}`;
     if (!out.includes(ph)) continue;
+
+    if (mode === 'label') {
+      // 公式结构版: 占位符 → 基数名称(只出现一次)
+      out = out.split(`${term.label} ${ph}`).join(term.label);
+      out = out.split(`${term.label}${ph}`).join(term.label);
+      out = out.split(ph).join(term.label);
+      continue;
+    }
+
     const rendered = render(term);
     if (rendered === null) {
       missing.push(term.key);
@@ -286,9 +300,29 @@ function stripUnitAnnotation(text: string, term: QuantTerm, rendered: string): s
   return text.split(`${rendered}(${term.unit})`).join(rendered);
 }
 
+/**
+ * 公式文本的展示归一。
+ *
+ * ⚠ ① `**` 必须去掉: 报告的表格单元格里 **React 不解析 markdown**,
+ *   会**原样印出星号**(本仓已有守卫 jsx-whitespace.test.cjs 管 JSX 文本,
+ *   这里管的是数据字符串 —— 同样会漏到客户眼前)。
+ * ⚠ ② `impact = ` 改成 `敞口 = `: 报告是中文的, 英文 impact 显得像调试残留,
+ *   而且登记表里的公式统一用「敞口 = 」。
+ */
+export function normalizeFormulaForDisplay(text: string): string {
+  return String(text ?? '')
+    .replace(/\*\*/g, '')
+    .replace(/^impact\s*=\s*/, '敞口 = ');
+}
+
 /** 只保留公式**结构**(把占位符换回基数名称), 不含任何数值 —— 给无量化权限的人看 */
 export function renderQuantFormulaTemplate(entry: QuantBasisEntry): string {
-  return substitutePlaceholders(entry.formula, entry.terms, (term) => term.label).text;
+  return substitutePlaceholders(
+    normalizeFormulaForDisplay(entry.formula),
+    entry.terms,
+    (term) => term.label,
+    'label',
+  ).text;
 }
 
 // =====================================================
@@ -307,12 +341,13 @@ export function evaluateQuantBasis(
   }
 
   const { text: substituted, missing } = substitutePlaceholders(
-    entry.formula,
+    normalizeFormulaForDisplay(entry.formula),
     entry.terms,
     (term) => {
       const raw = resolveTermValue(term, answer, assumption);
       return raw === null ? null : formatQuantTermValue(term, raw);
     },
+    'value',
   );
 
   let amountCents = 0;

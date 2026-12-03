@@ -152,6 +152,7 @@ const REL = {
   types: 'src/lib/quant-basis-types.ts',
   engine: 'src/lib/quant-basis.ts',
   report: 'src/lib/quant-basis-report.ts',
+  impact: 'src/lib/impact-engine.ts',
   regLabour: 'src/lib/data/quant-basis-labour.ts',
   regContract: 'src/lib/data/quant-basis-contract.ts',
   regTax: 'src/lib/data/quant-basis-tax.ts',
@@ -455,6 +456,77 @@ function buildItemIndex(items) {
   return idx;
 }
 
+/**
+ * 行为层的逐项检查(可对任意 root 跑) —— 返回错误串数组。
+ * ⚠ 核心: **每一项**(定性项 + 定量项)都必须有「计算依据: 」,
+ *   且公式文本里不许漏出 markdown 星号(报告单元格不解析 markdown, `**` 会原样印给客户)。
+ */
+function checkBehavior(root) {
+  const errs = [];
+  let report2 = null;
+  let engine2 = null;
+  let items2 = null;
+  try {
+    report2 = loadTs(root, REL.report);
+    engine2 = loadTs(root, REL.engine);
+    items2 = {
+      labour: loadTs(root, REL.itemsLabour).labourItems,
+      industry: loadTs(root, REL.itemsIndustry).labourIndustryItems,
+      contract: loadTs(root, REL.itemsContract).contractItems,
+      tax: loadTs(root, REL.itemsTax).taxItems,
+    };
+  } catch (e) {
+    errs.push('载入失败: ' + (e && e.message ? e.message.slice(0, 160) : String(e)));
+    return errs;
+  }
+  const all = [
+    ...items2.labour.map((it) => ['labour', it]),
+    ...items2.industry.map((it) => ['labour', it]),
+    ...items2.contract.map((it) => ['contract', it]),
+    ...items2.tax.map((it) => ['tax', it]),
+  ];
+  let noPrefix = 0;
+  let withStar = 0;
+  let empty = 0;
+  let dupLabel = 0;
+  const registry = engine2.QUANT_BASIS_ALL || [];
+  for (const e of registry) {
+    // 模板版(公式结构)不许出现「标签 标签」这种重复
+    const tpl = engine2.renderQuantFormulaTemplate(e);
+    for (const t of e.terms || []) {
+      if (tpl.includes(`${t.label} ${t.label}`)) {
+        dupLabel++;
+        break;
+      }
+    }
+  }
+  for (const [module, it] of all) {
+    let r;
+    try {
+      r = report2.resolveItemQuantBasis({
+        module,
+        chapter: it.chapter,
+        orderIndex: it.orderIndex,
+        impactKey: it.impactKey,
+        answer: { compliant: false },
+        assumption: { headcount: 5, avgSalaryCents: 500000 },
+        quantified: true,
+      });
+    } catch (e) {
+      errs.push(`${module}::${it.chapter}::${it.orderIndex} 解析抛异常: ${e && e.message}`);
+      continue;
+    }
+    if (!r.basisText || !r.basisText.trim()) empty++;
+    else if (!r.basisText.startsWith('计算依据: ')) noPrefix++;
+    if (String(r.basisText).includes('**')) withStar++;
+  }
+  if (empty) errs.push(`有 ${empty} 项解析不出计算依据`);
+  if (noPrefix) errs.push(`有 ${noPrefix} 项的计算依据没有「计算依据: 」前缀(定量项与定性项读法必须一致)`);
+  if (withStar) errs.push(`有 ${withStar} 项的计算依据里漏出了 markdown 星号 **`);
+  if (dupLabel) errs.push(`有 ${dupLabel} 项的公式结构版里基数名称重复了(「标签 标签」)`);
+  return errs;
+}
+
 console.log('');
 console.log('▶ 2 登记表质量(逐条)');
 {
@@ -634,6 +706,55 @@ if (ENGINE && REPORT) {
         : bad('3.11 存量报告写清「未计入总额」', recorded.basisText.slice(0, 160));
     }
   }
+
+  // 3.12 每一项(定性 + 定量)都要有「计算依据: 」，且不漏出 markdown 星号
+  {
+    const errs = checkBehavior(ROOT);
+    errs.length === 0
+      ? ok('3.12 每一项都有「计算依据: 」且无 markdown 星号')
+      : bad('3.12 每一项都有「计算依据: 」且无 markdown 星号', errs.slice(0, 3).join(' | '));
+  }
+
+  // 3.13 登记项算出的敞口必须并进报告总额(否则「这一项 ¥X」与「合计 ¥Y」对不上)
+  {
+    const eng = loadTs(ROOT, REL.impact);
+    const assumption = {
+      revenueCents: 100000000,
+      grossMargin: 0.4,
+      headcount: 10,
+      avgSalaryCents: 800000,
+      industryCode: 'general',
+      estimatedGrossProfitCents: 40000000,
+      estimatedNetProfitCents: 16000000,
+    };
+    const withQuant = eng.summarizeRun({
+      assumption,
+      items: [
+        {
+          impactKey: 'labour_qualitative',
+          riskLevel: 'HIGH',
+          answer: { compliant: false },
+          quantAmountCents: 12345,
+          quantNarrative: '本项敞口按「计算依据」栏登记的量化公式计算',
+        },
+      ],
+    });
+    const without = eng.summarizeRun({
+      assumption,
+      items: [{ impactKey: 'labour_qualitative', riskLevel: 'HIGH', answer: { compliant: false } }],
+    });
+    withQuant.totalImpactCents === 12345 && without.totalImpactCents === 0
+      ? ok('3.13 登记项的敞口并进了报告总额', '并入后 12345 / 不并入 0')
+      : bad(
+          '3.13 登记项的敞口并进了报告总额',
+          `并入后=${withQuant.totalImpactCents} 不并入=${without.totalImpactCents}`,
+        );
+    // 付费墙: 金额必须落在 result.impactCents / result.narrative 里(脱敏只清这两个)
+    const bd = withQuant.breakdown[0];
+    bd && bd.result && bd.result.impactCents === 12345 && String(bd.result.narrative).includes('计算依据')
+      ? ok('3.13b breakdown 里金额与口径都在受脱敏保护的位置')
+      : bad('3.13b breakdown 里金额/口径不在受脱敏保护的位置', JSON.stringify(bd && bd.result));
+  }
 } else {
   bad('3 引擎行为(真跑)', '引擎没载入成功');
 }
@@ -659,8 +780,11 @@ expectCode(
   ['计算依据', 'resolveItemQuantBasis', 'quantBasisByAnswerId'],
   '4.1 报告页有「计算依据」栏并接引擎',
 );
-expectCode(REL.docx, ['quantBasis', '计算依据'], '4.2 docx 导出印「计算依据」');
-expectCode(REL.pdf, ['quantBasis', '计算依据'], '4.3 PDF 导出印「计算依据」');
+// ⚠ 导出层只写 `it.quantBasis` —— 「计算依据: 」前缀由 quantBasis **自带**
+//   (定性与定量统一在解析层加), 导出层再加一遍就会印成「计算依据: 计算依据: …」。
+//   文本层里真的印没印, 由站外验收(渲染 DOCX 后逐条核对)把关。
+expectCode(REL.docx, ['quantBasis'], '4.2 docx 导出印计算依据');
+expectCode(REL.pdf, ['quantBasis'], '4.3 PDF 导出印计算依据');
 expectCode(
   REL.audit,
   ['resolveItemQuantBasis', 'quantAmountCents'],
@@ -681,6 +805,21 @@ expectCode(
   ['resolveItemQuantBasis', 'getQuantBasis'],
   '4.7 解析层按项取登记公式',
 );
+
+// ⚠ quantBasis **自带**「计算依据: 」前缀 —— 导出层不许再加一遍
+//   (否则会印成「计算依据: 计算依据: …」, 站外验收抓过一次)。
+for (const [rel, label] of [
+  [REL.docx, '4.8 docx 不重复加「计算依据: 」前缀'],
+  [REL.pdf, '4.9 PDF 不重复加「计算依据: 」前缀'],
+]) {
+  const code = readCode(ROOT, rel);
+  if (code === null) {
+    bad(label, '文件不存在: ' + rel);
+    continue;
+  }
+  const dup = /计算依据:\s*\$\{\s*it\.quantBasis\s*\}/.test(code);
+  dup ? bad(label, '导出层又加了一遍前缀') : ok(label);
+}
 
 // ============================================================
 // 5. 客户可见文案: 不许再出现「未配置量化公式」
@@ -850,6 +989,67 @@ expectCaught(
   },
   '没有在公式里出现',
 );
+
+/** 行为层的反证: 改坏后 checkBehavior 必须报错 */
+function expectBehaviorCaught(label, rel, fn, mustMention) {
+  const root = makeRoot(ALL_FILES);
+  try {
+    mutate(root, rel, fn);
+  } catch (e) {
+    bad(label, '改坏副本失败: ' + e.message);
+    return;
+  }
+  const errs = checkBehavior(root);
+  const hit = errs.some((e) => e.includes(mustMention));
+  hit
+    ? ok(label, errs.find((e) => e.includes(mustMention)).slice(0, 90))
+    : bad(label, '检查没有报错: ' + JSON.stringify(errs.slice(0, 3)));
+}
+
+// 反证10: 去掉公式里的 markdown 星号剥离 → 必须报红(报告会原样印出 **)
+expectBehaviorCaught(
+  '反证10 不剥 markdown 星号后报红',
+  REL.engine,
+  (s) => {
+    const m = s.match(/\.replace\(\/\\\*\\\*\/g, ''\)/);
+    if (!m) throw new Error('没找到剥离 ** 的锚点');
+    return replaceAll(s, m[0], ".replace(/__nothing__/g, '')");
+  },
+  'markdown 星号',
+);
+
+// 反证11: 定量项少写「计算依据: 」前缀 → 必须报红(定性/定量读法必须一致)
+expectBehaviorCaught(
+  '反证11 定量项丢掉前缀后报红',
+  REL.report,
+  (s) => {
+    const m = s.match(/basisText: `计算依据: \$\{normalizeFormulaForDisplay\(raw\)\}`/);
+    if (!m) throw new Error('没找到前缀锚点');
+    return replaceAll(s, m[0], 'basisText: normalizeFormulaForDisplay(raw)');
+  },
+  '前缀',
+);
+
+// 反证12: 导出层又加一遍前缀 → 必须报红(「计算依据: 计算依据: …」)
+{
+  const root = makeRoot(ALL_FILES);
+  try {
+    mutate(root, REL.docx, (s) => {
+      const m = s.match(/text: it\.quantBasis,/);
+      if (!m) throw new Error('没找到 docx 渲染锚点');
+      return replaceAll(s, m[0], 'text: `计算依据: ${it.quantBasis}`,');
+    });
+  } catch (e) {
+    bad('反证12 导出层重复加前缀后报红', '改坏副本失败: ' + e.message);
+  }
+  if (fs.existsSync(path.join(root, REL.docx))) {
+    const code = readCode(root, REL.docx) || '';
+    const dup = /计算依据:\s*\$\{\s*it\.quantBasis\s*\}/.test(code);
+    dup
+      ? ok('反证12 导出层重复加前缀后报红', 'docx 又加了一遍前缀')
+      : bad('反证12 导出层重复加前缀后报红', '检查没有报错');
+  }
+}
 
 rmrf(WORK);
 

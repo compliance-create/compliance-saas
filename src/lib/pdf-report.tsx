@@ -554,7 +554,8 @@ function PdfReport({ data, fontFamily }: { data: PdfReportInput; fontFamily: str
                           lineHeight: 1.35,
                         }}
                       >
-                        计算依据: {it.quantBasis}
+                        {/* ⚠ quantBasis 自带「计算依据: 」前缀, 这里不要再加一遍 */}
+                        {it.quantBasis}
                       </Text>
                     </View>
                   ) : null}

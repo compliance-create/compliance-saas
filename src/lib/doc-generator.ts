@@ -204,10 +204,12 @@ export async function generateSummaryDocx(input: DocxGenerateInput): Promise<Buf
                           children: [
                             // ⚠ 2026-12-03(第二十四版): 计算依据排在最前 ——
                             //   客户拿到报告先看「这笔钱是按什么公式算出来的」。
+                            //   ⚠ quantBasis **自带**「计算依据: 」前缀(定性项与定量项统一),
+                            //   这里不要再加一遍(否则会印成「计算依据: 计算依据: …」)。
                             ...(it.quantBasis
                               ? [
                                   new TextRun({
-                                    text: `计算依据: ${it.quantBasis}`,
+                                    text: it.quantBasis,
                                     break: 1,
                                     size: 16,
                                     color: '595959',

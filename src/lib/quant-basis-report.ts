@@ -24,6 +24,7 @@ import {
   buildQuantBasisText,
   evaluateQuantBasis,
   getQuantBasis,
+  normalizeFormulaForDisplay,
   renderQuantFormulaTemplate,
   type QuantAssumptionInput,
   type QuantAnswerInput,
@@ -76,10 +77,12 @@ export function resolveItemQuantBasis(
   if (!entry) {
     // 定量项: 公式用 ImpactRule.formula(它已经把法定系数和基数写全了)。
     const rule = getRule(impactKey);
-    const basisText = rule
+    const raw = rule
       ? rule.formula
       : '本项未挂载量化规则, 金额以专项评估或实际发生额为准';
-    return { basisText, amountCents: 0, hasRegistry: false };
+    // ⚠ 统一加「计算依据: 」前缀 —— 定量项与定性项的列里读法必须一致。
+    //   公式里的 `**` 会被 normalizeFormulaForDisplay 去掉(报告单元格不解析 markdown)。
+    return { basisText: `计算依据: ${normalizeFormulaForDisplay(raw)}`, amountCents: 0, hasRegistry: false };
   }
 
   const compliant = answer?.compliant;
