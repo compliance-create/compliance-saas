@@ -5,16 +5,21 @@
 // 风险分布(摘要统计): 高 53 / 中 25 / 低 1
 // =====================================================
 //
-// ⚠ 2026-12-03 多承载项登记(守卫 tests/unit/labour-quant.test.cjs 会逐字核对):
+// ⚠ 2026-12-04 多承载项登记(守卫 tests/unit/labour-quant.test.cjs 会逐字核对):
 //
-//   labour-multi-carrier-exempt: illegal_dismissal
-//     理由: 第9章有 6 项都指向「解除/终止劳动合同的补偿敞口」(9/2 被迫解除、9/3 过错性辞退、
-//           9/4 非过错性辞退、9/5 经济性裁员、9/8 经济补偿计算、9/9 违法解除赔偿),
-//           清单结构决定这 6 项挂着同一条量化规则。
-//     状态: **已知未修**, 已提请拍板 —— ① 这 6 项一律按 2N(违法解除赔偿)算, 而 9/2/9/5/9/8
-//           依法是 N(经济补偿)不是 2N; ② 客户若在多项都填数, 同一笔补偿会被重复计入。
-//     → 本登记只声明"尚未修"这个事实。守卫会核对「登记集合」与「实际多承载项集合」**完全一致**:
-//       新增一条没登记 → 报红; 登记了但已经修好 → 陈旧豁免报红。
+//   labour-multi-carrier-exempt: economic_compensation
+//     理由: 第9章 9/2 被迫解除、9/4 非过错性辞退、9/5 经济性裁员、9/8 经济补偿计算
+//           四项指向**同一笔**「经济补偿 N」敞口(《劳动合同法》第46、47条),
+//           清单结构决定这 4 项挂着同一条量化规则。
+//     缓解: 这 4 项与 9/9(违法解除赔偿 2N)同属 exposureGroup
+//           「labour_termination_compensation」, 结算时**同组取最高档** ——
+//           2N 取代 N(《劳动合同法》第87条), 同一批人不会被算成 N + 2N = 3N。
+//     状态: 已修(2026-12-04 第二十五版)。原来的 `illegal_dismissal` 一条规则
+//           承载 6 项且**一律按 2N 算** —— 其中 4 项依法只赔 N, 是法定口径错误,
+//           已拆成 `economic_compensation`(N)与 `illegal_dismissal_compensation`(2N)。
+//     → 守卫会核对「登记集合」与「实际多承载项集合」**完全一致**:
+//       新增一条没登记 → 报红; 登记了但已经修好 → 陈旧豁免报红;
+//       登记的规则**必须**带 exposureGroup(否则多承载项就是没被缓解的重复计钱)。
 // =====================================================
 
 import type { ChecklistItemSeed } from '../modules/base';
@@ -669,7 +674,10 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '用人单位是否存在未按约提供劳动保护、未及时足额支付工资、未依法缴纳社保、规章制度违法、合同无效等过错情形,劳动者据此解除时是否支付经济补偿',
     legalBasis: ['《劳动合同法》第38、46条'],
     riskLevel: 'HIGH',
-    impactKey: 'illegal_dismissal',
+    // ⚠ 2026-12-04(第二十五版): 原来挂 `illegal_dismissal`(那条规则一律按 2N 算)。
+    //   本项是劳动者**被迫解除** —— 依《劳动合同法》第46条, 用人单位支付的是**经济补偿 N**,
+    //   不是违法解除的 2N。法定口径错的敞口虚高一倍, 必须拆开。
+    impactKey: 'economic_compensation',
     answerSchema: boolFields({
       affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
       avgTenureYears: { type: 'number', label: '平均工龄(年)', min: 0, max: 40 },
@@ -683,11 +691,12 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '适用第39条过错性辞退时,事实是否清楚、证据是否充分、是否事先告知工会、是否书面送达劳动者',
     legalBasis: ['《劳动合同法》第39、43条'],
     riskLevel: 'HIGH',
-    impactKey: 'illegal_dismissal',
-    answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
-      avgTenureYears: { type: 'number', label: '平均工龄(年)', min: 0, max: 40 },
-    }),
+    // ⚠ 2026-12-04(第二十五版): 原来挂 `illegal_dismissal`(一律按 2N 算)。
+    //   本项是**合法**的过错性辞退(《劳动合同法》第39条) —— 依法**不产生**经济补偿义务,
+    //   更谈不上 2N 赔偿; 它考的是「事实是否清楚、证据是否充分、程序是否到位」。
+    //   → 挂定性规则(金额恒 0), 具体口径见「计算依据」栏登记的公式。
+    impactKey: 'labour_qualitative',
+    answerSchema: boolFields({}),
   },
   {
     chapter: '9',
@@ -697,7 +706,9 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '适用第40条时,医疗期满、不能胜任工作、客观情况重大变化等是否履行相应程序,是否提前三十日通知或额外支付一个月工资',
     legalBasis: ['《劳动合同法》第40条', '《劳动合同法实施条例》第19条'],
     riskLevel: 'HIGH',
-    impactKey: 'illegal_dismissal',
+    // ⚠ 2026-12-04(第二十五版): 原来挂 `illegal_dismissal`(一律按 2N 算)。
+    //   非过错性辞退(第40条)依法支付的是**经济补偿 N**, 不是 2N。
+    impactKey: 'economic_compensation',
     answerSchema: boolFields({
       affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
       avgTenureYears: { type: 'number', label: '平均工龄(年)', min: 0, max: 40 },
@@ -711,7 +722,9 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否满足企业重整、生产经营严重困难等法定情形;是否提前三十日向工会或全体职工说明情况并听取意见;是否向劳动行政部门报告;是否优先留用特定人员',
     legalBasis: ['《劳动合同法》第41条', '《企业经济性裁减人员规定》'],
     riskLevel: 'HIGH',
-    impactKey: 'illegal_dismissal',
+    // ⚠ 2026-12-04(第二十五版): 原来挂 `illegal_dismissal`(一律按 2N 算)。
+    //   经济性裁员(第41条)依法支付的是**经济补偿 N**, 不是 2N。
+    impactKey: 'economic_compensation',
     answerSchema: boolFields({
       affectedHeadcount: { type: 'number', label: '裁减人数', min: 0 },
       avgTenureYears: { type: 'number', label: '平均工龄(年)', min: 0, max: 40 },
@@ -747,7 +760,9 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否按工作年限每满一年支付一个月工资,六个月以上不满一年按一年,不满六个月支付半个月工资;月工资是否以解除或终止前 12 个月平均工资为准,且不高于本地区上年度职工月平均工资三倍',
     legalBasis: ['《劳动合同法》第47条', '《劳动合同法实施条例》第27条'],
     riskLevel: 'HIGH',
-    impactKey: 'illegal_dismissal',
+    // ⚠ 2026-12-04(第二十五版): 原来挂 `illegal_dismissal`(一律按 2N 算)。
+    //   本项考的是**经济补偿的计算口径**(第47条), 金额就是 N 本身 —— 不是 2N。
+    impactKey: 'economic_compensation',
     answerSchema: boolFields({
       affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
       avgTenureYears: { type: 'number', label: '平均工龄(年)', min: 0, max: 40 },
@@ -761,7 +776,10 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '违法解除或终止是否已支付二倍经济补偿标准的赔偿金;仲裁或诉讼后是否补足差额',
     legalBasis: ['《劳动合同法》第87条'],
     riskLevel: 'HIGH',
-    impactKey: 'illegal_dismissal',
+    // ⚠ 2026-12-04(第二十五版): 全清单**只有这一项**是 2N —— 违法解除/终止赔偿金
+    //   (第87条: 赔偿金为经济补偿标准的二倍)。原来它跟另外 5 项一起挂在同一条
+    //   `illegal_dismissal` 上, 结果连依法只赔 N 的情形也按 2N 算。
+    impactKey: 'illegal_dismissal_compensation',
     answerSchema: boolFields({
       affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
       avgTenureYears: { type: 'number', label: '平均工龄(年)', min: 0, max: 40 },

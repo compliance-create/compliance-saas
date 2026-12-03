@@ -29,9 +29,116 @@ import {
   PIPL_ART57_MAX_FINE_CENTS,
   PIPL_ART57_SEVERE_MAX_FINE_CENTS,
   LABOUR_DISMISSAL_COMPENSATION_MULTIPLIER,
+  LABOUR_ECONOMIC_COMPENSATION_MULTIPLIER,
   LABOUR_UNWRITTEN_CONTRACT_MULTIPLIER,
   LABOUR_OVERTIME_MIN_GAP_RATIO,
 } from './labour-engine';
+
+// =====================================================
+// 敞口分组: 同组**取最高档**, 不累加 (2026-12-04 第二十五版)
+// =====================================================
+//
+// ⚠ 为什么需要(这是第9章拆规则后的必然结果):
+//   劳动第9章拆成「经济补偿 N」与「违法解除赔偿 2N」两条规则后, 同一批被解除的
+//   劳动者可能在 9/2、9/4、9/5、9/8(N)与 9/9(2N)几项里都被填了人数与工龄 ——
+//   客户是按审核点逐项作答的, 这很正常。
+//   依《劳动合同法》第87条, 违法解除的赔偿金是经济补偿标准的**二倍**,
+//   **取代**经济补偿(N), 不是 N + 2N ——
+//   直接相加等于把同一批人算成 3N, 敞口虚高 50%。
+//   → 这几项同属一个 exposureGroup, 结算时**只取最高的一笔**,
+//     其余项金额归零, 并在文案里注明「本项不重复计入总额」。
+//
+// ⚠ 为什么取「最高的一笔」而不是「相加」或「取最小」:
+//   · 相加 → 同一笔敞口被算 N 次(合同模块历史上踩过这个坑, 报告金额直接失真);
+//   · 取最小 → 刻意低估客户的法定责任, 对合规服务是危险的;
+//   · 取最高 → 既不重复计, 也不低估敞口, 且规则可用一句话讲清楚。
+//
+// ⚠ 取最高也意味着一种取舍(写在这里, 免得以后有人以为是 bug):
+//   如果客户在 9/2(5人)与 9/4(2人)里填的**确实是两批不同的人**,
+//   真实敞口是 N(5) + N(2), 而本规则只计 N(5) —— 少计 N(2)。
+//   平台无法从作答里判断两批人是否重叠(也没有权威依据可判),
+//   所以选择「同一笔敞口只计一次」这条与合同/税务模块一致的口径。
+// =====================================================
+
+/**
+ * 敞口分组的中文名 —— 客户可见文案里**不许**出现机器 key。
+ * ⚠ 每个 exposureGroup 都必须在这里有名字, 否则守卫会报红
+ *   (分组名会原样印进报告的「不重复计入」说明里)。
+ */
+export const EXPOSURE_GROUP_LABELS: Record<string, string> = {
+  labour_termination_compensation: '解除/终止劳动合同的经济补偿',
+};
+
+export type ExposureGroupInput = {
+  /** 这一项的金额(分) */
+  impactCents: number;
+  /** 敞口分组; 空 = 不参与分组 */
+  exposureGroup?: string | null;
+};
+
+export type ExposureGroupResolved<T> = {
+  row: T;
+  /** 实际计入总额的金额(分) */
+  countedCents: number;
+  /** 是否被同组更高的一笔取代 */
+  superseded: boolean;
+  /** 客户可见的说明(被取代时才有) */
+  note: string | null;
+};
+
+/**
+ * 同组敞口**取最高档** —— 返回每一项实际计入总额的金额。
+ *
+ * ⚠ 纯函数: 数据进、结果出, 不读全局状态 —— 守卫能直接对它做变异反证。
+ */
+export function reconcileExposureGroups<T extends ExposureGroupInput>(
+  rows: T[],
+): ExposureGroupResolved<T>[] {
+  const groups = new Map<string, number[]>();
+  rows.forEach((row, i) => {
+    const g = row.exposureGroup;
+    if (!g) return;
+    const list = groups.get(g);
+    if (list) list.push(i);
+    else groups.set(g, [i]);
+  });
+
+  const out: ExposureGroupResolved<T>[] = rows.map((row) => ({
+    row,
+    countedCents: row.impactCents,
+    superseded: false,
+    note: null,
+  }));
+
+  for (const [group, idxs] of groups) {
+    // 金额为正的项才参与「取最高档」
+    let bestIdx = -1;
+    let bestCents = 0;
+    for (const i of idxs) {
+      const c = rows[i].impactCents;
+      if (c > bestCents) {
+        bestCents = c;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) continue; // 全组都没钱 → 不用写任何说明
+    const label = EXPOSURE_GROUP_LABELS[group] ?? group;
+    for (const i of idxs) {
+      if (i === bestIdx) continue;
+      if (rows[i].impactCents <= 0) continue; // 本来就没金额, 不必写说明
+      out[i].countedCents = 0;
+      out[i].superseded = true;
+      out[i].note = `（与同组其他项属同一笔「${label}」敞口, 报告总额按该组最高的一笔计入, 本项不重复计入总额）`;
+    }
+  }
+  return out;
+}
+
+/** 取某条量化规则所属的敞口分组(没有分组 → null) */
+export function getExposureGroup(impactKey: string | null | undefined): string | null {
+  if (!impactKey) return null;
+  return getRule(impactKey)?.exposureGroup ?? null;
+}
 
 export type IndustryAssumption = {
   revenueCents: number; // 年营收
@@ -128,6 +235,26 @@ function yuan(cents: number): string {
   return `¥${(cents / 100).toLocaleString('en-US')}`;
 }
 
+/**
+ * 经济补偿月数(《劳动合同法》第47条 + 《劳动合同法实施条例》第27条)
+ *
+ * ⚠ 法定折算, 不是四舍五入:
+ *   · 每满一年支付一个月工资;
+ *   · 六个月以上不满一年的, 按一年计算;
+ *   · 不满六个月的, 支付半个月工资。
+ *   → 工龄 3 年 → 3 个月; 3.5 年 → 4 个月; 3.2 年 → 3.5 个月。
+ *
+ * ⚠ 为什么不用 Math.round(工龄):
+ *   3.2 年按 3 个月算就少赔了半个月工资, 而报告印的是「客户要赔多少」——
+ *   少算的那半个月不会有人来补。
+ */
+export function economicCompensationMonths(tenureYears: number): number {
+  if (!Number.isFinite(tenureYears) || tenureYears <= 0) return 0;
+  const full = Math.floor(tenureYears);
+  const rest = tenureYears - full;
+  return full + (rest >= 0.5 ? 1 : rest > 0 ? 0.5 : 0);
+}
+
 export type ImpactContext = {
   assumption: IndustryAssumption;
   answer: AnswerInput;
@@ -140,6 +267,11 @@ export type ImpactResult = {
   // 折算到公司层面(基于方法论第十四部分公式)
   revenueImpactPct: number; // 占营收比
   profitImpactPct: number; // 占净利比
+  /**
+   * 敞口分组 —— 与本项同一组的多项, 总额**取最高档不累加**(见 reconcileExposureGroups)。
+   * ⚠ 2026-12-04(第二十五版) 新增。
+   */
+  exposureGroup?: string;
 };
 
 export type ImpactRule = {
@@ -172,6 +304,22 @@ export type ImpactRule = {
    *   → 税务的 5 条定量规则一律标 statutoryAmount: 不折算, 文案也不追加「风险等级 … 系数」。
    */
   statutoryAmount?: boolean;
+  /**
+   * 敞口分组 —— 同一组内的多项**取最高档计入总额**, 不累加(2026-12-04 第二十五版)
+   *
+   * ⚠ 为什么需要这个字段:
+   *   劳动第9章拆成「经济补偿 N」与「违法解除赔偿 2N」两条规则后, 同一批被解除的
+   *   劳动者可能在 9/2、9/4、9/5、9/8(N)与 9/9(2N)几项里都被填数。
+   *   依《劳动合同法》第87条, 违法解除的赔偿金是经济补偿标准的**二倍**,
+   *   **取代**经济补偿(N), 不是 N + 2N —— 直接相加等于把同一批人算成 3N, 敞口虚高 50%。
+   *   → 这几项同属一个 exposureGroup, 结算时只取**最高的一笔**,
+   *     其余项金额归零并在文案里注明「本项不重复计入总额」。
+   *
+   * ⚠ 为什么不能靠「让客户只填一项」来防重复:
+   *   客户是按审核点逐项作答的, 同一批人在「经济补偿计算」和「违法解除赔偿」两项
+   *   都填人数是很自然的事 —— 平台不能假设客户只填一项, 也不能替客户判断哪项填错。
+   */
+  exposureGroup?: string;
   /**
    * 本规则读取的输入(answer 里的键) —— **给守卫用的元数据**(2026-12-01, 第十八版)
    *
@@ -224,7 +372,7 @@ export type ImpactRule = {
 // ⚠ 默认值与输入表集中在这里, 同时供 `inputs`/`defaults` 元数据与 compute 使用 ——
 //   两处各写一份的话, 守卫查的默认值和真正生效的默认值会对不上。
 //
-// ⚠⚠ 2026-12-03 的两条硬口径(劳动模块 8 条定量规则全部适用):
+// ⚠⚠ 2026-12-03 的两条硬口径(劳动模块 9 条定量规则全部适用):
 //   ① **默认值一律 0** —— 基数(人数/金额/件数)与比例(率)都不设"典型值假设"。
 //      原来 `collective_contract_missing` 默认 2 起/年 × 5000 元/案 × 40% 败诉率,
 //      零输入就造出 ¥4,000; `social_insurance_shortfall` 默认欠缴 1 年、缴费比 0.3;
@@ -246,9 +394,14 @@ const LABOUR_OVERTIME_INPUTS = [
   { key: 'underpayRatio', label: '差额比例' },
   { key: 'affectedHeadcount', label: '涉及人数', base: true },
 ];
-const LABOUR_DISMISSAL_INPUTS = [
+/**
+ * ⚠ 2026-12-04(第二十五版): 解除/终止补偿的**统一输入**。
+ *   N(经济补偿)与 2N(违法解除赔偿)两条规则读的是同一组基数 ——
+ *   同一批人、同一个工龄, 只是法定倍数不同(第47条 vs 第87条)。
+ */
+const LABOUR_TERMINATION_INPUTS = [
+  { key: 'affectedHeadcount', label: '涉及员工数', base: true },
   { key: 'avgTenureYears', label: '平均工龄', base: true },
-  { key: 'affectedHeadcount', label: '涉及人数', base: true },
 ];
 const LABOUR_INJURY_INPUTS = [
   { key: 'annualInjuryRate', label: '工伤年发生率' },
@@ -274,7 +427,7 @@ const LABOUR_PERSONAL_DATA_INPUTS = [
 const LABOUR_CONTRACT_DEFAULTS = { monthsWithoutContract: 0, affectedHeadcount: 0 };
 const LABOUR_SOCIAL_INSURANCE_DEFAULTS = { yearsUnpaid: 0, shortfallRatio: 0, affectedHeadcount: 0 };
 const LABOUR_OVERTIME_DEFAULTS = { monthlyOvertimeHours: 0, underpayRatio: 0, affectedHeadcount: 0 };
-const LABOUR_DISMISSAL_DEFAULTS = { avgTenureYears: 0, affectedHeadcount: 0 };
+const LABOUR_TERMINATION_DEFAULTS = { affectedHeadcount: 0, avgTenureYears: 0 };
 const LABOUR_PROBATION_DEFAULTS = { probationMonths: 0, wageGapRatio: 0, affectedHeadcount: 0 };
 const LABOUR_PROCEDURE_DEFAULTS = { expectedCasesPerYear: 0, avgLossPerCaseCents: 0, loseProbability: 0 };
 const LABOUR_PERSONAL_DATA_DEFAULTS = {
@@ -373,29 +526,82 @@ export const labourImpactRules: ImpactRule[] = [
     },
   },
   {
-    key: 'illegal_dismissal',
+    // ⚠⚠ 2026-12-04(第二十五版) **拆成 N 与 2N 两条规则**。
+    //
+    //   原来只有一条 `illegal_dismissal`, 劳动第9章 6 项全挂它,
+    //   而它的公式是「月薪 × 平均工龄 × **2**」——
+    //   也就是说: 劳动者被迫解除(第38、46条)、非过错性辞退(第40条)、
+    //   经济性裁员(第41条)、经济补偿计算(第47条)这些**依法只赔 N** 的情形,
+    //   全被按「违法解除的 2N」算了 —— **法定口径错**, 敞口虚高一倍。
+    //   依《劳动合同法》第87条, 只有**违法**解除/终止才按经济补偿标准的二倍赔偿;
+    //   依第46、47条, 合法解除/终止只付 N(每满一年一个月工资)。
+    //   → 拆成下面两条: `economic_compensation`(N)与 `illegal_dismissal_compensation`(2N)。
+    //
+    //   ⚠ 两条规则同属 exposureGroup「解除/终止劳动合同的经济补偿」:
+    //     同一批被解除的劳动者, 2N **取代** N(不是 N + 2N)——
+    //     结算时同组只取最高的一笔, 避免把同一批人算成 3N(见 reconcileExposureGroups)。
+    key: 'economic_compensation',
     module: 'labour',
-    description: '违法解除/终止劳动合同, 需支付 2N 经济补偿',
-    formula: 'impact = 涉及人数 × 月薪 × 平均工龄 × 2(依《劳动合同法》第47、87条)',
-    inputs: LABOUR_DISMISSAL_INPUTS,
-    defaults: LABOUR_DISMISSAL_DEFAULTS,
+    description:
+      '解除/终止劳动合同的经济补偿(《劳动合同法》第46、47条): 按工作年限每满一年支付一个月工资(N)',
+    formula:
+      '敞口 = 涉及员工数 × 经济补偿月数 × 月薪  [经济补偿 N(依《劳动合同法》第46、47条): 每满一年支付一个月工资; 六个月以上不满一年的按一年计算, 不满六个月的支付半个月工资; 月工资按解除或终止前 12 个月平均工资计算, 且不高于本地区上年度职工月平均工资三倍(《劳动合同法实施条例》第27条); 经济补偿月数按平均工龄(年)折算 —— 每满一年 1 个月, 余数满 6 个月按 1 个月, 不足 6 个月按 0.5 个月]',
+    inputs: LABOUR_TERMINATION_INPUTS,
+    defaults: LABOUR_TERMINATION_DEFAULTS,
+    exposureGroup: 'labour_termination_compensation',
     compute: ({ assumption, answer }) => {
-      const missing = firstMissingInput(LABOUR_DISMISSAL_INPUTS, answer, LABOUR_DISMISSAL_DEFAULTS);
+      const missing = firstMissingInput(LABOUR_TERMINATION_INPUTS, answer, LABOUR_TERMINATION_DEFAULTS);
       if (missing) {
         return {
           impactCents: 0,
-          narrative: `违法解除/终止劳动合同的二倍经济补偿(依《劳动合同法》第47、87条): 未填写${missing.label}, 未估算金额`,
+          narrative: `经济补偿(N, 依《劳动合同法》第46、47条): 未填写${missing.label}, 未估算金额`,
         };
       }
-      // ⚠ 被违法解除的是**少数人**, 不用企业全员人数当默认(会严重高估) → 基数默认 0, 客户自己填。
-      const avgTenureYears = numInput(answer.avgTenureYears, 0);
+      // ⚠ 被解除的是**少数人**, 不用企业全员人数当默认(会严重高估) → 基数默认 0, 客户自己填。
       const headcount = numInput(answer.affectedHeadcount, 0);
+      const tenureYears = numInput(answer.avgTenureYears, 0);
+      const months = economicCompensationMonths(tenureYears);
       const impact = Math.round(
-        assumption.avgSalaryCents * avgTenureYears * LABOUR_DISMISSAL_COMPENSATION_MULTIPLIER * headcount,
+        assumption.avgSalaryCents * months * LABOUR_ECONOMIC_COMPENSATION_MULTIPLIER * headcount,
       );
       return {
         impactCents: impact,
-        narrative: `违法解除 ${headcount} 人 × 平均工龄 ${avgTenureYears} 年 × 2N 赔偿`,
+        narrative: `经济补偿 N(《劳动合同法》第46、47条): ${headcount} 人 × 平均工龄 ${tenureYears} 年 → ${months} 个月工资 × 月薪`,
+      };
+    },
+  },
+  {
+    // ⚠⚠ 2026-12-04(第二十五版) 新增: 违法解除/终止的赔偿金 = 经济补偿标准的**二倍**。
+    //   依《劳动合同法》第87条: 「用人单位违反本法规定解除或者终止劳动合同, 由劳动行政部门
+    //   责令限期支付赔偿金……赔偿金为劳动合同法第四十七条规定的经济补偿标准的二倍。」
+    //   ⚠ 关键口径: 2N **取代** N, 不是 N + 2N —— 所以本规则与 N 规则同组,
+    //     结算时同组只取最高的一笔(见 reconcileExposureGroups)。
+    key: 'illegal_dismissal_compensation',
+    module: 'labour',
+    description:
+      '违法解除/终止劳动合同的赔偿金(《劳动合同法》第87条): 按经济补偿标准的二倍支付(2N)',
+    formula:
+      '敞口 = 涉及员工数 × 经济补偿月数 × 月薪 × 2  [违法解除/终止赔偿金 = 经济补偿标准的二倍(依《劳动合同法》第87条); 赔偿金取代经济补偿(N), 同一批被解除的劳动者不重复计 N —— 报告总额按该组最高的一笔计入; 经济补偿月数按平均工龄(年)折算 —— 每满一年 1 个月, 余数满 6 个月按 1 个月, 不足 6 个月按 0.5 个月(《劳动合同法》第47条)]',
+    inputs: LABOUR_TERMINATION_INPUTS,
+    defaults: LABOUR_TERMINATION_DEFAULTS,
+    exposureGroup: 'labour_termination_compensation',
+    compute: ({ assumption, answer }) => {
+      const missing = firstMissingInput(LABOUR_TERMINATION_INPUTS, answer, LABOUR_TERMINATION_DEFAULTS);
+      if (missing) {
+        return {
+          impactCents: 0,
+          narrative: `违法解除/终止的赔偿金(2N, 依《劳动合同法》第87条): 未填写${missing.label}, 未估算金额`,
+        };
+      }
+      const headcount = numInput(answer.affectedHeadcount, 0);
+      const tenureYears = numInput(answer.avgTenureYears, 0);
+      const months = economicCompensationMonths(tenureYears);
+      const impact = Math.round(
+        assumption.avgSalaryCents * months * LABOUR_DISMISSAL_COMPENSATION_MULTIPLIER * headcount,
+      );
+      return {
+        impactCents: impact,
+        narrative: `违法解除/终止赔偿金 2N(《劳动合同法》第87条): ${headcount} 人 × 平均工龄 ${tenureYears} 年 → ${months} 个月工资 × 月薪 × 2`,
       };
     },
   },
@@ -1144,6 +1350,7 @@ export function computeImpact(
       narrative,
       revenueImpactPct: 0,
       profitImpactPct: 0,
+      exposureGroup: rule.exposureGroup,
     };
   }
   // 风险等级系数: HIGH 全额, MID 折半, LOW 四分之一
@@ -1157,6 +1364,7 @@ export function computeImpact(
       narrative,
       revenueImpactPct: safeDiv(impactCents, assumption.revenueCents),
       profitImpactPct: safeDiv(impactCents, assumption.estimatedNetProfitCents),
+      exposureGroup: rule.exposureGroup,
     };
   }
   const factor = riskLevel === 'HIGH' ? 1 : riskLevel === 'MID' ? 0.5 : 0.25;
@@ -1170,6 +1378,7 @@ export function computeImpact(
     narrative: `${narrative}; 风险等级 ${riskLevel}(按方法论取${factorText}系数)`,
     revenueImpactPct: safeDiv(adjusted, assumption.revenueCents),
     profitImpactPct: safeDiv(adjusted, assumption.estimatedNetProfitCents),
+    exposureGroup: rule.exposureGroup,
   };
 }
 
@@ -1205,11 +1414,10 @@ export type SummaryInput = {
 };
 
 export function summarizeRun(input: SummaryInput) {
-  let total = 0;
   let high = 0;
   let mid = 0;
   let low = 0;
-  const breakdown: Array<{ impactKey: string | null; riskLevel: string; result: ImpactResult }> = [];
+  const rows: Array<{ impactKey: string | null; riskLevel: string; result: ImpactResult }> = [];
   for (const it of input.items) {
     const result = computeImpact(it.impactKey, it.riskLevel, input.assumption, it.answer);
     // ⚠ 2026-12-03(第二十四版): 把登记项算出的敞口并进来。
@@ -1222,12 +1430,31 @@ export function summarizeRun(input: SummaryInput) {
     if (it.quantNarrative) {
       result.narrative = it.quantNarrative;
     }
-    total += result.impactCents;
     if (it.riskLevel === 'HIGH') high++;
     else if (it.riskLevel === 'MID') mid++;
     else low++;
-    breakdown.push({ impactKey: it.impactKey, riskLevel: it.riskLevel, result });
+    rows.push({ impactKey: it.impactKey, riskLevel: it.riskLevel, result });
   }
+
+  // ⚠⚠ 2026-12-04(第二十五版) **同组取最高档**, 不累加。
+  //   劳动第9章的 N 与 2N 两项(或多项 N 项)指向同一笔敞口:
+  //   2N 取代 N(《劳动合同法》第87条), 相加等于把同一批人算成 3N。
+  //   被取代的那几项金额归零, 并在文案里注明「本项不重复计入总额」——
+  //   否则报告里「这一项 ¥X」与「合计 ¥Y」对不上。
+  const resolved = reconcileExposureGroups(rows.map((r) => r.result));
+  let total = 0;
+  const breakdown = rows.map((r, i) => {
+    const res = resolved[i];
+    if (res.superseded) {
+      r.result.impactCents = res.countedCents;
+      if (res.note) r.result.narrative = `${r.result.narrative}${res.note}`;
+      r.result.revenueImpactPct = safeDiv(r.result.impactCents, input.assumption.revenueCents);
+      r.result.profitImpactPct = safeDiv(r.result.impactCents, input.assumption.estimatedNetProfitCents);
+    }
+    total += r.result.impactCents;
+    return { impactKey: r.impactKey, riskLevel: r.riskLevel, result: r.result };
+  });
+
   return {
     totalImpactCents: total,
     highRiskCount: high,

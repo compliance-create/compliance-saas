@@ -29,6 +29,14 @@
  *      → 现在: 基数与比例的默认值一律 0; 输入没填就不出金额, narrative 如实说
  *        「未填写 X, 未估算金额」。
  *
+ *   ④ **第9章 6 项一律按 2N 算(法定口径错)** —— 2026-12-04(第二十五版) 修:
+ *      劳动者被迫解除(第38、46条)、非过错性辞退(第40条)、经济性裁员(第41条)、
+ *      经济补偿计算(第47条)依法只赔 **N**; 只有违法解除/终止(第87条)才是 **2N**。
+ *      原来 6 项全挂 `illegal_dismissal`(那条规则一律按 2N 算)—— 敞口虚高一倍。
+ *      → 拆成 `economic_compensation`(N)与 `illegal_dismissal_compensation`(2N),
+ *        两条规则同属一个 exposureGroup, 结算时**同组取最高档**(防同一批人算成 3N)。
+ *      → 本守卫把「法定映射表」「N/2N 倍数」「同组取最高档」三条都钉死。
+ *
  * 判定全部写成**纯函数**(数据进、错误列表出), 反证时**编译后真跑**改坏的源码,
  * 断言它真的会报错。源码级 grep 不算 —— 那种守卫证明不了行为真的变了。
  *
@@ -427,11 +435,15 @@ function checkZeroInput(rules, engine) {
  * 2.7 **定量规则的多承载项必须登记豁免**, 且登记不许陈旧、不许漏
  *
  * ⚠ 为什么劳动模块不能直接套合同模块那条「恰好 1 个承载项」:
- *   `illegal_dismissal` 被第9章 6 项承载(清单结构决定的), 强改会让 6 项 HIGH 全失去量化。
- *   → 本轮先**如实登记**这个已知问题, 并让守卫盯住它:
+ *   第9章的 9/2、9/4、9/5、9/8 四项指向**同一笔**「经济补偿 N」敞口
+ *   (清单结构决定的), 强改会让 4 项 HIGH 全失去量化。
+ *   → 如实登记这个结构事实, 并让守卫盯住它:
  *     ① 没登记却有多承载项 → 报红(不许悄悄变多);
  *     ② 登记了但已经不多了 → 陈旧豁免 → 报红(修好之后必须删登记);
- *     ③ 登记必须写明理由。
+ *     ③ 登记必须写明理由;
+ *     ④ **登记的规则必须带 exposureGroup**(2026-12-04 第二十五版新增)——
+ *        登记豁免只是「承认这件事存在」, 不是「这件事没问题」。
+ *        没有 exposureGroup, 同组多项在结算时会被累加(同一笔敞口算 N 遍)。
  */
 function checkMultiCarrier(items, engine, itemsSrc) {
   const errs = [];
@@ -468,6 +480,16 @@ function checkMultiCarrier(items, engine, itemsSrc) {
         `豁免登记了「${k}」, 但它现在只有 ${(carriers.get(k) || []).length} 个承载项 —— 陈旧豁免必须删掉`,
       );
     }
+    // ⚠⚠ 2026-12-04(第二十五版) **多承载项必须有缓解机制**。
+    //   登记豁免只是「承认这件事存在」, 不是「这件事没问题」。
+    //   同一个 exposureGroup 的多项在结算时只取最高的一笔 —— 没有它,
+    //   4 个承载项各算一遍就是同一笔敞口的 4 倍。
+    const rule = engine.getRule(k);
+    if (rule && !rule.exposureGroup) {
+      errs.push(
+        `豁免登记的规则「${k}」没有 exposureGroup —— 多承载项没有缓解机制, 同一笔敞口会被重复计入`,
+      );
+    }
   }
   if (declared.length) {
     const after = itemsSrc.slice(m.index);
@@ -478,6 +500,182 @@ function checkMultiCarrier(items, engine, itemsSrc) {
     const reason = reasonLine ? reasonLine.replace(/.*理由[:：]/, '').trim() : '';
     if (reason.length < 10) {
       errs.push('多承载项豁免没有写明理由(至少 10 个字)');
+    }
+  }
+  return errs;
+}
+
+/**
+ * 2.7b **第9章解除/终止的法定映射** —— N 与 2N 必须分开挂
+ *
+ * ⚠ 2026-12-04(第二十五版) 修的硬错误:
+ *   原来 6 项全挂 `illegal_dismissal`, 那条规则**一律按 2N** 算 ——
+ *   而依《劳动合同法》第46、47条, 被迫解除/非过错性辞退/经济性裁员/经济补偿计算
+ *   依法只赔 **N**; 只有违法解除/终止(第87条)才是 **2N**。
+ *   → 法定口径错的敞口虚高一倍。本检查把这张映射表钉死。
+ */
+function checkTerminationMapping(items, engine) {
+  const errs = [];
+  const EXPECT = {
+    '9::2': 'economic_compensation', // 劳动者被迫解除(第38、46条) → N
+    '9::3': 'labour_qualitative', // 用人单位过错性辞退(第39、43条) → 合法, 不产生补偿
+    '9::4': 'economic_compensation', // 非过错性辞退(第40条) → N
+    '9::5': 'economic_compensation', // 经济性裁员(第41条) → N
+    '9::8': 'economic_compensation', // 经济补偿计算(第47条) → N 的计算口径
+    '9::9': 'illegal_dismissal_compensation', // 违法解除/终止(第87条) → 2N
+  };
+  for (const key of Object.keys(EXPECT)) {
+    const it = items.find((i) => `${i.chapter}::${i.orderIndex}` === key);
+    if (!it) {
+      errs.push(`清单里找不到第9章第 ${key.split('::')[1]} 项(${key})`);
+      continue;
+    }
+    if (it.impactKey !== EXPECT[key]) {
+      errs.push(
+        `${key} 「${it.title}」挂的是「${it.impactKey}」, 应为「${EXPECT[key]}」 —— 法定口径不能错(N 与 2N 是两回事)`,
+      );
+    }
+  }
+  // 已删除的旧规则不许再被任何项挂上(它一律按 2N 算)
+  for (const it of items) {
+    if (it.impactKey === 'illegal_dismissal') {
+      errs.push(
+        `${it.chapter}::${it.orderIndex} 「${it.title}」还挂着已删除的「illegal_dismissal」 —— 那条规则一律按 2N 算, 依法只赔 N 的情形会被算成 2N`,
+      );
+    }
+  }
+  return errs;
+}
+
+/**
+ * 2.7c **N 与 2N 的法条口径、法定倍数与分组**
+ */
+function checkTerminationCoefficients(engine, labourEngine) {
+  const errs = [];
+  const n = engine.getRule('economic_compensation');
+  const n2 = engine.getRule('illegal_dismissal_compensation');
+  if (!n) return ['规则表里没有 economic_compensation(N)'];
+  if (!n2) return ['规则表里没有 illegal_dismissal_compensation(2N)'];
+  // ⚠ 条号按**数字**取, 且要认合并写法:
+  //   清单里的法条写法有「第46、47条」这种合并形式 ——
+  //   按「第47条」字面查会永远查不到(守卫自己写成恒假 = 没有守卫),
+  //   按 /第(\d+)/ 取又只会取到 46(47 前面是顿号)。
+  //   → 用能吃下整串条号的正则, 再按顿号拆开。
+  const cited = (f) => {
+    const set = new Set();
+    for (const m of String(f).matchAll(/第(\d+(?:[、,，]\d+)*)条/g)) {
+      for (const one of m[1].split(/[、,，]/)) set.add(one);
+    }
+    return set;
+  };
+  const nCited = cited(n.formula);
+  const n2Cited = cited(n2.formula);
+  // N 的公式里不许出现第87条(那是 2N 的依据)
+  if (nCited.has('87')) {
+    errs.push('economic_compensation(N) 的公式里出现了「第87条」 —— 那是违法解除赔偿(2N)的依据');
+  }
+  for (const lb of ['46', '47']) {
+    if (!nCited.has(lb)) {
+      errs.push(`economic_compensation(N) 的公式里没有「第${lb}条」 —— N 的法定依据必须写在公式里`);
+    }
+  }
+  if (!n2Cited.has('87')) {
+    errs.push('illegal_dismissal_compensation(2N) 的公式里没有「第87条」');
+  }
+  if (n2Cited.has('46')) {
+    errs.push('illegal_dismissal_compensation(2N) 的公式里出现了「第46条」 —— 那是经济补偿(N)的依据');
+  }
+  // 法定倍数必须来自 labour-engine(单一真相源), 且 N=1 / 2N=2
+  if (labourEngine.LABOUR_ECONOMIC_COMPENSATION_MULTIPLIER !== 1) {
+    errs.push(
+      `LABOUR_ECONOMIC_COMPENSATION_MULTIPLIER = ${labourEngine.LABOUR_ECONOMIC_COMPENSATION_MULTIPLIER} —— 经济补偿的法定系数是 1(N)`,
+    );
+  }
+  if (labourEngine.LABOUR_DISMISSAL_COMPENSATION_MULTIPLIER !== 2) {
+    errs.push(
+      `LABOUR_DISMISSAL_COMPENSATION_MULTIPLIER = ${labourEngine.LABOUR_DISMISSAL_COMPENSATION_MULTIPLIER} —— 违法解除赔偿的法定系数是 2(2N)`,
+    );
+  }
+  // 两条规则必须同组, 否则同一批人会被算成 N + 2N = 3N
+  if (!n.exposureGroup) {
+    errs.push('economic_compensation 没有 exposureGroup —— N 项会被重复计入');
+  }
+  if (!n2.exposureGroup) {
+    errs.push('illegal_dismissal_compensation 没有 exposureGroup —— 2N 项会被重复计入');
+  }
+  if (n.exposureGroup && n.exposureGroup !== n2.exposureGroup) {
+    errs.push(
+      `N 与 2N 不在同一个 exposureGroup(${n.exposureGroup} / ${n2.exposureGroup}) —— 同一批被解除的劳动者会被算成 N + 2N = 3N`,
+    );
+  }
+  return errs;
+}
+
+/**
+ * 2.7d **同组取最高档(行为级)** —— 真跑 summarizeRun, 不看源码猜
+ *
+ * ⚠ 这是「防 3N」这条规则的**唯一**证明方式:
+ *   光看代码里有 reconcileExposureGroups 不算数 —— 必须真跑一遍,
+ *   确认同组两项的合计 = 最高的一笔, 而不是相加。
+ */
+function checkExposureGroupMax(engine) {
+  const errs = [];
+  const answer = { affectedHeadcount: 5, avgTenureYears: 3 };
+  const n = engine.computeImpact('economic_compensation', 'HIGH', ASSUMPTION, answer);
+  const n2 = engine.computeImpact('illegal_dismissal_compensation', 'HIGH', ASSUMPTION, answer);
+  if (!n.impactCents || !n2.impactCents) {
+    return [`N 或 2N 算出 0 分(N=${n.impactCents}, 2N=${n2.impactCents}) —— 先把规则本身修好`];
+  }
+  if (n2.impactCents !== n.impactCents * 2) {
+    errs.push(`2N 不是 N 的两倍(N=${n.impactCents}, 2N=${n2.impactCents})`);
+  }
+  const summary = engine.summarizeRun({
+    assumption: ASSUMPTION,
+    items: [
+      { impactKey: 'economic_compensation', riskLevel: 'HIGH', answer },
+      { impactKey: 'illegal_dismissal_compensation', riskLevel: 'HIGH', answer },
+    ],
+  });
+  const max = Math.max(n.impactCents, n2.impactCents);
+  if (summary.totalImpactCents !== max) {
+    errs.push(
+      `同组两项合计 ${summary.totalImpactCents} 分 —— 应取最高的一笔 ${max} 分(相加会变成 3N, 敞口虚高 50%)`,
+    );
+  }
+  const loser = summary.breakdown.find((b) => b.result.impactCents === 0);
+  if (!loser) {
+    errs.push('同组里金额较小的那一项没有被归零 —— 报告里逐项之和会比合计多一笔');
+  } else {
+    if (!String(loser.result.narrative).includes('不重复计入总额')) {
+      errs.push(`被取代的那一项没有注明「不重复计入总额」 —— 「${loser.result.narrative}」`);
+    }
+    if (String(loser.result.narrative).includes('labour_termination_compensation')) {
+      errs.push('「不重复计入」的说明里漏出了机器分组 key(labour_termination_compensation)');
+    }
+  }
+  // 单项也要能算: 只填 N 时总额就是 N
+  const onlyN = engine.summarizeRun({
+    assumption: ASSUMPTION,
+    items: [{ impactKey: 'economic_compensation', riskLevel: 'HIGH', answer }],
+  });
+  if (onlyN.totalImpactCents !== n.impactCents) {
+    errs.push(`只填 N 项时合计 ${onlyN.totalImpactCents} 分, 应为 ${n.impactCents} 分`);
+  }
+  return errs;
+}
+
+/**
+ * 2.7e **每个敞口分组都必须有中文名** —— 报告里不许漏机器 key
+ */
+function checkExposureGroupLabels(engine) {
+  const errs = [];
+  const labels = engine.EXPOSURE_GROUP_LABELS || {};
+  const rules = Object.values(engine.impactRegistry || {});
+  for (const rule of rules) {
+    const g = rule.exposureGroup;
+    if (!g) continue;
+    if (!labels[g]) {
+      errs.push(`敞口分组「${g}」没有中文名 —— 报告会印出机器 key`);
     }
   }
   return errs;
@@ -520,6 +718,7 @@ function checkNoInlineLegalNumbers(engineSrc, labourEngineSrc) {
     'PIPL_ART57_MAX_FINE_CENTS',
     'PIPL_ART57_SEVERE_MAX_FINE_CENTS',
     'LABOUR_DISMISSAL_COMPENSATION_MULTIPLIER',
+    'LABOUR_ECONOMIC_COMPENSATION_MULTIPLIER',
     'LABOUR_UNWRITTEN_CONTRACT_MULTIPLIER',
     'LABOUR_OVERTIME_MIN_GAP_RATIO',
   ]) {
@@ -574,8 +773,28 @@ const RULES = ENGINE.labourImpactRules;
 }
 {
   const errs = checkMultiCarrier(ALL_ITEMS, ENGINE, ITEMS_SRC);
-  if (errs.length) bad('多承载项已登记且不陈旧', errs[0]);
-  else ok('多承载项已登记且不陈旧');
+  if (errs.length) bad('多承载项已登记且不陈旧(且必须有 exposureGroup 缓解)', errs[0]);
+  else ok('多承载项已登记且不陈旧(且必须有 exposureGroup 缓解)');
+}
+{
+  const errs = checkTerminationMapping(ITEMS, ENGINE);
+  if (errs.length) bad('第9章法定映射(N 与 2N 分开挂)', errs[0]);
+  else ok('第9章法定映射(N 与 2N 分开挂)', '9::2/9::4/9::5/9::8 → N; 9::3 → 定性; 9::9 → 2N');
+}
+{
+  const errs = checkTerminationCoefficients(ENGINE, LABOUR_ENGINE);
+  if (errs.length) bad('N / 2N 的法条口径与法定倍数', errs[0]);
+  else ok('N / 2N 的法条口径与法定倍数', 'N=1(第46、47条) / 2N=2(第87条)');
+}
+{
+  const errs = checkExposureGroupMax(ENGINE);
+  if (errs.length) bad('同组取最高档(真跑 summarizeRun, 防 3N)', errs[0]);
+  else ok('同组取最高档(真跑 summarizeRun, 防 3N)', 'N + 2N 只计 2N');
+}
+{
+  const errs = checkExposureGroupLabels(ENGINE);
+  if (errs.length) bad('敞口分组都有中文名(不漏机器 key)', errs[0]);
+  else ok('敞口分组都有中文名(不漏机器 key)');
 }
 {
   const errs = checkQualitativeZero(RULES, ENGINE);
@@ -801,7 +1020,10 @@ function mutate(tag, mutations) {
 {
   const m = mutate('exempt', {
     'lib/data/labour-items.ts': [
-      ['//   labour-multi-carrier-exempt: illegal_dismissal\n', '//   (豁免登记被删掉了)\n'],
+      [
+        '//   labour-multi-carrier-exempt: economic_compensation\n',
+        '//   (豁免登记被删掉了)\n',
+      ],
     ],
   });
   if (m.error) {
@@ -815,6 +1037,86 @@ function mutate(tag, mutations) {
     );
     if (errs.length) ok('反证8 豁免登记被删掉时判定报红', errs[0].slice(0, 76));
     else bad('反证8 豁免登记被删掉时判定报红', '没报错');
+  }
+}
+
+// 反证 9: 把 2N 的法定倍数从 2 改成 1 → 必须报红
+{
+  const m = mutate('mult2n', {
+    'lib/labour-engine.ts': [
+      [
+        'export const LABOUR_DISMISSAL_COMPENSATION_MULTIPLIER = 2; // 2N',
+        'export const LABOUR_DISMISSAL_COMPENSATION_MULTIPLIER = 1; // 2N',
+      ],
+    ],
+  });
+  if (m.error) {
+    bad('反证9 2N 倍数被改成 1 时判定报红', m.error);
+  } else {
+    const errs = checkTerminationCoefficients(m.engine, m.labourEngine).concat(
+      checkExposureGroupMax(m.engine),
+    );
+    if (errs.length) ok('反证9 2N 倍数被改成 1 时判定报红', errs[0].slice(0, 76));
+    else bad('反证9 2N 倍数被改成 1 时判定报红', '没报错');
+  }
+}
+
+// 反证 10: 把 2N 规则挪出同一个敞口分组 → 必须报红(N + 2N 会变成 3N)
+{
+  const m = mutate('group', {
+    'lib/impact-engine.ts': [
+      [
+        "    exposureGroup: 'labour_termination_compensation',\n    compute: ({ assumption, answer }) => {\n      const missing = firstMissingInput(LABOUR_TERMINATION_INPUTS, answer, LABOUR_TERMINATION_DEFAULTS);\n      if (missing) {\n        return {\n          impactCents: 0,\n          narrative: `违法解除/终止的赔偿金(2N,",
+        "    exposureGroup: 'labour_termination_compensation_broken',\n    compute: ({ assumption, answer }) => {\n      const missing = firstMissingInput(LABOUR_TERMINATION_INPUTS, answer, LABOUR_TERMINATION_DEFAULTS);\n      if (missing) {\n        return {\n          impactCents: 0,\n          narrative: `违法解除/终止的赔偿金(2N,",
+      ],
+    ],
+  });
+  if (m.error) {
+    bad('反证10 2N 被挪出敞口分组时判定报红', m.error);
+  } else {
+    const errs = checkTerminationCoefficients(m.engine, m.labourEngine).concat(
+      checkExposureGroupMax(m.engine),
+    );
+    if (errs.length) ok('反证10 2N 被挪出敞口分组时判定报红', errs[0].slice(0, 76));
+    else bad('反证10 2N 被挪出敞口分组时判定报红', '没报错');
+  }
+}
+
+// 反证 11: 把「同组取最高档」改成直接累加 → 必须报红(会算出 3N)
+{
+  const m = mutate('summ', {
+    'lib/impact-engine.ts': [
+      [
+        'const resolved = reconcileExposureGroups(rows.map((r) => r.result));',
+        'const resolved = rows.map((r) => ({ row: r.result, countedCents: r.result.impactCents, superseded: false, note: null }));',
+      ],
+    ],
+  });
+  if (m.error) {
+    bad('反证11 同组改成累加时判定报红', m.error);
+  } else {
+    const errs = checkExposureGroupMax(m.engine);
+    if (errs.length) ok('反证11 同组改成累加时判定报红', errs[0].slice(0, 76));
+    else bad('反证11 同组改成累加时判定报红', '没报错');
+  }
+}
+
+// 反证 12: 把第9章的 N 项挂回 2N 规则 → 必须报红(法定口径错)
+{
+  const m = mutate('mapping', {
+    'lib/data/labour-items.ts': [
+      [
+        "    //   本项考的是**经济补偿的计算口径**(第47条), 金额就是 N 本身 —— 不是 2N。\n    impactKey: 'economic_compensation',",
+        "    //   本项考的是**经济补偿的计算口径**(第47条), 金额就是 N 本身 —— 不是 2N。\n    impactKey: 'illegal_dismissal_compensation',",
+      ],
+    ],
+  });
+  if (m.error) {
+    bad('反证12 第9章 N 项被挂回 2N 规则时判定报红', m.error);
+  } else {
+    const errs = checkTerminationMapping(m.labourItems.labourItems, m.engine);
+    if (errs.length) ok('反证12 第9章 N 项被挂回 2N 规则时判定报红', errs[0].slice(0, 76));
+    else bad('反证12 第9章 N 项被挂回 2N 规则时判定报红', '没报错');
   }
 }
 

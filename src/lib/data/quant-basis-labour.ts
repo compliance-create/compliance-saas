@@ -764,7 +764,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     note: '考勤缺失导致无法核减的实际欠付金额并入 5/4「禁止克扣与拖欠」, 不重复计入总额。',
   },
 
-  // ============ 第九章 劳动合同的解除与终止 (定性项 4 条: 9/2~9/5、9/8、9/9 为定量项) ============
+  // ============ 第九章 劳动合同的解除与终止 (定性项 5 条: 9/1、9/3、9/6、9/7、9/10; 其余为定量项) ============
   {
     module: 'labour',
     chapter: '9',
@@ -777,6 +777,20 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     exposureKey: 'labour_employee_resignation',
     carrier: true,
     legalBasis: ['《劳动合同法》第37条'],
+  },
+  {
+    module: 'labour',
+    chapter: '9',
+    orderIndex: 3,
+    kind: 'recognition',
+    formula:
+      '不折算金额 —— 依《劳动合同法》第39、43条, 判定式: 适用第39条过错性辞退时, 事实是否清楚、证据是否充分、是否事先告知工会、是否书面送达劳动者, 本项考的是「合法」辞退的成立要件与程序, 依法「不产生」经济补偿义务, 更不涉及第87条的违法解除赔偿; 敞口按实际发生额计量(因辞退要件或程序不成立被认定违法解除, 而实际发生的赔偿金/恢复劳动关系成本), 由专项评估确定',
+    terms: [],
+    expr: null,
+    exposureKey: 'labour_fault_ground_dismissal',
+    carrier: true,
+    legalBasis: ['《劳动合同法》第39、43条'],
+    note: '若第39条过错性辞退的要件或程序不成立, 该情形即转为违法解除, 其赔偿敞口按 9/9「违法解除/终止赔偿」的 2N 口径计量(《劳动合同法》第87条), 本项不重复计入总额。',
   },
   {
     module: 'labour',
