@@ -6,8 +6,13 @@
  *    一个恒绿的 validate 等于没有护栏 —— 模型乱输出也能过。
  *    (项目 AGENTS.md 的老教训: "别写恒真的断言"、"纯逻辑 ≠ 有人调用")
  *
- * 另外用站点的**真 impact-engine** 证明 site-seed 的默认值为什么必须是定性规则:
- *   impactKey 留空 -> 走 fallbackByRisk(净利 × 0.5%/0.1%/0.02%) -> 凭空算出金额。
+ * 另外用站点的**真 impact-engine**证明 impactKey 挂错的代价:
+ *   ⚠ 2026-12-03 起, impact-engine 的兜底公式(净利 × 0.5%/0.1%/0.02%)**已整体删除** ——
+ *     impactKey 留空 → 金额恒为 0, 文案「未配置量化公式, 不计入金额估算」。
+ *     所以这里第 4 节的断言方向变了: 现在要证明的是
+ *     ① 留空**不再**凭空造钱; ② 定性规则恒为 0;
+ *     ③ **但引擎本身仍能算出钱**(否则「恒为 0」也可能只是引擎坏了)。
+ *     ③ 是关键的反证: 没有它, 整节守卫就变成"永远绿"。
  *
  * 跑法: npx tsx content/labour-guide/tools/verify-ai-ports.mts
  */
@@ -241,7 +246,7 @@ console.log('\n=== 3b. 展示层边界: 页面文字只能来自展示层 ===');
   );
 }
 
-console.log('\n=== 4. 反证: 为什么 impactKey 不能留空(用站点真引擎验) ===');
+console.log('\n=== 4. 反证: impactKey 挂错/留空都不会凭空造钱(用站点真引擎验) ===');
 {
   const assumption = deriveAssumptions({
     revenueCents: 100_000_000, // 100 万营收
@@ -253,9 +258,14 @@ console.log('\n=== 4. 反证: 为什么 impactKey 不能留空(用站点真引�
   const empty = computeImpact(null, 'HIGH', assumption, {});
   const qualitative = computeImpact(QUALITATIVE_IMPACT_KEY, 'HIGH', assumption, {});
   check(
-    'impactKey 留空会凭空算出金额',
-    empty.impactCents > 0,
+    'impactKey 留空不再凭空算出金额(兜底公式已删除)',
+    empty.impactCents === 0,
     `impactCents=${empty.impactCents}`,
+  );
+  check(
+    'impactKey 留空时文案如实说明未挂载量化规则',
+    empty.narrative.includes('未挂载量化规则'),
+    empty.narrative,
   );
   check(
     '定性规则金额恒为 0',
@@ -266,6 +276,25 @@ console.log('\n=== 4. 反证: 为什么 impactKey 不能留空(用站点真引�
     '定性规则的 narrative 不带风险系数(不会让人误以为算过)',
     !qualitative.narrative.includes('风险系数'),
     qualitative.narrative,
+  );
+  // ⚠⚠⚠ 关键反证: 如果引擎对任何输入都返回 0, 上面几条就会**恒绿**。
+  //   所以必须有一条**能算出钱**的正证 —— 证明引擎活着, 0 是真的 0。
+  // ⚠ 2026-12-03: 劳动规则的基数输入缺省为 0(不替客户编人数),
+  //   所以「未签合同月数」和「涉及人数」**两个都得给**, 否则算出 0。
+  const quantitative = computeImpact(
+    'no_written_contract',
+    'HIGH',
+    assumption,
+    { monthsWithoutContract: 3, affectedHeadcount: 50 },
+  );
+  check(
+    '定量规则在有真实输入时确实算出钱(证明引擎没坏, 0 是真的 0)',
+    quantitative.impactCents > 0,
+    `impactCents=${quantitative.impactCents}`,
+  );
+  check(
+    '定量规则零输入时不造金额',
+    computeImpact('no_written_contract', 'HIGH', assumption, {}).impactCents === 0,
   );
 }
 

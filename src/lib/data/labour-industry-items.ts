@@ -20,9 +20,12 @@
 //   金额计算走 impact-engine, 两条路都不能走:
 //   1) 复用通用项的 impactKey(如 no_written_contract) → 同一笔损失**计两次**
 //      → 报告金额虚高 → 违反平台「不编数字」的红线;
-//   2) impactKey 留空 → computeImpact 会走**兜底公式**
-//      (净利 × 0.5%/0.1%/0.02%, 见 impact-engine 的 fallbackByRisk)
+//   2) impactKey 留空 → 当时 computeImpact 会走**兜底公式**
+//      (净利 × 0.5%/0.1%/0.02%, 原 impact-engine 的 fallbackByRisk)
 //      → 54 项凭空多出净利 10% 左右的金额, 同样是编造。
+//      (2026-12-03 起该兜底公式已整体删除, 留空不再造钱;
+//       但仍统一挂 industry_qualitative: 报告里要能区分
+//       「这项本来就是识别项」与「这项漏配了公式」。)
 //   所以行业项统一挂 industry_qualitative: 它在 impactRegistry 里注册了一条
 //   **恒返回 0** 的定性规则 → 金额口径与改造前完全一致,
 //   行业项只做**风险识别**(报告里分区展示、风险项数因行业而异), 不参与金额计算。

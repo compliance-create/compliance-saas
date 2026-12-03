@@ -258,13 +258,17 @@ const items = await prisma.checklistItem.findMany({
 > ⚠⚠⚠ **实施更正（2026-11-27 落地时发现，本稿原稿是错的）**
 >
 > 本稿原稿写的是「**行业专属项一律不设 `impactKey`** → 不参与金额计算」。
-> **这个前提是错的**：`computeImpact` 在 `impactKey` 找不到规则时会走**兜底公式**
+> **这个前提当时是错的**：`computeImpact` 在 `impactKey` 找不到规则时会走**兜底公式**
 > （`src/lib/impact-engine.ts` 的 `fallbackByRisk`：净利 × 0.5% / 0.1% / 0.02%）。
 > 也就是说 **`impactKey` 留空 ≠ 金额为 0**。
 >
 > 实测后果（守卫 `tests/unit/industry-items.test.cjs` 的反证①）：
 > 54 条行业项若留空，报告金额会**凭空多出净利的 10% 上下**
 > （净利 80 万 → 多算 16,480 元）。这是凭空编出来的数字，违反「不准编造数字」红线。
+>
+> **2026-12-03 更新**：该兜底公式已**整体删除**（找不到规则 → 金额恒为 0，文案「未配置量化公式,
+> 不计入金额估算」）。但结论不变 —— 仍应显式挂定性规则，
+> 因为「这项是识别项」与「这项漏配了公式」在报告里是两回事。
 >
 > 而**复用**通用项的 `impactKey` 同样不行：同一笔损失会被**计两次**
 > （反证②：复用 `overtime_underpay` 后金额暴涨）。`labourImpactRules` 只有 8 个 key，

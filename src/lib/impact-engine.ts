@@ -22,6 +22,17 @@ import {
   STAMP_DUTY_RATES,
 } from './tax-engine';
 
+// ⚠ 劳动规则的法定常量一律取自 labour-engine.ts —— **单一事实源**。
+//   个保法第57条的罚款上限曾被写成 5,000,000 分(= 5 万元), 注释却写「5000 万」——
+//   差 1000 倍。法定数字必须有一个被守卫钉死的来源。
+import {
+  PIPL_ART57_MAX_FINE_CENTS,
+  PIPL_ART57_SEVERE_MAX_FINE_CENTS,
+  LABOUR_DISMISSAL_COMPENSATION_MULTIPLIER,
+  LABOUR_UNWRITTEN_CONTRACT_MULTIPLIER,
+  LABOUR_OVERTIME_MIN_GAP_RATIO,
+} from './labour-engine';
+
 export type IndustryAssumption = {
   revenueCents: number; // 年营收
   grossMargin: number; // 0~1
@@ -81,6 +92,37 @@ function isBlank(v: unknown): boolean {
   return v === undefined || v === null || v === '';
 }
 
+/** 数字输入取值: 未填 → 用默认值(劳动规则一律 0) */
+function numInput(v: unknown, fallback: number): number {
+  if (isBlank(v)) return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * 找出**第一个没填的输入** —— 基数(人数/金额/件数)不填就不该有任何数字。
+ *
+ * ⚠ 基数填 0 也按「没填」处理:
+ *   「涉及 0 人」与「没填涉及人数」在报告里长得一样, 而两者都不该产生金额。
+ *   写成 0 反而是在替客户断言「没有敞口」。
+ * ⚠ 比例填 0 是**合法值**(如「差额比例 0」= 没少付), 所以比例只判「未填」。
+ */
+function firstMissingInput(
+  inputs: ImpactRule['inputs'],
+  answer: AnswerInput,
+  defaults: Record<string, number>,
+): { key: string; label: string } | null {
+  for (const inp of inputs || []) {
+    const raw = answer[inp.key];
+    if (inp.base) {
+      if (isBlank(raw) || !numInput(raw, 0)) return { key: inp.key, label: inp.label };
+    } else if (isBlank(raw)) {
+      return { key: inp.key, label: inp.label };
+    }
+  }
+  return null;
+}
+
 /** 「分」→ 「元」, 带千分位(报告里所有金额都走这里) */
 function yuan(cents: number): string {
   return `¥${(cents / 100).toLocaleString('en-US')}`;
@@ -109,13 +151,12 @@ export type ImpactRule = {
    * 定性识别项 —— **不折算金额**(2026-11-27 行业风险类型化改造新增)
    *
    * ⚠ 为什么需要这个标记:
-   *   computeImpact 在「找不到规则」时会走兜底公式
-   *   (净利 × 0.5%/0.1%/0.02%, 见 fallbackByRisk) —— 也就是说
-   *   **impactKey 留空 ≠ 金额为 0**。
-   *   行业专属审核项如果留空, 54 项会凭空多出净利 10% 左右的金额,
-   *   那是编造数字, 违反文案红线。
-   *   挂上 qualitative 规则后, 这类项只做风险识别, 金额恒为 0,
-   *   改造前后的金额口径完全一致。
+   *   computeImpact 在「找不到规则」时**不产出金额**(2026-12-03 起兜底公式已删除),
+   *   但挂一条恒返回 0 的定性规则有两个好处:
+   *     ① 报告里有一句明确的定性说明, 而不是「未配置量化公式」这种
+   *        看起来像**漏配**的措辞 —— 前者是说「这项是识别项, 本来就不折算」,
+   *        后者是说「这项没配公式, 是个坑」;
+   *     ② 守卫能机械判定「每项都挂了规则」(无空 impactKey), 不用猜。
    */
   qualitative?: boolean;
   /**
@@ -166,16 +207,104 @@ export type ImpactRule = {
 // =====================================================
 // 劳动合规模块的量化规则
 // =====================================================
+//
+// ⚠ 2026-12-03(第二十一版) 按合同模块(第十八版)的同一套口径纪律重写:
+//   ① **基数输入默认值必须是 0** —— 基数是「金额/件数」这类不填就不该有数字的东西。
+//      原来 `collective_contract_missing` 零输入就造出 ¥4,000;
+//      `social_insurance_shortfall` 默认欠缴 1 年、缴费比 0.3;
+//      `overtime_underpay` 默认月加班 20 小时、少付 50%;
+//      `illegal_dismissal` 默认工龄 3 年; `probation_violation` 默认试用期 1 个月、差 20%。
+//      这些默认值都是**平台替客户编的业务事实**, 不是法定值。
+//   ② **比例输入不设假设值** —— 除非它是法定下限(如加班工资法定差额 50%),
+//      否则一律默认 0, 并且在 narrative 里标「(默认值假设)」。
+//   ③ **基数没填就不出金额**, 也不要把默认的比率印成客户的数据 ——
+//      narrative 要如实说「未填写 X, 未估算金额」。
+//   ④ 法定数字一律取自 labour-engine.ts, 不在引擎里现写。
+//
+// ⚠ 默认值与输入表集中在这里, 同时供 `inputs`/`defaults` 元数据与 compute 使用 ——
+//   两处各写一份的话, 守卫查的默认值和真正生效的默认值会对不上。
+//
+// ⚠⚠ 2026-12-03 的两条硬口径(劳动模块 8 条定量规则全部适用):
+//   ① **默认值一律 0** —— 基数(人数/金额/件数)与比例(率)都不设"典型值假设"。
+//      原来 `collective_contract_missing` 默认 2 起/年 × 5000 元/案 × 40% 败诉率,
+//      零输入就造出 ¥4,000; `social_insurance_shortfall` 默认欠缴 1 年、缴费比 0.3;
+//      `overtime_underpay` 默认月加班 20 小时、少付 50%; `illegal_dismissal` 默认工龄 3 年;
+//      `probation_violation` 默认试用期 1 个月、差 20%。**全是平台替客户编的业务事实。**
+//   ② **输入没填就不出金额**, narrative 如实说「未填写 X, 未估算金额」。
+//      法定数字(加班 50% 差额、二倍工资、2N 赔偿)一律取自 labour-engine.ts, 不在引擎里现写。
+const LABOUR_CONTRACT_INPUTS = [
+  { key: 'monthsWithoutContract', label: '未签合同月数', base: true },
+  { key: 'affectedHeadcount', label: '涉及人数', base: true },
+];
+const LABOUR_SOCIAL_INSURANCE_INPUTS = [
+  { key: 'yearsUnpaid', label: '欠缴年数', base: true },
+  { key: 'shortfallRatio', label: '缴费基数差额比例' },
+  { key: 'affectedHeadcount', label: '涉及人数', base: true },
+];
+const LABOUR_OVERTIME_INPUTS = [
+  { key: 'monthlyOvertimeHours', label: '月均加班小时数', base: true },
+  { key: 'underpayRatio', label: '差额比例' },
+  { key: 'affectedHeadcount', label: '涉及人数', base: true },
+];
+const LABOUR_DISMISSAL_INPUTS = [
+  { key: 'avgTenureYears', label: '平均工龄', base: true },
+  { key: 'affectedHeadcount', label: '涉及人数', base: true },
+];
+const LABOUR_INJURY_INPUTS = [
+  { key: 'annualInjuryRate', label: '工伤年发生率' },
+  { key: 'avgCompensationCents', label: '人均赔付', base: true },
+  { key: 'affectedHeadcount', label: '涉及人数', base: true },
+];
+const LABOUR_PROBATION_INPUTS = [
+  { key: 'probationMonths', label: '试用期月数', base: true },
+  { key: 'wageGapRatio', label: '工资差额比例' },
+  { key: 'affectedHeadcount', label: '涉及人数', base: true },
+];
+const LABOUR_PROCEDURE_INPUTS = [
+  { key: 'expectedCasesPerYear', label: '年案件数', base: true },
+  { key: 'avgLossPerCaseCents', label: '单案平均赔偿', base: true },
+  { key: 'loseProbability', label: '败诉概率' },
+];
+const LABOUR_PERSONAL_DATA_INPUTS = [
+  { key: 'possiblePenaltyCents', label: '可能处罚金额', base: true },
+  { key: 'enforcementProbability', label: '触发概率' },
+  { key: 'affectedHeadcount', label: '涉及员工数', base: true },
+];
+
+const LABOUR_CONTRACT_DEFAULTS = { monthsWithoutContract: 0, affectedHeadcount: 0 };
+const LABOUR_SOCIAL_INSURANCE_DEFAULTS = { yearsUnpaid: 0, shortfallRatio: 0, affectedHeadcount: 0 };
+const LABOUR_OVERTIME_DEFAULTS = { monthlyOvertimeHours: 0, underpayRatio: 0, affectedHeadcount: 0 };
+const LABOUR_DISMISSAL_DEFAULTS = { avgTenureYears: 0, affectedHeadcount: 0 };
+const LABOUR_PROBATION_DEFAULTS = { probationMonths: 0, wageGapRatio: 0, affectedHeadcount: 0 };
+const LABOUR_PROCEDURE_DEFAULTS = { expectedCasesPerYear: 0, avgLossPerCaseCents: 0, loseProbability: 0 };
+const LABOUR_PERSONAL_DATA_DEFAULTS = {
+  possiblePenaltyCents: 0,
+  enforcementProbability: 0,
+  affectedHeadcount: 0,
+};
+const LABOUR_INJURY_DEFAULTS = { annualInjuryRate: 0, avgCompensationCents: 0, affectedHeadcount: 0 };
+
 export const labourImpactRules: ImpactRule[] = [
   {
     key: 'no_written_contract',
     module: 'labour',
     description: '未签/超期未签书面劳动合同, 需支付二倍工资',
-    formula: 'impact = headcount × 月薪 × 应赔月数',
+    formula: 'impact = 涉及人数 × 月薪 × 未签合同月数(二倍工资差额, 依《劳动合同法》第82条)',
+    inputs: LABOUR_CONTRACT_INPUTS,
+    defaults: LABOUR_CONTRACT_DEFAULTS,
     compute: ({ assumption, answer }) => {
-      const months = Number(answer.monthsWithoutContract ?? 0);
-      const headcount = Number(answer.affectedHeadcount ?? assumption.headcount);
-      const impact = Math.round(assumption.avgSalaryCents * months * headcount);
+      const missing = firstMissingInput(LABOUR_CONTRACT_INPUTS, answer, LABOUR_CONTRACT_DEFAULTS);
+      if (missing) {
+        return {
+          impactCents: 0,
+          narrative: `未签书面劳动合同的二倍工资差额(依《劳动合同法》第82条): 未填写${missing.label}, 未估算金额`,
+        };
+      }
+      const months = numInput(answer.monthsWithoutContract, 0);
+      const headcount = numInput(answer.affectedHeadcount, 0);
+      const impact = Math.round(
+        assumption.avgSalaryCents * months * headcount * (LABOUR_UNWRITTEN_CONTRACT_MULTIPLIER - 1),
+      );
       return {
         impactCents: impact,
         narrative: `未签书面合同 ${months} 个月 × ${headcount} 人 × 月薪, 需支付二倍工资差额`,
@@ -186,11 +315,24 @@ export const labourImpactRules: ImpactRule[] = [
     key: 'social_insurance_shortfall',
     module: 'labour',
     description: '未足额缴纳社会保险, 补缴+滞纳金+罚款',
-    formula: 'impact = headcount × 月薪 × 缴费基数比例 × (1+滞纳金系数) × 12',
+    formula: 'impact = 涉及人数 × 月薪 × 缴费基数差额比例 × 欠缴年数 × 12',
+    inputs: LABOUR_SOCIAL_INSURANCE_INPUTS,
+    defaults: LABOUR_SOCIAL_INSURANCE_DEFAULTS,
     compute: ({ assumption, answer }) => {
-      const headcount = Number(answer.affectedHeadcount ?? assumption.headcount);
-      const baseRatio = Number(answer.shortfallRatio ?? 0.3);
-      const yearsUnpaid = Number(answer.yearsUnpaid ?? 1);
+      const missing = firstMissingInput(
+        LABOUR_SOCIAL_INSURANCE_INPUTS,
+        answer,
+        LABOUR_SOCIAL_INSURANCE_DEFAULTS,
+      );
+      if (missing) {
+        return {
+          impactCents: 0,
+          narrative: `未足额缴纳社会保险的补缴敞口: 未填写${missing.label}, 未估算金额`,
+        };
+      }
+      const yearsUnpaid = numInput(answer.yearsUnpaid, 0);
+      const baseRatio = numInput(answer.shortfallRatio, 0);
+      const headcount = numInput(answer.affectedHeadcount, 0);
       const impact = Math.round(
         assumption.avgSalaryCents * 12 * baseRatio * yearsUnpaid * headcount,
       );
@@ -204,18 +346,29 @@ export const labourImpactRules: ImpactRule[] = [
     key: 'overtime_underpay',
     module: 'labour',
     description: '加班工资未足额支付(150%/200%/300%)',
-    formula: 'impact = headcount × 月薪 × 月加班比例 × 差额系数 × 12',
+    formula:
+      'impact = 涉及人数 × 月薪 ÷ 174h × 月均加班小时数 × 法定最低差额 50% × 差额比例 × 12',
+    inputs: LABOUR_OVERTIME_INPUTS,
+    defaults: LABOUR_OVERTIME_DEFAULTS,
     compute: ({ assumption, answer }) => {
-      const headcount = Number(answer.affectedHeadcount ?? assumption.headcount);
-      const monthlyOvertimeHours = Number(answer.monthlyOvertimeHours ?? 20);
+      const missing = firstMissingInput(LABOUR_OVERTIME_INPUTS, answer, LABOUR_OVERTIME_DEFAULTS);
+      if (missing) {
+        return {
+          impactCents: 0,
+          narrative: `加班工资未足额支付的差额: 未填写${missing.label}, 未估算金额`,
+        };
+      }
+      const monthlyOvertimeHours = numInput(answer.monthlyOvertimeHours, 0);
+      const underpayRatio = numInput(answer.underpayRatio, 0);
+      const headcount = numInput(answer.affectedHeadcount, 0);
       const hourlyRate = assumption.avgSalaryCents / 174; // 月薪 / 174h(月均工时)
-      const underpayRatio = Number(answer.underpayRatio ?? 0.5);
-      // 假设全部按 1.5 倍应付,实际只付了 1.0 倍
-      const monthlyLoss = monthlyOvertimeHours * hourlyRate * 0.5 * underpayRatio * headcount;
+      // ⚠ 50% 是**法定下限**(工作日 150% − 实发 100%), 不是典型值假设。
+      const monthlyLoss =
+        monthlyOvertimeHours * hourlyRate * LABOUR_OVERTIME_MIN_GAP_RATIO * underpayRatio * headcount;
       const impact = Math.round(monthlyLoss * 12);
       return {
         impactCents: impact,
-        narrative: `月均加班 ${monthlyOvertimeHours}h × ${headcount} 人 × 时薪 × 50% 差额, 年度累计`,
+        narrative: `月均加班 ${monthlyOvertimeHours}h × ${headcount} 人 × 时薪 × 法定最低差额 50% × 差额比例 ${underpayRatio * 100}%, 年度累计`,
       };
     },
   },
@@ -223,12 +376,22 @@ export const labourImpactRules: ImpactRule[] = [
     key: 'illegal_dismissal',
     module: 'labour',
     description: '违法解除/终止劳动合同, 需支付 2N 经济补偿',
-    formula: 'impact = headcount × 月薪 × 工龄系数 × 2',
+    formula: 'impact = 涉及人数 × 月薪 × 平均工龄 × 2(依《劳动合同法》第47、87条)',
+    inputs: LABOUR_DISMISSAL_INPUTS,
+    defaults: LABOUR_DISMISSAL_DEFAULTS,
     compute: ({ assumption, answer }) => {
-      const headcount = Number(answer.affectedHeadcount ?? 1);
-      const avgTenureYears = Number(answer.avgTenureYears ?? 3);
+      const missing = firstMissingInput(LABOUR_DISMISSAL_INPUTS, answer, LABOUR_DISMISSAL_DEFAULTS);
+      if (missing) {
+        return {
+          impactCents: 0,
+          narrative: `违法解除/终止劳动合同的二倍经济补偿(依《劳动合同法》第47、87条): 未填写${missing.label}, 未估算金额`,
+        };
+      }
+      // ⚠ 被违法解除的是**少数人**, 不用企业全员人数当默认(会严重高估) → 基数默认 0, 客户自己填。
+      const avgTenureYears = numInput(answer.avgTenureYears, 0);
+      const headcount = numInput(answer.affectedHeadcount, 0);
       const impact = Math.round(
-        assumption.avgSalaryCents * avgTenureYears * 2 * headcount,
+        assumption.avgSalaryCents * avgTenureYears * LABOUR_DISMISSAL_COMPENSATION_MULTIPLIER * headcount,
       );
       return {
         impactCents: impact,
@@ -239,16 +402,26 @@ export const labourImpactRules: ImpactRule[] = [
   {
     key: 'workplace_injury',
     module: 'labour',
-    description: '未参保工伤保险 / 安全措施缺失, 工伤赔付',
-    formula: 'impact = headcount × 工伤年发生率 × 一次性伤残补助 + 停工留薪期工资',
-    compute: ({ assumption, answer }) => {
-      const headcount = Number(answer.affectedHeadcount ?? assumption.headcount);
-      const injuryRate = Number(answer.annualInjuryRate ?? 0.005);
-      const avgCompensation = Number(answer.avgCompensationCents ?? 20000000); // 默认 20 万/人
+    description: '工伤待遇支付责任(未参保/未认定/未支付), 工伤赔付敞口',
+    formula: 'impact = 涉及人数 × 工伤年发生率 × 人均赔付',
+    inputs: LABOUR_INJURY_INPUTS,
+    defaults: LABOUR_INJURY_DEFAULTS,
+    compute: ({ answer }) => {
+      const missing = firstMissingInput(LABOUR_INJURY_INPUTS, answer, LABOUR_INJURY_DEFAULTS);
+      if (missing) {
+        return {
+          impactCents: 0,
+          narrative: `工伤待遇赔付敞口(未参保/未认定/未支付): 未填写${missing.label}, 未估算金额`,
+        };
+      }
+      // ⚠ 年发生率是**比例**: 0 是合法值(没有工伤), 但"未填"不能当成 0 —— 上面已拦。
+      const injuryRate = numInput(answer.annualInjuryRate, 0);
+      const avgCompensation = numInput(answer.avgCompensationCents, 0);
+      const headcount = numInput(answer.affectedHeadcount, 0);
       const impact = Math.round(headcount * injuryRate * avgCompensation);
       return {
         impactCents: impact,
-        narrative: `${headcount} 人 × 工伤年发生率 ${injuryRate * 100}% × 人均赔付`,
+        narrative: `${headcount} 人 × 工伤年发生率 ${injuryRate * 100}% × 人均赔付 ${yuan(avgCompensation)}`,
       };
     },
   },
@@ -256,11 +429,20 @@ export const labourImpactRules: ImpactRule[] = [
     key: 'probation_violation',
     module: 'labour',
     description: '试用期约定违法(超期/低于 80% 工资)',
-    formula: 'impact = headcount × 月薪差额 × 试用期月数',
+    formula: 'impact = 涉及人数 × 月薪 × 工资差额比例 × 试用期月数',
+    inputs: LABOUR_PROBATION_INPUTS,
+    defaults: LABOUR_PROBATION_DEFAULTS,
     compute: ({ assumption, answer }) => {
-      const headcount = Number(answer.affectedHeadcount ?? 1);
-      const probationMonths = Number(answer.probationMonths ?? 1);
-      const wageGapRatio = Number(answer.wageGapRatio ?? 0.2);
+      const missing = firstMissingInput(LABOUR_PROBATION_INPUTS, answer, LABOUR_PROBATION_DEFAULTS);
+      if (missing) {
+        return {
+          impactCents: 0,
+          narrative: `试用期约定违法的工资差额敞口: 未填写${missing.label}, 未估算金额`,
+        };
+      }
+      const probationMonths = numInput(answer.probationMonths, 0);
+      const wageGapRatio = numInput(answer.wageGapRatio, 0);
+      const headcount = numInput(answer.affectedHeadcount, 0);
       const impact = Math.round(
         assumption.avgSalaryCents * wageGapRatio * probationMonths * headcount,
       );
@@ -274,15 +456,27 @@ export const labourImpactRules: ImpactRule[] = [
     key: 'collective_contract_missing',
     module: 'labour',
     description: '规章制度未经民主程序, 仲裁/诉讼中可能被认定无效',
-    formula: 'impact = 败诉概率 × 单案平均赔偿',
-    compute: ({ assumption, answer }) => {
-      const expectedCases = Number(answer.expectedCasesPerYear ?? 2);
-      const avgLoss = Number(answer.avgLossPerCaseCents ?? 500000); // 默认 5000 元/案
-      const probability = Number(answer.loseProbability ?? 0.4);
+    formula: 'impact = 年案件数 × 单案平均赔偿 × 败诉概率',
+    inputs: LABOUR_PROCEDURE_INPUTS,
+    defaults: LABOUR_PROCEDURE_DEFAULTS,
+    compute: ({ answer }) => {
+      const missing = firstMissingInput(LABOUR_PROCEDURE_INPUTS, answer, LABOUR_PROCEDURE_DEFAULTS);
+      if (missing) {
+        return {
+          impactCents: 0,
+          narrative: `规章制度未经民主程序(《劳动合同法》第4条)导致的争议败诉敞口: 未填写${missing.label}, 未估算金额`,
+        };
+      }
+      // ⚠ 原来这三个输入**都不在表单里**, 引擎却各自给了默认值
+      //   (2 起/年 × 5000 元/案 × 40% 败诉率) → 零输入就造出 ¥4,000。
+      //   现在默认值全为 0, 且表单里补上了这三个可采集字段。
+      const expectedCases = numInput(answer.expectedCasesPerYear, 0);
+      const avgLoss = numInput(answer.avgLossPerCaseCents, 0);
+      const probability = numInput(answer.loseProbability, 0);
       const impact = Math.round(expectedCases * avgLoss * probability);
       return {
         impactCents: impact,
-        narrative: `年 ${expectedCases} 起案件 × ${probability * 100}% 败诉率 × 人均赔付`,
+        narrative: `年 ${expectedCases} 起案件 × 单案平均赔偿 ${yuan(avgLoss)} × 败诉概率 ${probability * 100}%`,
       };
     },
   },
@@ -290,15 +484,33 @@ export const labourImpactRules: ImpactRule[] = [
     key: 'personal_data_violation',
     module: 'labour',
     description: '员工个人信息违规处理(个保法), 行政处罚+赔偿',
-    formula: 'impact = headcount × 单人年合规价值 × 违规系数',
-    compute: ({ assumption, answer }) => {
-      const headcount = Number(answer.affectedHeadcount ?? assumption.headcount);
-      const penalty = Number(answer.possiblePenaltyCents ?? 5000000); // 5000 万封顶取保守值
-      const probability = Number(answer.enforcementProbability ?? 0.1);
+    formula:
+      'impact = 可能处罚金额 × 触发概率(涉及员工数仅说明影响范围, 不进公式; 法定上限见《个人信息保护法》第57条)',
+    inputs: LABOUR_PERSONAL_DATA_INPUTS,
+    defaults: LABOUR_PERSONAL_DATA_DEFAULTS,
+    compute: ({ answer }) => {
+      const missing = firstMissingInput(
+        LABOUR_PERSONAL_DATA_INPUTS,
+        answer,
+        LABOUR_PERSONAL_DATA_DEFAULTS,
+      );
+      // ⚠ 法定上限(《个人信息保护法》第57条): 罚款五千万元以下, 情节严重五千万元以上一亿元以下。
+      //   这两个数字**只作参考写进文案**, 金额由客户自己填, 缺省 0 ——
+      //   平台不替客户断定「你会罚多少」。
+      const ceiling = `法定上限 ${yuan(PIPL_ART57_MAX_FINE_CENTS)}, 情节严重 ${yuan(PIPL_ART57_SEVERE_MAX_FINE_CENTS)}`;
+      if (missing) {
+        return {
+          impactCents: 0,
+          narrative: `员工个人信息违规处理的处罚期望值(《个人信息保护法》第57条): 未填写${missing.label}, 未估算金额(${ceiling})`,
+        };
+      }
+      const penalty = numInput(answer.possiblePenaltyCents, 0);
+      const probability = numInput(answer.enforcementProbability, 0);
+      const headcount = numInput(answer.affectedHeadcount, 0);
       const impact = Math.round(penalty * probability);
       return {
         impactCents: impact,
-        narrative: `覆盖 ${headcount} 名员工, 个保法处罚期望值 = 罚款 × ${probability * 100}% 触发概率`,
+        narrative: `覆盖 ${headcount} 名员工, 个保法处罚期望值 = 可能处罚金额 ${yuan(penalty)} × 触发概率 ${probability * 100}%(${ceiling})`,
       };
     },
   },
@@ -309,8 +521,10 @@ export const labourImpactRules: ImpactRule[] = [
     //   为什么不给行业项挂现成的 key(如 no_written_contract):
     //     同一笔损失会被计两次 —— 通用项已经算过一遍, 行业项再算一遍金额翻倍。
     //   为什么不让它留空 impactKey:
-    //     留空会走 fallbackByRisk 兜底(净利 × 0.5%/0.1%/0.02%),
+    //     留空会走兜底公式(净利 × 0.5%/0.1%/0.02%),
     //     54 项凭空多出净利 10% 左右的金额。
+    //     (2026-12-03 起兜底公式已删除 —— 留空不再造钱,
+    //      但报告里会印「未配置量化公式」, 看起来像漏配, 仍然不专业。)
     //   两条路都是编造金额, 所以走第三条: 注册一条恒返回 0 的定性规则。
     key: 'industry_qualitative',
     module: 'labour',
@@ -320,6 +534,27 @@ export const labourImpactRules: ImpactRule[] = [
     compute: () => ({
       impactCents: 0,
       narrative: '行业专属风险识别项, 未配置量化公式, 不计入金额估算',
+    }),
+  },
+  {
+    // ⚠ 2026-12-03(第二十一版) 新增。
+    //   劳动模块 65 个通用审核项原来**没挂 impactKey**, 全部落进 computeImpact
+    //   的兜底公式(净利 × 0.5%/0.1%/0.02%) —— 也就是**凭空的金额**。
+    //   现在兜底公式已被删除(找不到规则 → 金额 0 + 如实说明),
+    //   这 65 项统一挂到本条定性规则上: 风险照识别, 金额恒为 0。
+    //
+    //   为什么不挂现成的量化 key(如 no_written_contract):
+    //     同一笔损失会被重复计算 —— 通用项已经算过, 被挂的项再算一遍金额翻倍。
+    //   为什么不用 industry_qualitative:
+    //     那条是**行业专属项**专用; 通用项与行业项混用会让报告分不清来源。
+    key: 'labour_qualitative',
+    module: 'labour',
+    description: '劳动合规风险识别项(定性), 未配置量化公式, 不计入金额估算',
+    formula: '不折算金额 —— 劳动合规识别项, 金额以专项评估/实际发生额为准',
+    qualitative: true,
+    compute: () => ({
+      impactCents: 0,
+      narrative: '劳动合规风险识别项, 未配置量化公式, 不计入金额估算',
     }),
   },
 ];
@@ -866,13 +1101,24 @@ export function computeImpact(
 ): ImpactResult {
   const rule = getRule(impactKey);
   if (!rule) {
-    // 兜底: 风险等级 × 营收的固定系数
-    const fallback = fallbackByRisk(riskLevel, assumption);
+    // ⚠⚠⚠ 2026-12-03(第二十一版) **删除兜底公式**。
+    //   原来这里是 fallbackByRisk(riskLevel, a) = 净利 × 0.5% / 0.1% / 0.02%,
+    //   报告里印「按风险等级粗估(未配置具体量化公式)」。
+    //   那不是「粗估」, 是**凭空造钱**: 客户什么都没填, 平台替他假设一个净利比例,
+    //   然后把这个数字当成「合规损失」印进报告。线上实测有 149 项落在这条路径上
+    //   (合同 84 + 劳动 65)。
+    //   → 找不到规则 = 金额 0, 并如实说明「未挂载量化规则, 不计入金额估算」。
+    //   → 与定性规则的口径一致: 风险照识别, 钱一分都不编。
+    //   ⚠ 文案里「未挂载量化规则」是**唯一标记**: 定性规则说的是
+    //     「未配置量化公式」—— 两者差一个词, 但意义完全不同:
+    //       「未挂载量化规则」= 这项**漏了**规则(要修);
+    //       「未配置量化公式」= 这项**本来就是**识别项(不用修)。
+    //     守卫按这个标记判红, 所以这个字串不能被任何其他文案占用。
     return {
-      impactCents: fallback,
-      narrative: `按风险等级粗估(未配置具体量化公式)`,
-      revenueImpactPct: safeDiv(fallback, assumption.revenueCents),
-      profitImpactPct: safeDiv(fallback, assumption.estimatedNetProfitCents),
+      impactCents: 0,
+      narrative: '未挂载量化规则, 不计入金额估算(需专项评估或以实际发生额为准)',
+      revenueImpactPct: 0,
+      profitImpactPct: 0,
     };
   }
   const { impactCents, narrative } = rule.compute({ assumption, answer, riskLevel });
@@ -912,12 +1158,6 @@ export function computeImpact(
     revenueImpactPct: safeDiv(adjusted, assumption.revenueCents),
     profitImpactPct: safeDiv(adjusted, assumption.estimatedNetProfitCents),
   };
-}
-
-function fallbackByRisk(risk: 'HIGH' | 'MID' | 'LOW', a: IndustryAssumption): number {
-  // 占净利 0.5% / 0.1% / 0.02%
-  const ratio = risk === 'HIGH' ? 0.005 : risk === 'MID' ? 0.001 : 0.0002;
-  return Math.round(a.estimatedNetProfitCents * ratio);
 }
 
 function safeDiv(a: number, b: number): number {

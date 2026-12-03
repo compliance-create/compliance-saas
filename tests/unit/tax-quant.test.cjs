@@ -14,6 +14,8 @@
 //      「按风险等级粗估(未配置具体量化公式)」。也就是说 tax-engine.ts 里那三个
 //      真计算器**从来没接进审核报告**。本守卫要求: 每项都挂真实规则、
 //      定量规则恰好 1 个承载项、零输入不造金额。
+//      (2026-12-03: 该兜底公式已整体删除 —— 找不到规则现在金额恒为 0,
+//       文案标记「未挂载量化规则」。)
 //   ③ **敞口口径**: 税务算的是「该交的税」—— 合规经营时那笔钱**本来就要交**,
 //      是成本不是敞口。所以**只有审核判定为不合规时才计敞口**。
 //      漏了这条闸门, 合规客户会被算出「损失」—— 本守卫把它钉死。
@@ -265,8 +267,10 @@ function checkNoVagueBasis(items) {
 /**
  * 2.5 **每一项都必须挂真实的规则** —— 税务模块不允许再有项落进兜底
  *
- * ⚠ 兜底公式(净利 × 0.5%/0.1%/0.02%)是「按风险等级粗估」,
+ * ⚠ 旧兜底公式(净利 × 0.5%/0.1%/0.02%)是「按风险等级粗估」,
  *   与税务的法定税率/门槛毫无关系 —— 那是凭空造钱。
+ *   (2026-12-03 该兜底已整体删除; 但本守卫仍要求每项都挂真实规则 ——
+ *    挂不上的话, 报告里印的是「未挂载量化规则」, 读起来像漏配。)
  */
 function checkMounts(items, engine) {
   const errs = [];
@@ -425,9 +429,14 @@ function checkZeroInput(items, engine) {
         `${it.chapter}::${it.orderIndex} 「${it.title}」 —— 零输入却算出 ${r.impactCents} 分`,
       );
     }
-    if (String(r.narrative).indexOf('未配置具体量化公式') !== -1) {
+    // ⚠ 2026-12-03: 兜底公式已删除, 现在找不到规则 → 金额 0,
+    //   文案标记是「未挂载量化规则」(定性规则的文案是「未配置量化公式」——
+    //   差一个词, 但一个说"漏配了"、一个说"本来就是识别项")。
+    //   ⚠ 这个字串必须是**唯一标记**: 换成「未配置量化公式」的话,
+    //   所有定性项都会被误判成漏配 → 守卫恒红; 换成别的字串则可能恒绿。
+    if (String(r.narrative).indexOf('未挂载量化规则') !== -1) {
       errs.push(
-        `${it.chapter}::${it.orderIndex} 「${it.title}」 —— 落进了兜底公式(未配置具体量化公式)`,
+        `${it.chapter}::${it.orderIndex} 「${it.title}」 —— 落进了兜底分支(未挂载量化规则)`,
       );
     }
   }
@@ -1169,8 +1178,9 @@ function mutateImpactEngine(pairs) {
     mutated = mutated.replace(from, to);
   }
   fs.writeFileSync(path.join(srcDir, 'impact-engine.ts'), mutated, 'utf8');
-  // impact-engine.ts 只 import './tax-engine' → 一起复制过去就能单独编译
+  // impact-engine.ts import './tax-engine' 与 './labour-engine' → 一起复制过去就能单独编译
   fs.copyFileSync(path.join(ROOT, 'src/lib/tax-engine.ts'), path.join(srcDir, 'tax-engine.ts'));
+  fs.copyFileSync(path.join(ROOT, 'src/lib/labour-engine.ts'), path.join(srcDir, 'labour-engine.ts'));
   const tsc = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
   execFileSync(
     process.execPath,

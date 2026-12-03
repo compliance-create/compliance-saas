@@ -16,11 +16,16 @@
 //   5. 行为守卫   —— 分区与排序的纯函数行为(含「不是字符串排序」这类细节)
 //
 // ⚠⚠⚠ 第 3 组是这个守卫的核心, 也是最容易被写错的地方:
-//   ⚠ impactKey **留空 ≠ 金额为 0** —— computeImpact 找不到规则时会走兜底公式
-//     (净利 × 0.5%/0.1%/0.02%)。54 项若各走兜底, 会凭空多出净利 10% 上下。
-//   ⚠ 复用通用项的 impactKey 也不行 —— 同一笔损失会被计两次。
+//   ⚠ 复用通用项的 impactKey 不行 —— 同一笔损失会被计两次。
+//   ⚠ 曾经还有第二条: impactKey **留空 ≠ 金额为 0** —— computeImpact 找不到规则时会走兜底公式
+//     (净利 × 0.5%/0.1%/0.02%), 54 项若各走兜底, 会凭空多出净利 10% 上下。
+//     **该兜底公式已于 2026-12-03 整体删除**(找不到规则 → 金额 0 + 文案「未挂载量化规则」),
+//     所以「留空」这条路现在**不再**造钱 —— 但行业项仍应显式挂 industry_qualitative:
+//       「这项本来就是识别项」与「这项漏配了公式」在报告里是两回事。
 //   所以行业项必须挂 industry_qualitative(恒返回 0 的定性规则)。
-//   **第 3 组的反证**专门证明这两条路都会让金额变大 —— 免得这条守卫恒绿。
+//   **第 3 组的反证**证明这两条性质都成立 —— 免得这条守卫恒绿:
+//     ① 行业项留空 → 金额**不变**(兜底确实没了), 且把兜底改回来时**必须报红**;
+//     ② 行业项复用通用定量规则 → 金额**变大**(同一笔损失算两遍)。
 //
 // ⚠ 第 4 组的意义: 「纯逻辑 ≠ 有人调用」。
 //   上一轮踩过的坑就是「函数写得挺好, 但没人调用它」。
@@ -432,51 +437,128 @@ const assumption = ENGINE.deriveAssumptions({
   }
 }
 
-// 3.3 反证: 两条「错误做法」都必须让金额变大 —— 证明 3.1/3.2 不是恒绿
+// 3.3 反证: 两条「错误做法」的性质必须成立 —— 证明 3.1/3.2 不是恒绿
+// ⚠ 2026-12-03 改写: 兜底公式(fallbackByRisk)已整体删除, 所以反证①的方向翻转 ——
+//   原来验的是「留空会加钱」(证明兜底危险), 现在验的是「留空**不加钱**」(证明兜底确实没了),
+//   并且**把兜底改回来时必须报红**(变异反证) —— 不然这条正证也可能恒绿。
 {
-  const base = ENGINE.summarizeRun({
-    assumption,
-    items: generalItems.map((i) => ({
-      impactKey: i.impactKey ?? null,
-      riskLevel: i.riskLevel,
-      answer: { compliant: false },
-    })),
+  const toSummaryItem = (i) => ({
+    impactKey: i.impactKey ?? null,
+    riskLevel: i.riskLevel,
+    answer: { compliant: false },
   });
-  const nullKey = ENGINE.summarizeRun({
-    assumption,
-    items: [...generalItems, ...industryItems].map((i) => ({
-      impactKey: i.industryScope ? null : (i.impactKey ?? null),
-      riskLevel: i.riskLevel,
-      answer: { compliant: false },
-    })),
-  });
-  // ⚠ 反证②必须挑一个「默认就非零」的通用规则:
-  //   no_written_contract 的公式是 月薪 × 未签月数 × 人数, 而「未签月数」默认 0
-  //   → 拿它做反证会算出 0, 证明不了「重复计钱」, 反证就白做了。
-  //   overtime_underpay 的默认(20h/月、差额 50%、10 人)直接非零, 才是有效的反证样本。
-  const reusedKey = ENGINE.summarizeRun({
-    assumption,
-    items: [...generalItems, ...industryItems].map((i) => ({
-      impactKey: i.industryScope ? 'overtime_underpay' : (i.impactKey ?? null),
-      riskLevel: i.riskLevel,
-      answer: { compliant: false },
-    })),
-  });
-  if (nullKey.totalImpactCents > base.totalImpactCents) {
-    ok(
-      '反证①: impactKey 留空会凭空加钱',
-      '+' + (nullKey.totalImpactCents - base.totalImpactCents) + ' 分(兜底公式)',
-    );
+
+  /** ① 行业项留空 impactKey → 金额必须**不变**(兜底公式已删除) */
+  const nullKeyDelta = (engine) => {
+    const base = engine.summarizeRun({
+      assumption,
+      items: generalItems.map(toSummaryItem),
+    });
+    const nullKey = engine.summarizeRun({
+      assumption,
+      items: [...generalItems, ...industryItems].map((i) => ({
+        impactKey: i.industryScope ? null : (i.impactKey ?? null),
+        riskLevel: i.riskLevel,
+        answer: { compliant: false },
+      })),
+    });
+    return nullKey.totalImpactCents - base.totalImpactCents;
+  };
+
+  /**
+   * ② 行业项复用通用定量 impactKey → 金额必须**变大**(同一笔损失算两遍)
+   *
+   * ⚠ 必须给足输入: 2026-12-03 起劳动规则的基数/比例默认值一律 0,
+   *   只填 `{ compliant: false }` 的话所有定量规则都算不出钱 —— 反证会白做。
+   *   这里给足 overtime_underpay 的三个输入, 让它真的算出钱来。
+   */
+  const reusedKeyDelta = (engine) => {
+    const ANSWER = {
+      compliant: false,
+      monthlyOvertimeHours: 20,
+      underpayRatio: 0.5,
+      affectedHeadcount: 10,
+    };
+    const base = engine.summarizeRun({
+      assumption,
+      items: generalItems.map((i) => ({
+        impactKey: i.impactKey ?? null,
+        riskLevel: i.riskLevel,
+        answer: ANSWER,
+      })),
+    });
+    const reused = engine.summarizeRun({
+      assumption,
+      items: [...generalItems, ...industryItems].map((i) => ({
+        impactKey: i.industryScope ? 'overtime_underpay' : (i.impactKey ?? null),
+        riskLevel: i.riskLevel,
+        answer: ANSWER,
+      })),
+    });
+    return reused.totalImpactCents - base.totalImpactCents;
+  };
+
+  const d1 = nullKeyDelta(ENGINE);
+  if (d1 === 0) {
+    ok('反证①: 行业项留空 impactKey 不再加钱(兜底公式已删除)', '差额 0 分');
   } else {
-    bad('反证①失效', 'impactKey 留空居然没加钱 → 第 3 组的判定可能已经失效');
+    bad('反证①失效', '行业项留空居然多出 ' + d1 + ' 分 → 兜底公式可能被改回来了');
   }
-  if (reusedKey.totalImpactCents > base.totalImpactCents) {
-    ok(
-      '反证②: 复用通用 impactKey 会重复计钱',
-      '+' + (reusedKey.totalImpactCents - base.totalImpactCents) + ' 分(同一笔损失算两次)',
-    );
+
+  const d2 = reusedKeyDelta(ENGINE);
+  if (d2 > 0) {
+    ok('反证②: 复用通用 impactKey 会重复计钱', '+' + d2 + ' 分(同一笔损失算两次)');
   } else {
     bad('反证②失效', '复用通用 impactKey 居然没加钱 → 第 3 组的判定可能已经失效');
+  }
+
+  // 反证①的变异版: 把兜底公式改回来 → 判定必须报红(证明它不是恒绿)
+  {
+    const dir = path.join(WORK, 'mut-engine');
+    fs.mkdirSync(dir, { recursive: true });
+    let mutated = fs.readFileSync(path.join(ROOT, 'src/lib/impact-engine.ts'), 'utf8');
+    const from =
+      "      impactCents: 0,\n      narrative: '未挂载量化规则, 不计入金额估算(需专项评估或以实际发生额为准)',";
+    const to =
+      "      impactCents: Math.round(assumption.estimatedNetProfitCents * 0.005),\n      narrative: '按风险等级粗估(未配置具体量化公式)',";
+    if (mutated.indexOf(from) === -1) {
+      bad('反证③ 兜底公式被改回来时判定报红', '变异锚点没找到');
+    } else {
+      mutated = mutated.split(from).join(to);
+      fs.writeFileSync(path.join(dir, 'impact-engine.ts'), mutated, 'utf8');
+      fs.copyFileSync(path.join(ROOT, 'src/lib/tax-engine.ts'), path.join(dir, 'tax-engine.ts'));
+      fs.copyFileSync(path.join(ROOT, 'src/lib/labour-engine.ts'), path.join(dir, 'labour-engine.ts'));
+      try {
+        const tsc = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
+        execFileSync(
+          process.execPath,
+          [
+            tsc,
+            '--outDir',
+            path.join(dir, 'js'),
+            '--module',
+            'commonjs',
+            '--target',
+            'es2020',
+            '--moduleResolution',
+            'node',
+            '--skipLibCheck',
+            '--esModuleInterop',
+            path.join(dir, 'impact-engine.ts'),
+          ],
+          { cwd: dir, stdio: 'pipe' },
+        );
+        const mutatedEngine = require(path.join(dir, 'js', 'impact-engine.js'));
+        const d = nullKeyDelta(mutatedEngine);
+        if (d !== 0) {
+          ok('反证③ 兜底公式被改回来时判定报红', '留空后多出 ' + d + ' 分');
+        } else {
+          bad('反证③ 兜底公式被改回来时判定报红', '没报错');
+        }
+      } catch (e) {
+        bad('反证③ 兜底公式被改回来时判定报红', '变异体编译失败: ' + String(e.message || e).slice(0, 200));
+      }
+    }
   }
 }
 

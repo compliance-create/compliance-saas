@@ -4,6 +4,18 @@
 // 章节数: 12 章 79 项
 // 风险分布(摘要统计): 高 53 / 中 25 / 低 1
 // =====================================================
+//
+// ⚠ 2026-12-03 多承载项登记(守卫 tests/unit/labour-quant.test.cjs 会逐字核对):
+//
+//   labour-multi-carrier-exempt: illegal_dismissal
+//     理由: 第9章有 6 项都指向「解除/终止劳动合同的补偿敞口」(9/2 被迫解除、9/3 过错性辞退、
+//           9/4 非过错性辞退、9/5 经济性裁员、9/8 经济补偿计算、9/9 违法解除赔偿),
+//           清单结构决定这 6 项挂着同一条量化规则。
+//     状态: **已知未修**, 已提请拍板 —— ① 这 6 项一律按 2N(违法解除赔偿)算, 而 9/2/9/5/9/8
+//           依法是 N(经济补偿)不是 2N; ② 客户若在多项都填数, 同一笔补偿会被重复计入。
+//     → 本登记只声明"尚未修"这个事实。守卫会核对「登记集合」与「实际多承载项集合」**完全一致**:
+//       新增一条没登记 → 报红; 登记了但已经修好 → 陈旧豁免报红。
+// =====================================================
 
 import type { ChecklistItemSeed } from '../modules/base';
 
@@ -24,7 +36,12 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '用人单位是否在境内依法设立,具有合法用工主体资格;分公司、内设机构等是否取得授权或自身具备主体资格',
     legalBasis: ['《劳动合同法》第2条'],
     riskLevel: 'HIGH',
-    impactKey: 'no_written_contract',
+    // ⚠ 2026-12-03 修正法律定性错配: 原来挂 `no_written_contract`
+    //   (未签书面合同 → 二倍工资)。但本项考的是「**有没有用工主体资格**」,
+    //   与「有没有签书面合同」是两回事; 而且「未签书面合同」的钱
+    //   已由 2/1「书面劳动合同签订时限」承载 —— 挂这里等于同一笔二倍工资算两遍。
+    //   → 主体资格是**法律定性**问题(无主体资格签订的合同效力存疑), 不折算金额。
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -35,6 +52,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '招聘公告、面试评价、入职决定中是否存在民族、种族、性别、宗教信仰、户籍、婚育状况、年龄、健康状况等歧视性条件',
     legalBasis: ['《劳动法》第12、13条', '《就业促进法》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -45,6 +63,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '招用劳动者时是否如实告知工作内容、工作条件、工作地点、职业危害、安全生产状况、劳动报酬以及劳动者要求了解的其他情况',
     legalBasis: ['《劳动合同法》第8条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -55,6 +74,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否扣押劳动者居民身份证及其他证件,是否要求提供担保或以其他名义收取财物、押金、培训费、办证费',
     legalBasis: ['《劳动合同法》第9条', '《劳动合同法实施条例》第31条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -65,6 +85,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '自用工之日起是否建立职工名册,载明劳动者姓名、性别、身份证号、联系方式、用工形式、用工起始时间等',
     legalBasis: ['《劳动合同法》第7条', '《劳动合同法实施条例》第8、33条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -75,6 +96,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '体检项目是否与岗位职业危害相关,是否在录用前完成,是否保存劳动者书面知情同意',
     legalBasis: ['《职业病防治法》', '《就业服务与就业管理规定》'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -85,6 +107,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '背景调查、征信查询是否取得劳动者书面授权,查询范围与用途是否明确并最小化',
     legalBasis: ['《个人信息保护法》第13、14条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 
@@ -111,6 +134,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '合同文本是否具备用人单位信息、劳动者信息、合同期限、工作内容与地点、工作时间与休息休假、劳动报酬、社会保险、劳动保护与条件及法律法规规定应纳入的事项',
     legalBasis: ['《劳动合同法》第17条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -121,6 +145,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否区分固定期限、无固定期限、以完成一定工作任务为期限三种类型,选择是否与岗位及劳动者意愿相符',
     legalBasis: ['《劳动合同法》第12-15条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -131,6 +156,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '劳动者连续工作满十年、连续订立二次固定期限合同且不存在法定除外情形续订、国企改制满十年距退休不足十年等情形出现时,是否依法签订无固定期限合同',
     legalBasis: ['《劳动合同法》第14条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -156,6 +182,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '合同是否双方签字或盖章生效,文本是否各执一份,变更协议是否书面留存',
     legalBasis: ['《劳动合同法》第16、35条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -166,6 +193,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '提供专项培训是否签订服务期协议,违约金数额是否与培训费用挂钩;高级管理人员、高级技术人员及其他负有保密义务的人员是否签订竞业限制,经济补偿是否按月支付,期限是否超过 2 年',
     legalBasis: ['《劳动合同法》第22-24条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -176,6 +204,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '除培训服务期和竞业限制外,是否违法约定由劳动者承担违约金',
     legalBasis: ['《劳动合同法》第25条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 
@@ -189,7 +218,16 @@ export const labourItems: ChecklistItemSeed[] = [
     legalBasis: ['《劳动合同法》第4条'],
     riskLevel: 'HIGH',
     impactKey: 'collective_contract_missing',
-    answerSchema: boolFields({}),
+    // ⚠ 2026-12-03: 原来只有 compliant + note —— 但本条挂的是定量规则
+    //   `collective_contract_missing`(年案件数 × 单案平均赔偿 × 败诉概率),
+    //   引擎要读这三个输入, **表单里却没有** —— 用户没有输入的入口,
+    //   规则永远算不出东西(原来靠引擎硬编默认值 2 起 × 5000 元 × 40% = ¥4,000)。
+    //   → 补齐三个可采集字段; 基数默认值 0, 不填就不出金额。
+    answerSchema: boolFields({
+      expectedCasesPerYear: { type: 'number', label: '预计年争议案件数', min: 0, max: 100 },
+      avgLossPerCaseCents: { type: 'number', label: '单案平均赔偿(分)', min: 0 },
+      loseProbability: { type: 'number', label: '败诉概率(0~1)', min: 0, max: 1, step: 0.1 },
+    }),
   },
   {
     chapter: '3',
@@ -199,6 +237,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '规章制度是否通过员工手册发放、公告栏张贴、内部系统公示、签收回执等方式向劳动者公示或告知,是否留存证据',
     legalBasis: ['《劳动合同法》第4条', '《最高人民法院关于审理劳动争议案件适用法律问题的解释（一）》第50条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -209,6 +248,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '规章制度是否与现行法律法规及集体合同、劳动合同抵触;罚款、扣款条款是否被废弃(《劳动法》已取消用人单位罚款权);是否变相收取押金或担保',
     legalBasis: ['《劳动法》第50条', '《劳动合同法》第4、9条', '《工资支付暂行规定》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -219,6 +259,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '发生工会或职工认为规章不适当事项时,是否通过协商修改完善',
     legalBasis: ['《劳动合同法》第4条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -229,6 +270,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否建立工会组织,集体合同、工资集体协商、女职工权益保护专项集体合同是否按规定签订与备案',
     legalBasis: ['《劳动法》第7、8、33-35条', '《工会法》'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 
@@ -241,6 +283,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否执行每日不超过 8 小时、平均每周不超过 44 小时的工时制度,每周至少休息一日',
     legalBasis: ['《劳动法》第36、38条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -251,6 +294,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '实行不定时工作制或综合计算工时工作制的,是否取得劳动行政部门批准,批准期限是否在有效期内,涉及劳动者是否告知',
     legalBasis: ['《劳动法》第39条', '《关于企业实行不定时工作制和综合计算工时工作制的审批办法》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -261,11 +305,15 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '每日加班一般不超过 1 小时,因特殊原因每日不超过 3 小时,每月不超过 36 小时',
     legalBasis: ['《劳动法》第41条'],
     riskLevel: 'HIGH',
-    impactKey: 'overtime_underpay',
-    answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
-      monthlyOvertimeHours: { type: 'number', label: '月均加班小时数', min: 0, max: 200 },
-    }),
+    // ⚠ 2026-12-03 修正重复计算: 原来挂 `overtime_underpay`, 但**加班时限**
+    //   与**加班工资**指向**同一笔加班钱** —— 4/4「加班工资支付」已经算了
+    //   月均加班小时 × 时薪 × 法定差额 50%, 本项再算一遍 → 金额翻倍。
+    //   → 本项是**时限合规**问题(超 36 小时/月), 定性识别, 不折算金额。
+    impactKey: 'labour_qualitative',
+    // ⚠ 表单里原来有「涉及员工数」「月均加班小时数」两个字段 —— 本项改成定性规则后
+    //   **没有任何规则会读它们**, 客户填了以为有影响, 实际没影响。
+    //   → 删掉(加班小时数在 4/4「加班工资支付」里采集)。
+    answerSchema: boolFields({}),
   },
   {
     chapter: '4',
@@ -290,6 +338,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否执行元旦、春节、清明、劳动节、端午、中秋、国庆等法定节假日,少数民族聚居地区是否落实当地假日规定',
     legalBasis: ['《劳动法》第40条', '《全国年节及纪念日放假办法》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -300,6 +349,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '累计工作年限对应的年休假天数是否落实(1-10 年 5 天,10-20 年 10 天,20 年以上 15 天);未休是否支付 300% 工资报酬;是否留存安排证据',
     legalBasis: ['《职工带薪年休假条例》', '《企业职工带薪年休假实施办法》'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -310,6 +360,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '事假、病假、婚假、产假、陪产假、丧假、哺乳时间等是否按规定审批与记录,工资计发口径是否与制度一致',
     legalBasis: ['《女职工劳动保护特别规定》', '《人口与计划生育法》', '《劳动法》第51-62条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 
@@ -322,6 +373,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '工资是否以法定货币(人民币)按月支付给劳动者本人;是否存在实物支付、第三方代付未授权等违规情形',
     legalBasis: ['《劳动法》第50条', '《工资支付暂行规定》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -332,6 +384,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '劳动者在法定工作时间或依法签订的劳动合同约定工作时间内提供了正常劳动的,工资是否不低于当地最低工资标准',
     legalBasis: ['《劳动法》第48条', '《最低工资规定》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -342,6 +395,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '对相同或相近岗位、相同工龄、相同工作绩效的劳动者是否做到同工同酬,不得因性别、户籍等差别对待',
     legalBasis: ['《劳动法》第46条', '《劳动合同法》第11条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -352,6 +406,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否存在无故克扣、拖欠工资;扣除项是否符合法律规定(如代扣个人社保、公积金、个税、法院执行款、赔偿款)',
     legalBasis: ['《劳动法》第50、51条', '《工资支付暂行规定》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -362,6 +417,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否向劳动者提供工资清单,劳动者是否签收;电子工资条是否提供同等效力证据',
     legalBasis: ['《工资支付暂行规定》第6条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -372,6 +428,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '病假、事假、产假、陪产假、婚丧假、探亲假期间工资计发是否符合本地标准及制度规定',
     legalBasis: ['《劳动法》第51条', '《企业职工患病或非因工负伤医疗期规定》', '《女职工劳动保护特别规定》'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -382,6 +439,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '高温、低温、有毒有害等岗位是否按规定支付岗位津贴;停工停产、歇业期间工资是否按规定支付',
     legalBasis: ['《职业病防治法》', '《防暑降温措施管理办法》', '《工资支付暂行规定》第12条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 
@@ -409,7 +467,17 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '事故伤害或职业病是否在 30 日内提出工伤认定申请(用人单位);劳动者自行申请的,是否配合提交证据;是否按规定支付工伤待遇',
     legalBasis: ['《工伤保险条例》第17条', '《社会保险法》'],
     riskLevel: 'HIGH',
-    answerSchema: boolFields({}),
+    // ⚠ 2026-12-03: 原来挂 `labour_qualitative`, 而 `workplace_injury`
+    //   这条定量规则**一个承载项都没有**(死规则 —— 注册了但永远算不出钱)。
+    //   本项的 keyPoints 明确含「是否按规定支付工伤待遇」= 工伤赔付敞口,
+    //   正是 workplace_injury 算的那笔钱 → 挂上它, 死规则复活。
+    //   (工伤**参保**由 6/1「依法参保」承载, 本项只管认定与待遇。)
+    impactKey: 'workplace_injury',
+    answerSchema: boolFields({
+      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      annualInjuryRate: { type: 'number', label: '工伤年发生率(0~1)', min: 0, max: 1, step: 0.001 },
+      avgCompensationCents: { type: 'number', label: '人均赔付(分)', min: 0 },
+    }),
   },
   {
     chapter: '6',
@@ -419,6 +487,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否按规定为劳动者缴存住房公积金',
     legalBasis: ['《住房公积金管理条例》第15条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -429,6 +498,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '企业年金、补充医疗、雇主责任险、意外险等是否依法合规设立,是否与基本社保相衔接',
     legalBasis: ['《企业年金办法》', '《保险法》'],
     riskLevel: 'LOW',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -439,6 +509,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '劳动者离职、跨统筹地区流动时,是否及时办理社保关系转移手续并出具证明',
     legalBasis: ['《劳动合同法》第50条', '《社会保险法》第32条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 
@@ -451,6 +522,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '劳动安全卫生设施是否符合国家标准或行业标准,是否按规定进行建设项目「三同时」审查与验收',
     legalBasis: ['《劳动法》第52-54条', '《安全生产法》', '《职业病防治法》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -461,6 +533,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否根据岗位职业危害为劳动者提供符合标准的防护用品,是否监督教育劳动者正确使用',
     legalBasis: ['《劳动法》第54条', '《职业病防治法》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -471,6 +544,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '新员工三级安全教育、转岗复工、特种作业人员持证(电工、焊工、登高架设、制冷、危化品等)是否落实',
     legalBasis: ['《劳动法》第55条', '《安全生产法》', '《特种作业人员安全技术培训考核管理规定》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -481,6 +555,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否存在职业病目录所列危害因素的岗位,是否组织上岗前、在岗期间、离岗时职业健康检查并建档',
     legalBasis: ['《职业病防治法》第35、36条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -491,6 +566,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否落实经期、孕期、产期、哺乳期「四期」保护;产假天数是否符合本地规定;是否存在安排禁忌劳动行为',
     legalBasis: ['《劳动法》第58-63条', '《女职工劳动保护特别规定》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -501,6 +577,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '招用年满 16 周岁未满 18 周岁的未成年工,是否办理就业登记与体检,是否安排禁忌劳动',
     legalBasis: ['《劳动法》第64、65条', '《未成年工特殊保护规定》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -511,6 +588,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否对怀孕 7 个月以上及哺乳期女工安排夜班或延长工时',
     legalBasis: ['《劳动法》第61、63条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 
@@ -523,6 +601,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '用人单位是否按合同约定提供劳动条件、支付劳动报酬、缴纳社保;是否存在违约情形',
     legalBasis: ['《劳动合同法》第29、30条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -533,6 +612,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '变更劳动合同是否采用书面形式,是否双方协商一致;是否在岗位调整、薪资调整、工作地点变更时履行协商程序',
     legalBasis: ['《劳动合同法》第35条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -543,6 +623,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '因企业搬迁、岗位撤销、经营调整等客观情况发生重大变化,是否优先协商,协商不成解除时是否支付经济补偿',
     legalBasis: ['《劳动合同法》第40条第3项', '《劳动合同法》第46条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -553,6 +634,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '单方降薪是否经过劳动者书面同意;以绩效考核扣减工资是否制度健全、程序正当、结果告知',
     legalBasis: ['《劳动合同法》第35条', '《工资支付暂行规定》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -563,6 +645,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '考勤记录是否完整、可溯、客观(电子打卡、签到、考勤系统日志),是否作为计薪及纪律处分依据',
     legalBasis: ['《劳动法》第4条', '《工资支付暂行规定》'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 
@@ -575,6 +658,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '劳动者提前三十日书面通知解除的程序是否清晰;用人单位是否收到通知并办理交接',
     legalBasis: ['《劳动合同法》第37条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -641,6 +725,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否存在职业病观察期、工伤医疗期内、女职工孕期产期哺乳期、连续工作满 15 年距退休不足 5 年等法定禁止解除情形',
     legalBasis: ['《劳动合同法》第42条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -651,6 +736,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否区分合同期满、劳动者享受基本养老保险待遇、达到法定退休年龄、用人单位破产、解散、被吊销等法定终止情形;期满是否通知续签',
     legalBasis: ['《劳动合同法》第44条', '《劳动合同法实施条例》第21条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -689,6 +775,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '解除或终止时是否出具离职证明,写明合同期限、起止时间、工作岗位、在本单位工作年限;是否在 15 日内办理档案和社保转移手续',
     legalBasis: ['《劳动合同法》第50条', '《劳动合同法实施条例》第24条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 
@@ -701,6 +788,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '合作方是否取得劳务派遣经营许可证,注册资本是否不低于 200 万元',
     legalBasis: ['《劳动合同法》第57条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -711,6 +799,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否限于临时性(不超过 6 个月)、辅助性、替代性「三性」岗位,用工比例是否不超过用工总量 10%',
     legalBasis: ['《劳动合同法》第66条', '《劳务派遣暂行规定》第4条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -721,6 +810,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '被派遣劳动者是否同工同酬,是否纳入本单位工资集体协商;是否依法参加社保并足额缴费',
     legalBasis: ['《劳动合同法》第63条', '《劳务派遣暂行规定》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -731,6 +821,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '用工单位是否履行法定义务,是否与派遣单位对劳动者损害承担连带赔偿责任;是否对派遣单位进行合规审核',
     legalBasis: ['《劳动合同法》第92条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -741,6 +832,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '平均每日工作不超过 4 小时、每周不超过 24 小时;是否可以口头协议、是否约定试用期、是否按时结算报酬',
     legalBasis: ['《劳动合同法》第68-72条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -751,6 +843,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否将劳动关系以「假外包、真派遣」或「假外包、真用工」方式规避用工责任;是否实质构成事实劳动关系',
     legalBasis: ['《劳动合同法》', '《关于确立劳动关系有关事项的通知》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 
@@ -763,6 +856,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否建立劳动用工电子台账,留存劳动合同、考勤、工资、加班、奖惩、培训、社保、个税等资料至少 2 年以上',
     legalBasis: ['《劳动合同法》第7、50条', '《工资支付暂行规定》第6条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -773,6 +867,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否配合劳动行政部门、社保经办机构、公积金管理中心、应急管理、卫生健康等部门的检查与询问',
     legalBasis: ['《劳动法》第85、86条', '《劳动合同法》第73、74条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -783,6 +878,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否整改拖欠工资、未签合同双倍工资等违法行为,避免劳动行政部门责令支付加付 50%-100% 赔偿金',
     legalBasis: ['《劳动合同法》第85条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -793,6 +889,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否设立劳动争议协商调解机制,工会是否参与;是否及时处理 12333、12345、信访转办事项',
     legalBasis: ['《劳动争议调解仲裁法》', '《工会法》'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -803,6 +900,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否建立案件登记、时效预警、证据保管、应诉答辩制度,避免超过一年仲裁时效',
     legalBasis: ['《劳动争议调解仲裁法》第27条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -813,6 +911,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否对欠薪、裁员、关停并转等场景建立应急预案与舆情管控机制',
     legalBasis: ['《保障农民工工资支付条例》', '《劳动合同法》第41条', '《劳动法》第50条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 
@@ -840,6 +939,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '办公场所、视频监控、GPS 定位、即时通讯记录等是否最小化、合理告知;是否避免对员工私生活领域的不当监控',
     legalBasis: ['《个人信息保护法》', '《劳动合同法》第4条（规章制度）'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -850,6 +950,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '竞业限制对象是否限于高级管理人员、高级技术人员及其他负有保密义务的人员;补偿是否按月支付,是否因企业原因三个月未支付导致劳动者解除限制;期限是否超过 2 年',
     legalBasis: ['《劳动合同法》第23、24条', '《最高人民法院关于审理劳动争议案件适用法律问题的解释（一）》第36-38条'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -860,6 +961,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '专项培训范围是否清晰可证,服务期违约金是否与培训费用挂钩,是否留存培训合同、发票、考勤与效果评估',
     legalBasis: ['《劳动合同法》第22条'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -870,6 +972,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '远程办公/混合办公是否明确工作时间、加班认定、考勤方式、工伤申报、费用承担;是否避免将劳动者错误归类为「独立承包人」逃避用工责任',
     legalBasis: ['《劳动法》', '《劳动合同法》', '《关于维护新就业形态劳动者劳动保障权益的指导意见》'],
     riskLevel: 'MID',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
   {
@@ -880,6 +983,7 @@ export const labourItems: ChecklistItemSeed[] = [
     keyPoints: '是否建立预防、受理、调查、处理职场性骚扰与歧视的内部制度,是否畅通投诉渠道,是否对相关行为及时处置',
     legalBasis: ['《妇女权益保障法》', '《民法典》第1010条', '《女职工劳动保护特别规定》'],
     riskLevel: 'HIGH',
+    impactKey: 'labour_qualitative',
     answerSchema: boolFields({}),
   },
 ];

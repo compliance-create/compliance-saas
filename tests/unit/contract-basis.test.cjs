@@ -360,7 +360,8 @@ function checkQualitativeZero(rules) {
  * 2.9 **零输入不造金额**
  *
  * ⚠ 用户什么都不填时, 挂了合同规则的项金额必须恒为 0。
- *   (未挂载的项走 fallbackByRisk 兜底, 那是模块通用惯例, 不在本守卫范围)
+ *   (2026-12-03: impact-engine 的兜底公式已整体删除 —— 未挂载的项现在也是 0,
+ *    所以本守卫现在可以**覆盖全部项**, 不再需要跳过未挂载的。)
  */
 function checkZeroInput(items, registry) {
   const errs = [];

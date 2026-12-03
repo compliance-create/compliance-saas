@@ -145,10 +145,12 @@ prisma/seed.ts                        ← 如果要入库
    因为 `title` / `keyPoints` 会**出现在用户页面上** —— 直接填书里的问句和答疑正文,
    等于把第三方出版物的原文公开出去。
    `assertSeedsAreSiteSafe()` 会把不在展示层里的文字直接抛错（守卫里已断言）。
-2. **`impactKey` 绝不能留空。** 留空会走 `impact-engine` 的 `fallbackByRisk`(净利 × 0.5%/0.1%/0.02%),
-   凭空算出金额 —— 项目踩过的坑。适配器默认挂 `industry_qualitative`(已注册的定性规则, 金额恒为 0,
-   且 narrative 不会多出"风险系数 1 (HIGH)"这种误导描述)。
-   `tools/verify-ai-ports.ts` 第 4 节**用站点真引擎**验了这条: 空值算出钱、定性规则算出 0。
+2. **`impactKey` 绝不能留空。** 留空不会算钱（2026-12-03 起 `impact-engine` 的兜底公式
+   `fallbackByRisk` 已整体删除，金额恒为 0），但文案只会印「未配置量化公式, 不计入金额估算」——
+   读起来像**漏配公式**，而不是「这项本来就是识别项」。适配器默认挂 `industry_qualitative`
+   （已注册的定性规则，金额恒为 0，且 narrative 不会多出"风险系数 1 (HIGH)"这种误导描述）。
+   `tools/verify-ai-ports.ts` 第 4 节**用站点真引擎**验了这条：留空算出 0、定性规则算出 0，
+   同时用一条定量规则算出正数，证明引擎没坏（否则"恒为 0"会变成另一种恒绿）。
 3. **`riskLevel` 书里没有。** 只能由调用方显式给映射表; 没给时用 `MID` 并在 `provenance.riskLevelSource`
    标成 `default` —— 不假装是书里标的。
 4. **法律名称不许偷偷换。** `legalBasis` 直接来自展示层, 不做归一化。

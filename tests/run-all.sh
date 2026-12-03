@@ -58,8 +58,10 @@
 #  4za. 合同依据与量化口径守卫 (合同清单 118 项依据: 规范形式/条号不越界/无泛指依据/效力≠无效/定量规则唯一承载项/formula 与 compute 一致/零输入不造金额/提示词不写死条号, 26 项含 11 条反证)
 #  4zb. 税务依据与量化口径守卫 (税务清单 20 项依据: 规范形式/阿拉伯条号/条号不越界/归一不丢信息/无泛指依据/impactKey 真实存在/定量规则唯一承载项/零输入不造金额/合规不产敞口/法定常量逐个核对/注册表条数逐个核对/法定应纳税额不打折/没填≠不满足/keyPoints 真加粗/无自造行业清单, 46 项含 25 条反证)
 #  4zc. 条号体例守卫      (客户可见文案里的法条条号必须阿拉伯; 豁免必须写明理由且不能陈旧; 豁免理由要有机械证据; 注入中文条号必报红, 16 项含 4 条反证)
+#  4zd. 劳动量化口径守卫  (个保法第57条法定上限 5000 万元/1 亿元(曾差 1000 倍)/兜底公式已删除/清单全挂规则/承载项字段与规则一致/默认值一律 0/零输入不造金额/多承载项登记不陈旧/法定常量单一真相源, 18 项含 8 条反证)
+#  4ze. 展示层漂移守卫    (入库产物完整性 + CLI --check 有漂移必报红 + 源在本地时零漂移, 15 项含 5 条反证)
 #
-# 合计 70 步
+# 合计 72 步
 #
 # 不含公网 E2 (需要 demo 密码, 单独跑):
 #   node tests/e2e/verify-online.cjs <demo密码>
@@ -259,7 +261,7 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4x/70 统一层守卫 (法条表 + 37 章⇄133 项交叉映射 + 页面接线 + 真跑读取边界, 40 项含 15 条反证)"
+  echo "▶ 4x/72 统一层守卫 (法条表 + 37 章⇄133 项交叉映射 + 页面接线 + 真跑读取边界, 40 项含 15 条反证)"
   # ⚠ 同样**不复制到 $OUT**: 它自己会把 src/lib/**.ts 编译到自己的临时目录,
   #   并静态读 5 个接线点的源码 —— 留在仓库里跑最可靠。
   if node "$BASE/unit/unified-layer.test.cjs" "$ROOT"; then
@@ -269,7 +271,7 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4y/70 税务依据守卫 (依据可解析/不得引用废止规范/条款未失效/小微利税率口径/提示词无条号须标注, 12 项含 6 条反证)"
+  echo "▶ 4y/72 税务依据守卫 (依据可解析/不得引用废止规范/条款未失效/小微利税率口径/提示词无条号须标注, 12 项含 6 条反证)"
   # ⚠ 同样**不复制到 $OUT**: 它要编译并 require 真实的 src/lib/**.ts —— 留在仓库里跑最可靠。
   if node "$BASE/unit/tax-basis.test.cjs" "$ROOT"; then
     pass "税务依据守卫"
@@ -278,7 +280,7 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4z/70 定价口径守卫 (AI 日配额单一事实源/各路由扣点权重/未上线功能不得承诺/科目字典条数, 14 项含 5 条反证)"
+  echo "▶ 4z/72 定价口径守卫 (AI 日配额单一事实源/各路由扣点权重/未上线功能不得承诺/科目字典条数, 14 项含 5 条反证)"
   # ⚠ 同样**不复制到 $OUT**: 它要编译并 require 真实的 src/lib/**.ts, 并且变异反证
   #   要在临时目录里**再编译一次** —— 留在仓库里跑最可靠。
   if node "$BASE/unit/pricing-consistency.test.cjs" "$ROOT"; then
@@ -288,7 +290,7 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4za/70 合同依据与量化口径守卫 (依据规范形式/条号不越界/无泛指依据/效力≠无效/定量规则唯一承载项/formula 与 compute 一致/零输入不造金额/提示词不写死条号, 26 项含 11 条反证)"
+  echo "▶ 4za/72 合同依据与量化口径守卫 (依据规范形式/条号不越界/无泛指依据/效力≠无效/定量规则唯一承载项/formula 与 compute 一致/零输入不造金额/提示词不写死条号, 26 项含 11 条反证)"
   # ⚠ 同样**不复制到 $OUT**: 它要编译并 require 真实的 src/lib/**.ts —— 留在仓库里跑最可靠。
   if node "$BASE/unit/contract-basis.test.cjs" "$ROOT"; then
     pass "合同依据与量化口径守卫"
@@ -297,7 +299,7 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4zb/70 税务依据与量化口径守卫 (依据规范形式/阿拉伯条号/条号不越界/归一不丢信息/无泛指依据/impactKey 真实存在/定量规则唯一承载项/零输入不造金额/合规不产敞口/法定常量逐个核对/注册表条数逐个核对/法定应纳税额不打折/没填≠不满足/keyPoints 真加粗/无自造行业清单, 46 项含 25 条反证)"
+  echo "▶ 4zb/72 税务依据与量化口径守卫 (依据规范形式/阿拉伯条号/条号不越界/归一不丢信息/无泛指依据/impactKey 真实存在/定量规则唯一承载项/零输入不造金额/合规不产敞口/法定常量逐个核对/注册表条数逐个核对/法定应纳税额不打折/没填≠不满足/keyPoints 真加粗/无自造行业清单, 46 项含 25 条反证)"
   # ⚠ 同样**不复制到 $OUT**: 它要编译并 require 真实的 src/lib/**.ts —— 留在仓库里跑最可靠。
   if node "$BASE/unit/tax-quant.test.cjs" "$ROOT"; then
     pass "税务依据与量化口径守卫"
@@ -306,12 +308,30 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4zc/70 条号体例守卫 (客户可见文案里的法条条号必须阿拉伯/豁免必须写明理由且不能陈旧/豁免理由要有机械证据/注入中文条号必报红, 16 项含 4 条反证)"
+  echo "▶ 4zc/72 条号体例守卫 (客户可见文案里的法条条号必须阿拉伯/豁免必须写明理由且不能陈旧/豁免理由要有机械证据/注入中文条号必报红, 16 项含 4 条反证)"
   # ⚠ 不复制到 $OUT: 它读真实的 src/** + content/labour-guide/** —— 留在仓库里跑最可靠。
   if node "$BASE/unit/citation-numeral.test.cjs" "$ROOT"; then
     pass "条号体例守卫"
   else
     fail "条号体例守卫"
+  fi
+
+  echo ""
+  echo "▶ 4zd/72 劳动量化口径守卫 (个保法第57条法定上限 5000 万元/1 亿元(曾差 1000 倍)/兜底公式已删除/清单全挂规则/承载项字段与规则一致/默认值一律 0/零输入不造金额/多承载项登记不陈旧/法定常量单一真相源, 18 项含 8 条反证)"
+  # ⚠ 同样**不复制到 $OUT**: 它要编译并 require 真实的 src/lib/**.ts —— 留在仓库里跑最可靠。
+  if node "$BASE/unit/labour-quant.test.cjs" "$ROOT"; then
+    pass "劳动量化口径守卫"
+  else
+    fail "劳动量化口径守卫"
+  fi
+
+  echo ""
+  echo "▶ 4ze/72 展示层漂移守卫 (产物完整性: 条数/无中文条号/无书名/图表只指自绘 SVG/依据规范形式; CLI --check 有漂移必报红; 源在本地时零漂移, 15 项含 5 条反证)"
+  # ⚠ 不复制到 $OUT: 它读真实的 content/labour-guide/** —— 留在仓库里跑最可靠。
+  if node "$BASE/unit/site-safe-drift.test.cjs" "$ROOT"; then
+    pass "展示层漂移守卫"
+  else
+    fail "展示层漂移守卫"
   fi
 
   echo ""
