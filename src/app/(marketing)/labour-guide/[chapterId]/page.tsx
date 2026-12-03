@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Check,
   ClipboardCheck,
+  Download,
   FileText,
   GitBranch,
   Scale,
@@ -143,10 +144,27 @@ export default async function LabourGuideChapterPage({ params }: { params: Param
               <FileText className="h-5 w-5 text-brand-600" />
               <h2 className="text-xl font-semibold">常用表单</h2>
             </div>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              每份表单都可以直接下载 Word 模板 —— 打印出来就能填, 要素与填写指引已经排在表里。
+            </p>
             <div className="mt-4 space-y-4">
               {d.tools.map((t) => (
                 <div key={t.id} className="card p-6">
-                  <h3 className="font-serif text-base font-semibold text-ink-800">{t.name}</h3>
+                  {/* ⚠ 2026-12-03: 表单可直接下载成 Word 模板。
+                      模板由展示层数据**运行时生成**(src/lib/labour-guide-forms.ts),
+                      不在仓库里放二进制 —— 改一次展示层, 55 份模板同步更新。 */}
+                  <div className="flex items-start justify-between gap-4">
+                    <h3 className="font-serif text-base font-semibold text-ink-800">{t.name}</h3>
+                    <a
+                      href={`/api/labour-guide/tool/${t.id}/docx`}
+                      download
+                      className="btn-secondary flex-shrink-0 whitespace-nowrap text-sm"
+                      data-tool-id={t.id}
+                    >
+                      <Download className="h-4 w-4" />
+                      下载 Word 模板
+                    </a>
+                  </div>
                   <p className="mt-2 text-sm leading-relaxed text-slate-700">{t.purpose}</p>
                   <div className="mt-3">
                     <p className="text-xs font-medium text-slate-500">使用方式</p>

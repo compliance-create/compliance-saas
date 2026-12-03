@@ -89,10 +89,15 @@ function walkAndFilter(node: unknown): unknown {
  *   ② `laws[]` 里 `name` 指向失效规范的**整条记录** → 剔掉
  *      (这是"整部废止", 不是"某一条失效", 记录本身就得出去)
  */
-export function sanitiseGuidePayload<T extends { laws?: WithLawName[] }>(payload: T): T {
+export function sanitiseGuidePayload<T extends object>(payload: T): T {
   const filtered = walkAndFilter(payload) as T;
-  if (Array.isArray(filtered.laws)) {
-    (filtered as { laws: WithLawName[] }).laws = filtered.laws.filter(
+  // ⚠ 约束是 `T extends object` 而不是 `T extends { laws?: WithLawName[] }`:
+  //   后者是**弱类型**(属性全可选), TS 的弱类型检查要求实参**至少有一个同名属性** ——
+  //   于是「没有 laws 字段的载体」(比如表单 tool)传进来直接报 TS2559。
+  //   laws 的处理本来就是运行时的形状检查(在不在、是不是数组), 不必靠类型约束表达。
+  const laws = (filtered as { laws?: WithLawName[] }).laws;
+  if (Array.isArray(laws)) {
+    (filtered as { laws?: WithLawName[] }).laws = laws.filter(
       (l) => l && typeof l.name === 'string' && isLawDisplayable(l.name),
     );
   }
