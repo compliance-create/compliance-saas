@@ -82,6 +82,12 @@ export type DocxGenerateInput = {
    *   并标明汇总数字的生成时间 —— 免得用户拿到一份"看起来完整"的空报告。
    */
   detailNotice?: { title: string; body: string } | undefined;
+  /**
+   * ⚠ 2026-11-29: 量化金额口径说明(存量旧估算)。
+   *   这份报告的金额里有一部分是修复前「按风险等级粗估」的粗略值 ——
+   *   导出文件里必须写清它的来历, 否则客户拿到的是一份看不出数字口径的报告。
+   */
+  estimateBasisNotice?: { title: string; body: string } | undefined;
 };
 
 function riskBadge(level: string): TextRun {
@@ -303,6 +309,26 @@ export async function generateSummaryDocx(input: DocxGenerateInput): Promise<Buf
             ],
           }),
           new Paragraph({ text: '' }),
+          // ===== 量化金额口径说明(存量旧估算) =====
+          // ⚠ 2026-11-29: 紧跟在「二、量化结论」后面 —— 它解释的就是上面那几个数字。
+          ...(input.estimateBasisNotice
+            ? [
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: input.estimateBasisNotice.title,
+                      bold: true,
+                      color: 'BF8F00',
+                      size: 22,
+                    }),
+                  ],
+                }),
+                new Paragraph({
+                  children: [new TextRun({ text: input.estimateBasisNotice.body, size: 20 })],
+                }),
+                new Paragraph({ text: '' }),
+              ]
+            : []),
           // ===== 关键提示 =====
           new Paragraph({
             text: '三、关键风险提示',

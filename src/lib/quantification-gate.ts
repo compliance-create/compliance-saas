@@ -138,6 +138,11 @@ export function buildExportTotals(
 /**
  * 生成导出用的摘要要点。
  * 无量化权限时, 砍掉带金额的那一条, 避免"金额以文字形式"漏出去。
+ *
+ * ⚠ 2026-11-29: `legacy` 是这份报告里的**存量旧口径金额**(修复前
+ *   「按风险等级粗估」兜底公式算出来的)。如果报告里有这种金额, 这一条
+ *   摘要要点就**不能再说"全部按《行业分析方法论》折算"** —— 那与
+ *   报告里的「量化金额口径说明」自相矛盾(客户最常转发的就是这几条要点)。
  */
 export function buildSummaryBullets(
   report: {
@@ -149,13 +154,19 @@ export function buildSummaryBullets(
     profitImpactPct: number | null;
   },
   allowed: boolean,
+  legacy?: { legacyItemCount: number; legacyImpactCents: number } | null,
 ): string[] {
   const bullets = [
     `本报告共识别 ${report.highRiskCount} 项高风险 / ${report.midRiskCount} 项中风险 / ${report.lowRiskCount} 项低风险事项。`,
   ];
   if (allowed) {
+    const legacyCents = legacy ? Math.max(0, Math.trunc(Number(legacy.legacyImpactCents) || 0)) : 0;
+    const legacyNote =
+      legacyCents > 0
+        ? `(其中 ¥${(legacyCents / 100).toLocaleString()} 为修复前粗估口径估算, 详见上文口径说明)`
+        : '';
     bullets.push(
-      `按《行业分析方法论》折算, 年化现金流损失约 ¥${(report.totalImpactCents / 100).toLocaleString()}, 占公司年度净利润约 ${((report.profitImpactPct ?? 0) * 100).toFixed(2)}%。`,
+      `按《行业分析方法论》折算, 年化现金流损失约 ¥${(report.totalImpactCents / 100).toLocaleString()}${legacyNote}, 占公司年度净利润约 ${((report.profitImpactPct ?? 0) * 100).toFixed(2)}%。`,
     );
   }
   bullets.push(

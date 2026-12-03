@@ -13,6 +13,11 @@ import {
   detectReportDetailStatus,
   logReportDetailMissing,
 } from '@/lib/report-detail-status';
+import {
+  buildEstimateBasisNotice,
+  detectLegacyEstimate,
+  logLegacyEstimateFound,
+} from '@/lib/report-estimate-basis';
 import { getIndustryLabel } from '@/lib/industry-codes';
 import { buildReportSections } from '@/lib/industry-scope';
 
@@ -141,7 +146,39 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     items: g.rows,
   }));
 
-  const bullets = buildSummaryBullets(report, quantified);
+  // ⚠ 2026-11-29: 存量旧口径金额的口径说明(与报告页、pdf 导出同一份口径)。
+  //   兜底公式凭空造钱的问题已修, 但存量审核记录不改写 —— 导出文件里
+  //   必须写清这部分金额的来历, 否则客户拿到的是一份看不出数字口径的报告。
+  const estimateStatus = detectLegacyEstimate({
+    answers: report.run.answers,
+    summaryJson: report.summaryJson,
+    totalImpactCents: report.totalImpactCents,
+    generatedAt: report.generatedAt,
+  });
+  const estimateBasisNotice = buildEstimateBasisNotice(estimateStatus, 'export', quantified);
+  if (estimateStatus.hasLegacyEstimate) {
+    logLegacyEstimateFound({
+      reportId: report.id,
+      userId: user.id,
+      moduleName: report.module.name,
+      legacyItemCount: estimateStatus.legacyItemCount,
+      legacyImpactCents: estimateStatus.legacyImpactCents,
+      totalImpactCents: estimateStatus.totalImpactCents,
+    });
+  }
+
+  // ⚠ 摘要要点里也要标出旧口径那部分 —— 否则「按《行业分析方法论》折算」
+  //   这句话会跟上面的口径说明自相矛盾(要点是最常被客户转发的一行)。
+  const bullets = buildSummaryBullets(
+    report,
+    quantified,
+    estimateStatus.hasLegacyEstimate
+      ? {
+          legacyItemCount: estimateStatus.legacyItemCount,
+          legacyImpactCents: estimateStatus.legacyImpactCents,
+        }
+      : null,
+  );
 
   const buffer = await generateSummaryDocx({
     title: `${report.module.name} · 高管摘要`,
@@ -155,6 +192,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     summaryBullets: bullets,
     detailNotice: detailNotice
       ? { title: detailNotice.title, body: detailNotice.body }
+      : undefined,
+    estimateBasisNotice: estimateBasisNotice
+      ? { title: estimateBasisNotice.title, body: estimateBasisNotice.body }
       : undefined,
     aiAdvice: (() => {
       try {

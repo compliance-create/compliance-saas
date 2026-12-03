@@ -164,6 +164,20 @@ const styles = StyleSheet.create({
   },
   noticeTitle: { fontSize: 11, fontWeight: 700, color: colors.high, marginBottom: 4 },
   noticeText: { fontSize: 9, lineHeight: 1.6, color: colors.text },
+  // ⚠ 2026-11-29: 量化金额口径说明框(存量旧估算)。
+  //   用**琥珀色**而不是明细缺失那套红色 —— 它不是"数据出问题"的告警,
+  //   而是"这笔钱是哪种口径"的说明, 印成红色会让人误以为报告有错。
+  basisBox: {
+    marginTop: 8,
+    marginBottom: 8,
+    padding: 10,
+    borderRadius: 4,
+    backgroundColor: '#fffbeb',
+    borderLeftWidth: 3,
+    borderLeftColor: colors.mid,
+  },
+  basisTitle: { fontSize: 11, fontWeight: 700, color: '#b45309', marginBottom: 4 },
+  basisText: { fontSize: 9, lineHeight: 1.6, color: colors.text },
 });
 
 const colWidths = {
@@ -219,6 +233,12 @@ export type PdfReportInput = {
    *   并标明汇总数字的生成时间 —— 免得用户拿到一份"看起来完整"的空报告。
    */
   detailNotice?: { title: string; body: string } | undefined;
+  /**
+   * ⚠ 2026-11-29: 量化金额口径说明(存量旧估算)。
+   *   这份报告的金额里有一部分是修复前「按风险等级粗估」的粗略值 ——
+   *   导出文件里必须写清它的来历, 否则客户拿到的是一份看不出数字口径的报告。
+   */
+  estimateBasisNotice?: { title: string; body: string } | undefined;
 };
 
 function yuan(cents: number): string {
@@ -363,6 +383,15 @@ function PdfReport({ data, fontFamily }: { data: PdfReportInput; fontFamily: str
             </Text>
           </View>
         </View>
+
+        {/* 量化金额口径说明(存量旧估算) */}
+        {data.estimateBasisNotice ? (
+          /* ⚠ 2026-11-29: 紧跟在「二、量化结论」后面 —— 它解释的就是上面那几个数字 */
+          <View style={styles.basisBox}>
+            <Text style={styles.basisTitle}>{data.estimateBasisNotice.title}</Text>
+            <Text style={styles.basisText}>{data.estimateBasisNotice.body}</Text>
+          </View>
+        ) : null}
 
         {/* 关键风险提示 */}
         <Text style={styles.sectionTitle}>三、关键风险提示</Text>

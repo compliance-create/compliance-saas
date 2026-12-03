@@ -13,6 +13,11 @@ import {
   detectReportDetailStatus,
   logReportDetailMissing,
 } from '@/lib/report-detail-status';
+import {
+  buildEstimateBasisNotice,
+  detectLegacyEstimate,
+  logLegacyEstimateFound,
+} from '@/lib/report-estimate-basis';
 import { getIndustryLabel } from '@/lib/industry-codes';
 import { buildReportSections } from '@/lib/industry-scope';
 
@@ -100,6 +105,29 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         mid: report.midRiskCount,
         low: report.lowRiskCount,
       },
+    });
+  }
+
+  // ⚠ 2026-11-29: 存量旧口径金额的口径说明。
+  //   兜底公式(净利 × 风险等级系数)凭空造钱的问题已修, 但**存量审核记录不改写** ——
+  //   那是用户的历史数据。于是这里把「这笔钱是怎么来的」讲清楚:
+  //   报告金额里有多少是修复前「按风险等级粗估」的粗略值, 现在用什么口径, 重新审核会怎样。
+  //   页面与 PDF/DOCX 导出共用同一份口径(src/lib/report-estimate-basis.ts)。
+  const estimateStatus = detectLegacyEstimate({
+    answers: report.run.answers,
+    summaryJson: report.summaryJson,
+    totalImpactCents: report.totalImpactCents,
+    generatedAt: report.generatedAt,
+  });
+  const estimateBasisNotice = buildEstimateBasisNotice(estimateStatus, 'page', hasMethodology);
+  if (estimateStatus.hasLegacyEstimate) {
+    logLegacyEstimateFound({
+      reportId: report.id,
+      userId: user.id,
+      moduleName: report.module.name,
+      legacyItemCount: estimateStatus.legacyItemCount,
+      legacyImpactCents: estimateStatus.legacyImpactCents,
+      totalImpactCents: estimateStatus.totalImpactCents,
     });
   }
 
@@ -228,6 +256,25 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             <Metric label="中风险项" value={String(report.midRiskCount)} tone="mid" />
             <Metric label="低风险项" value={String(report.lowRiskCount)} tone="low" />
           </div>
+
+          {/* ⚠ 2026-11-29: 量化金额口径说明(存量旧估算)。
+              紧跟在金额卡片后面 —— 它解释的就是上面那几个数字的来历。 */}
+          {estimateBasisNotice && (
+            <div className="card p-5 border border-amber-200 bg-amber-50">
+              <div className="flex items-start gap-3">
+                <div className="flex-1">
+                  <div className="font-semibold text-amber-900">{estimateBasisNotice.title}</div>
+                  <p className="mt-1 text-sm text-slate-700">{estimateBasisNotice.body}</p>
+                  <Link
+                    href={`/dashboard/modules/${report.module.slug}`}
+                    className="btn-secondary mt-3 inline-block text-sm"
+                  >
+                    重新发起一次审核
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       ) : (
         /* 无量化权限: 只给风险项数量, 折叠金额与占比 */
