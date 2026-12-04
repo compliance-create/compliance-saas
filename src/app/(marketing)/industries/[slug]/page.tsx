@@ -8,6 +8,7 @@ import { TrackPageView } from '@/components/track/TrackPageView';
 import { TrackedLink } from '@/components/track/TrackedLink';
 import { IndustryModuleCta } from '@/components/marketing/IndustryModuleCta';
 import { SiteFooter } from '@/components/layout/SiteFooter';
+import { decodeRouteParam } from '@/lib/route-param';
 
 /**
  * 模块 slug → 站内真实路由
@@ -46,7 +47,9 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
-  const { slug } = await params;
+  // ⚠ Next 14 交给页面的动态段是被再编码过的, 必须解一次(见 src/lib/route-param.ts)
+  const { slug: rawSlug } = await params;
+  const slug = decodeRouteParam(rawSlug);
   const industry = getIndustry(slug);
   if (!industry) notFound();
 
@@ -68,7 +71,8 @@ export default async function IndustryDetailPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const { slug } = await params;
+  const { slug: rawSlug } = await params;
+  const slug = decodeRouteParam(rawSlug);
   const industry = getIndustry(slug);
   if (!industry) notFound();
 

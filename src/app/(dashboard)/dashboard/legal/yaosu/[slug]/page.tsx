@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { requireUser, hasModuleAccess } from '@/lib/auth-helpers';
 import { notFound, redirect } from 'next/navigation';
 import { YaosuForm } from '@/components/legal/YaosuForm';
+import { decodeRouteParam } from '@/lib/route-param';
 import type { TemplateField } from '@/lib/data/legal-templates';
 
 export default async function YaosuTemplatePage({
@@ -11,13 +12,23 @@ export default async function YaosuTemplatePage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const { slug } = await params;
+  const { slug: rawSlug } = await params;
+  // ⚠⚠ 必须解一次: Next 14 交给**页面**的动态段是被 encodeURIComponent 再编码过的
+  //   (「civil-0-买卖合同纠纷」会变成「civil-0-%E4%B9%B0…」), 不解就永远查不到模板 → 404。
+  //   详见 src/lib/route-param.ts 里的坑说明。
+  const slug = decodeRouteParam(rawSlug);
   const user = await requireUser();
   const access = await hasModuleAccess(user.id, 'legal');
   if (!access) redirect('/dashboard/billing');
 
   const template = await prisma.legalTemplate.findUnique({ where: { slug } });
-  if (!template) notFound();
+  if (!template) {
+    // ⚠ 留一行日志: 万一以后又 404, 不用再从头查一遍参数到底长什么样
+    console.warn(
+      `[yaosu] 模板没查到 raw=${JSON.stringify(rawSlug)} decoded=${JSON.stringify(slug)}`,
+    );
+    notFound();
+  }
 
   const formSchema: TemplateField[] = safeJson(template.formSchema, []);
   if (formSchema.length === 0) {

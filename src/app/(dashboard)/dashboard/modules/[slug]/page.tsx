@@ -10,6 +10,7 @@ import { TrackPageView } from '@/components/track/TrackPageView';
 import { getIndustryLabel, resolveIndustryCode } from '@/lib/industry-codes';
 import { INDUSTRY_COOKIE_NAME } from '@/lib/industry-cookie';
 import { industryItemWhere, partitionBySection, sortAuditItems } from '@/lib/industry-scope';
+import { decodeRouteParam } from '@/lib/route-param';
 
 export default async function ModuleDetailPage({
   params,
@@ -18,7 +19,9 @@ export default async function ModuleDetailPage({
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const { slug } = await params;
+  // ⚠ Next 14 交给页面的动态段是被再编码过的, 必须解一次(见 src/lib/route-param.ts)
+  const { slug: rawSlug } = await params;
+  const slug = decodeRouteParam(rawSlug);
   // 财务模型是**独立工具**(录入/导入 → 看板), 不是审核清单形态的合规模块。
   // 它在侧边栏是一级入口, 这个地址保留成跳转, 老链接不失效。
   if (slug === 'finance') redirect('/dashboard/finance');

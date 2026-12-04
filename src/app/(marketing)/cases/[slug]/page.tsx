@@ -7,6 +7,7 @@ import { SiteFooter } from '@/components/layout/SiteFooter';
 import { TrackPageView } from '@/components/track/TrackPageView';
 import { TrackedLink } from '@/components/track/TrackedLink';
 import { getPlan } from '@/lib/plans';
+import { decodeRouteParam } from '@/lib/route-param';
 
 const MODULE_LABELS: Record<CaseItem['module'], string> = {
   labour: '劳动用工',
@@ -21,7 +22,9 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
-  const { slug } = await params;
+  // ⚠ Next 14 交给页面的动态段是被再编码过的, 必须解一次(见 src/lib/route-param.ts)
+  const { slug: rawSlug } = await params;
+  const slug = decodeRouteParam(rawSlug);
   const item = getCase(slug);
   if (!item) {
     return { title: '场景不存在 · 众泉咨询法商宝典' };
@@ -33,7 +36,8 @@ export async function generateMetadata({
 }
 
 export default async function CaseDetailPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+  const { slug: rawSlug } = await params;
+  const slug = decodeRouteParam(rawSlug);
   const item = getCase(slug);
   if (!item) notFound();
 
