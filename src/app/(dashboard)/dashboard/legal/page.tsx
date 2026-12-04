@@ -10,6 +10,7 @@ import {
   Sparkles,
   Anchor,
   Leaf,
+  Upload,
 } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { requireUser, hasModuleAccess } from '@/lib/auth-helpers';
@@ -133,6 +134,27 @@ export default async function LegalHubPage() {
             );
           })}
         </div>
+      </section>
+
+      {/* 上传已有诉状 → 自动填写要素 (2026-12-04, 第二十七版) */}
+      <section>
+        <Link
+          href="/dashboard/legal/yaosu/import"
+          className="card p-5 hover:shadow-md transition-shadow group flex items-start gap-4 border-brand-200 bg-gradient-to-br from-brand-50 to-white"
+        >
+          <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-white">
+            <Upload className="h-5 w-5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h3 className="text-lg font-semibold">已经写好诉状了？上传就能自动填要素</h3>
+            <p className="mt-1 text-sm text-slate-600">
+              上传你自己的起诉状/答辩状(Word、PDF、图片都行), 系统把它拆成当事人、诉讼请求、
+              事实与理由、证据清单等要素, 并推荐最接近的模板; 你核对完一键生成规范的要素式诉状。
+              <strong className="text-slate-800">上传的文件不会保存在平台。</strong>
+            </p>
+          </div>
+          <ArrowRight className="h-5 w-5 text-slate-300 group-hover:text-brand-600 shrink-0" />
+        </Link>
       </section>
 
       {/* 案件分析 + 文书起草 + 我的文书 */}

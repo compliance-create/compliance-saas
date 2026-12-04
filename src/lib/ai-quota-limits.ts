@@ -40,6 +40,13 @@ export const AI_QUOTA_WEIGHTS = {
   'labour-guide-answer': 1,
   /** 法律文书生成(要素式诉状填空出稿) */
   'legal-generate': 2,
+  /**
+   * 要素式诉状 · 上传导入(2026-12-04, 第二十七版):
+   * 客户上传自己写的诉状 → 解析 → AI 抽成要素。
+   * ⚠ 与 'legal-generate' 同为 2 点: 都要读整篇文书全文,
+   *   抽取只是输出更短(结构化要素), 并不比出稿便宜多少。
+   */
+  'legal-import': 2,
   /** 合同审阅(长文批注) */
   'contract-review': 3,
   /** 案件分析(参考案例 + 策略建议) */

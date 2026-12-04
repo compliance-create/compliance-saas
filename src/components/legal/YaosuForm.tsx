@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Sparkles, Loader2 } from 'lucide-react';
+import { Sparkles, Loader2, Info } from 'lucide-react';
 import type { TemplateField } from '@/lib/data/legal-templates';
 
 type Props = {
@@ -11,11 +11,43 @@ type Props = {
   formSchema: TemplateField[];
 };
 
+/**
+ * ⚠ 2026-12-04(第二十七版): 「上传已有诉状」导入的预填数据。
+ *   存在 **sessionStorage** 而不是 URL query ——
+ *   要素里可能有身份证号、手机号, 放 URL 里会被浏览器历史、Referer、日志一起带走。
+ */
+const PREFILL_KEY = 'yaosu-import-prefill';
+
 export function YaosuForm({ templateSlug, templateName, formSchema }: Props) {
   const router = useRouter();
   const [formData, setFormData] = useState<Record<string, any>>({});
+  const [aiKeys, setAiKeys] = useState<string[]>([]);
+  const [imported, setImported] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // 导入的预填: 只在 slug 对得上时才用(客户可能改了模板)
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(PREFILL_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        slug?: string;
+        formData?: Record<string, string>;
+        extractedKeys?: string[];
+      };
+      if (!parsed || parsed.slug !== templateSlug) return;
+      if (parsed.formData && typeof parsed.formData === 'object') {
+        setFormData(parsed.formData);
+        setAiKeys(Array.isArray(parsed.extractedKeys) ? parsed.extractedKeys : []);
+        setImported(true);
+      }
+      // 用过即清: 避免下次进这个模板页又冒出上一次的旧数据
+      sessionStorage.removeItem(PREFILL_KEY);
+    } catch {
+      /* 预填读不出来就算了, 让客户手工填 */
+    }
+  }, [templateSlug]);
 
   // 按 group 分组
   const groups: { name: string; fields: TemplateField[] }[] = [];
@@ -61,18 +93,38 @@ export function YaosuForm({ templateSlug, templateName, formSchema }: Props) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      {imported && (
+        <div className="card border-brand-200 bg-brand-50 p-4 text-sm text-brand-900">
+          <div className="flex items-start gap-2">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p className="font-medium">下面的要素是从你上传的诉状里自动抽取的, 请逐项核对后再生成。</p>
+              <p className="mt-1 text-xs">
+                标了「AI 抽取」的字段是机器从原文里读出来的, 金额、日期、身份证号这类务必对照原件确认;
+                抽取不到的空项需要您自己补。
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
       {groups.map((group) => (
         <div key={group.name} className="card p-6 space-y-4">
           <h2 className="text-base font-semibold text-slate-900 border-b border-slate-100 pb-2">
             {group.name}
           </h2>
           {group.fields.map((field) => (
-            <Field
-              key={field.key}
-              field={field}
-              value={formData[field.key] ?? ''}
-              onChange={(v) => handleChange(field.key, v)}
-            />
+            <div key={field.key}>
+              {aiKeys.includes(field.key) && (
+                <span className="mb-1 inline-flex items-center gap-1 rounded bg-brand-50 px-1.5 py-0.5 text-[11px] text-brand-700">
+                  <Sparkles className="h-3 w-3" /> AI 抽取, 请核对
+                </span>
+              )}
+              <Field
+                field={field}
+                value={formData[field.key] ?? ''}
+                onChange={(v) => handleChange(field.key, v)}
+              />
+            </div>
           ))}
         </div>
       ))}
@@ -106,7 +158,12 @@ export function YaosuForm({ templateSlug, templateName, formSchema }: Props) {
   );
 }
 
-function Field({
+/**
+ * 单个要素字段。
+ * ⚠ 2026-12-04: 改为**具名导出** —— 「上传已有诉状」的抽取结果页要复用同一套渲染,
+ *   两处各写一份控件就会分叉(改了一处另一处没改)。
+ */
+export function Field({
   field,
   value,
   onChange,

@@ -219,6 +219,8 @@ const ROUTE_WEIGHTS = [
   { key: 'report-summary', file: 'src/app/api/ai/report-summary/route.ts' },
   { key: 'labour-guide-answer', file: 'src/app/api/labour-guide/answer/route.ts' },
   { key: 'legal-generate', file: 'src/app/api/legal/generate/route.ts' },
+  // 2026-12-04(第二十七版): 上传已有诉状 → 抽要素
+  { key: 'legal-import', file: 'src/app/api/legal/yaosu/import/route.ts' },
   { key: 'contract-review', file: 'src/app/api/ai/contract-review/route.ts' },
   { key: 'contract-review-file', file: 'src/app/api/ai/contract-review/file/route.ts' },
   { key: 'case-analysis', file: 'src/app/api/legal/case-analysis/route.ts' },
