@@ -180,6 +180,38 @@ console.log('目标:', BASE, ' buildId 探测中...');
     bad('案件分析返回 200', ca.status + ' ' + ca.text.slice(0, 200));
   }
 
+  // ---------- 6. 要素式模板页: 中文 slug 的 URL 必须能打开 ----------
+  // ⚠ 2026-12-04 用户报「点『去生成要素式诉状』→ 404」的根因:
+  //   Next 14 把交给**页面**的动态段又 encodeURIComponent 了一次,
+  //   中文 slug 查不到模板 → notFound() → 404。
+  //   这个坑只在 URL 带中文时触发, 本地测不出来 → 必须站外真 GET 一次。
+  //
+  // ⚠ 判据不能写 body.includes('This page could not be found'):
+  //   Next 会把 not-found 组件**预置进每一个页面**的 RSC 数据里,
+  //   正常页面的 HTML 里也有这句话 → 用它判会**假红**。
+  //   → 判据 = 状态码 200 + 页面里有模板名 + 有表单字段;
+  //     并用「不存在的 slug 必须 404」做反例校验, 让判据自己证明能区分真假。
+  console.log('\n---------- 6. 要素式模板页(中文 slug) ----------');
+  {
+    const tmplSlug = 'civil-0-买卖合同纠纷';
+    const r = await jreq('/dashboard/legal/yaosu/' + encodeURIComponent(tmplSlug));
+    if (r.status !== 200) {
+      bad('中文 slug 的模板页不是 200', 'status=' + r.status);
+    } else if (!r.text.includes('买卖合同纠纷')) {
+      bad('中文 slug 的模板页没有模板名(可能是 404 页)', r.text.slice(0, 160));
+    } else if (!r.text.includes('受理法院')) {
+      bad('中文 slug 的模板页没有表单字段', r.text.slice(0, 160));
+    } else {
+      ok('中文 slug 的模板页能打开并渲染出模板与表单: ' + tmplSlug);
+    }
+
+    // 反例校验: 真的不存在的 slug 必须 404 —— 证明上面的判据能区分真假
+    const nx = await jreq('/dashboard/legal/yaosu/' + encodeURIComponent('no-such-slug-xyz'));
+    nx.status === 404
+      ? ok('不存在的 slug 仍然是 404(判据能区分真假)')
+      : bad('不存在的 slug 没返回 404', 'status=' + nx.status);
+  }
+
   console.log('\n════════════════════════════════');
   console.log(`  通过 ${PASS} / 失败 ${FAIL} / 共 ${PASS + FAIL}`);
   console.log('════════════════════════════════');
