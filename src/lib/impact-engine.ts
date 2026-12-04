@@ -400,7 +400,7 @@ const LABOUR_OVERTIME_INPUTS = [
  *   同一批人、同一个工龄, 只是法定倍数不同(第47条 vs 第87条)。
  */
 const LABOUR_TERMINATION_INPUTS = [
-  { key: 'affectedHeadcount', label: '涉及员工数', base: true },
+  { key: 'affectedHeadcount', label: '涉及人数', base: true },
   { key: 'avgTenureYears', label: '平均工龄', base: true },
 ];
 const LABOUR_INJURY_INPUTS = [
@@ -421,7 +421,7 @@ const LABOUR_PROCEDURE_INPUTS = [
 const LABOUR_PERSONAL_DATA_INPUTS = [
   { key: 'possiblePenaltyCents', label: '可能处罚金额', base: true },
   { key: 'enforcementProbability', label: '触发概率' },
-  { key: 'affectedHeadcount', label: '涉及员工数', base: true },
+  { key: 'affectedHeadcount', label: '涉及人数', base: true },
 ];
 
 const LABOUR_CONTRACT_DEFAULTS = { monthsWithoutContract: 0, affectedHeadcount: 0 };
@@ -468,7 +468,7 @@ export const labourImpactRules: ImpactRule[] = [
     key: 'social_insurance_shortfall',
     module: 'labour',
     description: '未足额缴纳社会保险, 补缴+滞纳金+罚款',
-    formula: 'impact = 涉及人数 × 月薪 × 缴费基数差额比例 × 欠缴年数 × 12',
+    formula: 'impact = 涉及人数(其中未足额缴纳社会保险的人数) × 月薪 × 缴费基数差额比例 × 欠缴年数 × 12',
     inputs: LABOUR_SOCIAL_INSURANCE_INPUTS,
     defaults: LABOUR_SOCIAL_INSURANCE_DEFAULTS,
     compute: ({ assumption, answer }) => {
@@ -545,7 +545,7 @@ export const labourImpactRules: ImpactRule[] = [
     description:
       '解除/终止劳动合同的经济补偿(《劳动合同法》第46、47条): 按工作年限每满一年支付一个月工资(N)',
     formula:
-      '敞口 = 涉及员工数 × 经济补偿月数 × 月薪  [经济补偿 N(依《劳动合同法》第46、47条): 每满一年支付一个月工资; 六个月以上不满一年的按一年计算, 不满六个月的支付半个月工资; 月工资按解除或终止前 12 个月平均工资计算, 且不高于本地区上年度职工月平均工资三倍(《劳动合同法实施条例》第27条); 经济补偿月数按平均工龄(年)折算 —— 每满一年 1 个月, 余数满 6 个月按 1 个月, 不足 6 个月按 0.5 个月]',
+      '敞口 = 涉及人数 × 经济补偿月数 × 月薪  [经济补偿 N(依《劳动合同法》第46、47条): 每满一年支付一个月工资; 六个月以上不满一年的按一年计算, 不满六个月的支付半个月工资; 月工资按解除或终止前 12 个月平均工资计算, 且不高于本地区上年度职工月平均工资三倍(《劳动合同法实施条例》第27条); 经济补偿月数按平均工龄(年)折算 —— 每满一年 1 个月, 余数满 6 个月按 1 个月, 不足 6 个月按 0.5 个月]',
     inputs: LABOUR_TERMINATION_INPUTS,
     defaults: LABOUR_TERMINATION_DEFAULTS,
     exposureGroup: 'labour_termination_compensation',
@@ -581,7 +581,7 @@ export const labourImpactRules: ImpactRule[] = [
     description:
       '违法解除/终止劳动合同的赔偿金(《劳动合同法》第87条): 按经济补偿标准的二倍支付(2N)',
     formula:
-      '敞口 = 涉及员工数 × 经济补偿月数 × 月薪 × 2  [违法解除/终止赔偿金 = 经济补偿标准的二倍(依《劳动合同法》第87条); 赔偿金取代经济补偿(N), 同一批被解除的劳动者不重复计 N —— 报告总额按该组最高的一笔计入; 经济补偿月数按平均工龄(年)折算 —— 每满一年 1 个月, 余数满 6 个月按 1 个月, 不足 6 个月按 0.5 个月(《劳动合同法》第47条)]',
+      '敞口 = 涉及人数 × 经济补偿月数 × 月薪 × 2  [违法解除/终止赔偿金 = 经济补偿标准的二倍(依《劳动合同法》第87条); 赔偿金取代经济补偿(N), 同一批被解除的劳动者不重复计 N —— 报告总额按该组最高的一笔计入; 经济补偿月数按平均工龄(年)折算 —— 每满一年 1 个月, 余数满 6 个月按 1 个月, 不足 6 个月按 0.5 个月(《劳动合同法》第47条)]',
     inputs: LABOUR_TERMINATION_INPUTS,
     defaults: LABOUR_TERMINATION_DEFAULTS,
     exposureGroup: 'labour_termination_compensation',
@@ -635,7 +635,7 @@ export const labourImpactRules: ImpactRule[] = [
     key: 'probation_violation',
     module: 'labour',
     description: '试用期约定违法(超期/低于 80% 工资)',
-    formula: 'impact = 涉及人数 × 月薪 × 工资差额比例 × 试用期月数',
+    formula: 'impact = 涉及人数(处于试用期的员工人数, 同一员工只计一次) × 月薪 × 工资差额比例 × 试用期月数',
     inputs: LABOUR_PROBATION_INPUTS,
     defaults: LABOUR_PROBATION_DEFAULTS,
     compute: ({ assumption, answer }) => {
@@ -691,7 +691,7 @@ export const labourImpactRules: ImpactRule[] = [
     module: 'labour',
     description: '员工个人信息违规处理(个保法), 行政处罚+赔偿',
     formula:
-      'impact = 可能处罚金额 × 触发概率(涉及员工数仅说明影响范围, 不进公式; 法定上限见《个人信息保护法》第57条)',
+      'impact = 可能处罚金额 × 触发概率(涉及人数仅说明影响范围, 不进公式; 法定上限见《个人信息保护法》第57条)',
     inputs: LABOUR_PERSONAL_DATA_INPUTS,
     defaults: LABOUR_PERSONAL_DATA_DEFAULTS,
     compute: ({ answer }) => {

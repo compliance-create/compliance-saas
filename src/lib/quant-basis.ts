@@ -249,7 +249,7 @@ export function formatQuantTermValue(term: QuantTerm, value: number): string {
  * @param mode 'value' = 代入实际数值; 'label' = 只换成基数名称(公式结构版)
  *
  * ⚠ 替换时先吃掉「标签 + 占位符」这个组合, 免得出现「涉及人数 涉及人数」这种废话。
- * ⚠ 模板版('label')只换一次 —— 否则会印成「涉及员工数 涉及员工数」。
+ * ⚠ 模板版('label')只换一次 —— 否则会印成「涉及人数 涉及人数」。
  */
 function substitutePlaceholders(
   text: string,

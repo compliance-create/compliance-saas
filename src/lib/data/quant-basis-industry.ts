@@ -41,7 +41,7 @@ import type { QuantBasisEntry } from '../quant-basis-types';
 type FieldDef = NonNullable<QuantBasisEntry['fields']>[string];
 
 const F: Record<string, FieldDef> = {
-  affectedHeadcount: { type: 'number', label: '涉及人数(人)', min: 0, step: 1 },
+  affectedHeadcount: { type: 'number', label: '涉及人数', min: 0, step: 1 },
   avgMonthlySalary: { type: 'number', label: '人均月工资(元)', min: 0 },
   months: { type: 'number', label: '涉及月数(月)', min: 0, step: 1 },
   monthlyOvertimeHours: { type: 'number', label: '月均加班小时数(小时/人·月)', min: 0 },

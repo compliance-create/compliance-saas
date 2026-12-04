@@ -88,7 +88,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '被扣押金/财物返还敞口 = {affectedHeadcount} × {withheldAmountCents}(涉及人数 × 人均被扣押金或收取的财物/培训费/办证费金额; 依《劳动合同法》第9条, 不得扣押劳动者证件, 不得以其他名义向劳动者收取财物, 已收取部分应予返还)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'withheldAmountCents', label: '人均被扣押金/财物金额', unit: '元', from: 'answer', scale: 0.01 },
     ],
     expr: 't0 * t1',
@@ -96,7 +96,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《劳动合同法》第9条', '《劳动合同法实施条例》第31条'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       withheldAmountCents: { type: 'number', label: '人均被扣押金/财物金额(分)', min: 0 },
     },
     note: '基数来源: 企业自报(实际收取数额); 未实际收取的, 该敞口为 0, 仅作风险提示。',
@@ -204,7 +204,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '竞业限制补偿欠付敞口 = {affectedHeadcount} × {noncompeteMonthlyCents} × {unpaidMonths}(涉及竞业限制人数 × 约定的每月补偿金额 × 已到期未支付月数; 依《劳动合同法》第22-24条, 竞业限制期内按月支付的补偿未付部分, 专项培训违约金另以实际培训费用为上限)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'noncompeteMonthlyCents', label: '约定竞业限制月补偿标准', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'unpaidMonths', label: '补偿到期未支付月数', unit: '月', from: 'answer', scale: 1 },
     ],
@@ -213,7 +213,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《劳动合同法》第22-24条'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       noncompeteMonthlyCents: { type: 'number', label: '约定竞业限制月补偿标准(分)', min: 0 },
       unpaidMonths: { type: 'number', label: '补偿到期未支付月数', min: 0 },
     },
@@ -227,7 +227,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '违法约定违约金返还敞口 = {affectedHeadcount} × {paidPenaltyCents}(涉及人数 × 人均已实际向劳动者收取的违约金金额; 依《劳动合同法》第25条, 除法定两种情形外不得约定由劳动者承担违约金, 已收取部分应予返还)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'paidPenaltyCents', label: '人均已收取违约金金额', unit: '元', from: 'answer', scale: 0.01 },
     ],
     expr: 't0 * t1',
@@ -235,7 +235,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《劳动合同法》第25条'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       paidPenaltyCents: { type: 'number', label: '人均已收取违约金金额(分)', min: 0 },
     },
     note: '基数来源: 企业自报(实际收取数额); 仅写进合同、尚未实际收取的违约金条款不产生返还敞口, 只作风险提示。',
@@ -361,7 +361,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '未休年休假工资报酬敞口 = {affectedHeadcount} × {avgDailyWageCents} × {unusedLeaveDays} × 300%(涉及人数 × 人均日工资 × 未休年休假天数 × 法定系数300%; 依《职工带薪年休假条例》, 单位不安排带薪年休假的按日工资收入的300%支付报酬, 企业已按正常工资支付的部分应在差额中扣除)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'avgDailyWageCents', label: '人均日工资', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'unusedLeaveDays', label: '未休年休假天数', unit: '天', from: 'answer', scale: 1 },
     ],
@@ -370,7 +370,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《职工带薪年休假条例》', '《企业职工带薪年休假实施办法》'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       avgDailyWageCents: { type: 'number', label: '人均日工资(分)', min: 0 },
       unusedLeaveDays: { type: 'number', label: '未休年休假天数', min: 0 },
     },
@@ -414,7 +414,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '最低工资差额敞口 = {affectedHeadcount} × {minWageGapCents} × {shortMonths}(涉及人数 × 人均月工资低于当地最低工资标准的差额 × 低于最低工资的月数; 依《劳动法》第48条, 提供正常劳动的工资不得低于当地最低工资标准, 差额按月补足)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'minWageGapCents', label: '人均月工资低于当地最低工资标准的差额', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'shortMonths', label: '低于最低工资标准的月数', unit: '月', from: 'answer', scale: 1 },
     ],
@@ -423,7 +423,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《劳动法》第48条', '《最低工资规定》'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       minWageGapCents: { type: 'number', label: '人均月工资低于当地最低工资标准的差额(分)', min: 0 },
       shortMonths: { type: 'number', label: '低于最低工资标准的月数', min: 0 },
     },
@@ -437,7 +437,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '同工同酬差额敞口 = {affectedHeadcount} × {equalPayGapCents} × {gapMonths}(涉及人数 × 与同岗位同工龄同绩效人员相比的人均月工资差额 × 差额持续月数; 依《劳动法》第46条, 不得因性别、户籍等实行差别待遇, 差额按月补足)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'equalPayGapCents', label: '人均月工资差额', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'gapMonths', label: '差额持续月数', unit: '月', from: 'answer', scale: 1 },
     ],
@@ -446,7 +446,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《劳动法》第46条', '《劳动合同法》第11条'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       equalPayGapCents: { type: 'number', label: '人均月工资差额(分)', min: 0 },
       gapMonths: { type: 'number', label: '差额持续月数', min: 0 },
     },
@@ -460,7 +460,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '欠付工资敞口 = {affectedHeadcount} × {avgMonthlyWageCents} × {unpaidMonths}(涉及人数 × 人均月工资 × 欠付月数; 依《劳动法》第50、51条, 工资应当以货币形式按月足额支付给劳动者本人, 不得克扣或者无故拖欠)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'avgMonthlyWageCents', label: '人均月工资', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'unpaidMonths', label: '欠付月数', unit: '月', from: 'answer', scale: 1 },
     ],
@@ -469,7 +469,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《劳动法》第50、51条', '《工资支付暂行规定》'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       avgMonthlyWageCents: { type: 'number', label: '人均月工资(分)', min: 0 },
       unpaidMonths: { type: 'number', label: '欠付月数', min: 0 },
     },
@@ -497,7 +497,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '假期工资差额敞口 = {affectedHeadcount} × {leaveWageGapCents} × {leaveMonths}(涉及人数 × 人均假期应发与实发工资差额 × 涉及假期月数; 依《劳动法》第51条, 工资应当以货币形式按月支付给劳动者本人, 病假/事假/产假/陪产假期间计发口径按当地规定与本企业制度核定)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'leaveWageGapCents', label: '人均假期应发与实发工资差额', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'leaveMonths', label: '涉及假期月数', unit: '月', from: 'answer', scale: 1 },
     ],
@@ -506,7 +506,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《劳动法》第51条', '《企业职工患病或非因工负伤医疗期规定》', '《女职工劳动保护特别规定》'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       leaveWageGapCents: { type: 'number', label: '人均假期应发与实发工资差额(分)', min: 0 },
       leaveMonths: { type: 'number', label: '涉及假期月数', min: 0 },
     },
@@ -520,7 +520,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '专项津贴欠付敞口 = {affectedHeadcount} × {allowanceMonthlyCents} × {unpaidMonths}(涉及人数 × 人均月度津贴标准 × 未支付月数; 依《防暑降温措施管理办法》, 高温津贴按岗位与当地标准发放, 停工停产期间工资按《工资支付暂行规定》第12条计发, 两者的标准与金额均由企业按当地规定自报)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'allowanceMonthlyCents', label: '人均月度津贴标准', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'unpaidMonths', label: '未支付月数', unit: '月', from: 'answer', scale: 1 },
     ],
@@ -529,7 +529,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《职业病防治法》', '《防暑降温措施管理办法》', '《工资支付暂行规定》第12条'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       allowanceMonthlyCents: { type: 'number', label: '人均月度津贴标准(分)', min: 0 },
       unpaidMonths: { type: 'number', label: '未支付月数', min: 0 },
     },
@@ -545,7 +545,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '公积金欠缴敞口 = {affectedHeadcount} × {contributionBaseCents} × {employerRatio} × {unpaidMonths}(涉及人数 × 月缴存基数 × 单位缴存比例 × 未缴月数; 依《住房公积金管理条例》第15条, 单位应当按规定比例为职工缴存住房公积金, 缴存基数与比例由企业按当地公积金政策自报)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'contributionBaseCents', label: '月缴存基数', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'employerRatio', label: '单位缴存比例', unit: '比例', from: 'answer', scale: 1 },
       { key: 'unpaidMonths', label: '未缴月数', unit: '月', from: 'answer', scale: 1 },
@@ -555,7 +555,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《住房公积金管理条例》第15条'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       contributionBaseCents: { type: 'number', label: '月缴存基数(分)', min: 0 },
       employerRatio: { type: 'number', label: '单位缴存比例(0~1)', min: 0, max: 1, step: 0.01 },
       unpaidMonths: { type: 'number', label: '未缴月数', min: 0 },
@@ -734,7 +734,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '单方降薪差额敞口 = {affectedHeadcount} × {wageCutCents} × {cutMonths}(涉及人数 × 人均被单方下调的月工资 × 降薪持续月数; 依《劳动合同法》第35条, 变更劳动合同应当采用书面形式并由双方协商一致, 单方降薪的差额应予补足)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'wageCutCents', label: '人均被下调月工资', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'cutMonths', label: '降薪持续月数', unit: '月', from: 'answer', scale: 1 },
     ],
@@ -743,7 +743,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《劳动合同法》第35条', '《工资支付暂行规定》'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       wageCutCents: { type: 'number', label: '人均被下调月工资(分)', min: 0 },
       cutMonths: { type: 'number', label: '降薪持续月数', min: 0 },
     },
@@ -869,7 +869,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '被派遣劳动者同工同酬差额敞口 = {affectedHeadcount} × {dispatchEqualPayGapCents} × {dispatchGapMonths}(涉及被派遣人数 × 与同类劳动者相比的人均月工资差额 × 差额持续月数; 依《劳动合同法》第63条, 被派遣劳动者享有与用工单位同类劳动者同等的劳动报酬权利)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及被派遣人数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'dispatchEqualPayGapCents', label: '人均月工资差额', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'dispatchGapMonths', label: '差额持续月数', unit: '月', from: 'answer', scale: 1 },
     ],
@@ -878,7 +878,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: false,
     legalBasis: ['《劳动合同法》第63条', '《劳务派遣暂行规定》'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及被派遣人数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       dispatchEqualPayGapCents: { type: 'number', label: '人均月工资差额(分)', min: 0 },
       dispatchGapMonths: { type: 'number', label: '差额持续月数', min: 0 },
     },
@@ -905,7 +905,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '非全日制报酬欠付敞口 = {affectedHeadcount} × {parttimeMonthlyPayCents} × {parttimeUnpaidMonths}(涉及非全日制人数 × 人均月度报酬 × 欠付月数; 依《劳动合同法》第68-72条, 非全日制用工劳动报酬结算周期最长不得超过十五日, 逾期未结算的按欠付计量)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及非全日制人数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'parttimeMonthlyPayCents', label: '人均月度报酬', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'parttimeUnpaidMonths', label: '欠付月数', unit: '月', from: 'answer', scale: 1 },
     ],
@@ -914,7 +914,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《劳动合同法》第68-72条'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及非全日制人数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       parttimeMonthlyPayCents: { type: 'number', label: '人均月度报酬(分)', min: 0 },
       parttimeUnpaidMonths: { type: 'number', label: '欠付月数', min: 0 },
     },
@@ -1048,7 +1048,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '竞业限制补偿欠付敞口 = {affectedHeadcount} × {noncompeteMonthlyCents} × {unpaidMonths}(涉及竞业限制人数 × 约定的每月补偿金额 × 已到期未支付月数; 依《劳动合同法》第23、24条, 竞业限制对象范围、补偿按月支付与最长两年的期限要求, 本项计量对应未支付的补偿部分)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'noncompeteMonthlyCents', label: '约定竞业限制月补偿标准', unit: '元', from: 'answer', scale: 0.01 },
       { key: 'unpaidMonths', label: '补偿到期未支付月数', unit: '月', from: 'answer', scale: 1 },
     ],
@@ -1057,7 +1057,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: false,
     legalBasis: ['《劳动合同法》第23、24条', '《最高人民法院关于审理劳动争议案件适用法律问题的解释（一）》第36-38条'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       noncompeteMonthlyCents: { type: 'number', label: '约定竞业限制月补偿标准(分)', min: 0 },
       unpaidMonths: { type: 'number', label: '补偿到期未支付月数', min: 0 },
     },
@@ -1071,7 +1071,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     formula:
       '服务期违约金法定上限 = {affectedHeadcount} × {trainingCostCents}(涉及人数 × 人均专项培训实际费用; 依《劳动合同法》第22条, 违约金不得超过用人单位为劳动者提供的培训费用, 约定超出部分不予支持, 法定上限系数为1)',
     terms: [
-      { key: 'affectedHeadcount', label: '涉及员工数', unit: '人', from: 'answer', scale: 1 },
+      { key: 'affectedHeadcount', label: '涉及人数', unit: '人', from: 'answer', scale: 1 },
       { key: 'trainingCostCents', label: '人均专项培训实际费用', unit: '元', from: 'answer', scale: 0.01 },
     ],
     expr: 't0 * t1',
@@ -1079,7 +1079,7 @@ export const labourQuantBasis: QuantBasisEntry[] = [
     carrier: true,
     legalBasis: ['《劳动合同法》第22条'],
     fields: {
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       trainingCostCents: { type: 'number', label: '人均专项培训实际费用(分)', min: 0 },
     },
     note: '法定上限来自《劳动合同法》第22条(系数1, 超出部分不予支持); 基数来源: 企业自报(按培训费用凭证填列)。',

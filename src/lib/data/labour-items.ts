@@ -128,7 +128,7 @@ export const labourItems: ChecklistItemSeed[] = [
     impactKey: 'no_written_contract',
     answerSchema: boolFields({
       monthsWithoutContract: { type: 'number', label: '未签合同月数', min: 0, max: 24 },
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
     }),
   },
   {
@@ -174,7 +174,7 @@ export const labourItems: ChecklistItemSeed[] = [
     riskLevel: 'HIGH',
     impactKey: 'probation_violation',
     answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '涉及人次', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       probationMonths: { type: 'number', label: '试用期月数', min: 0, max: 6 },
       wageGapRatio: { type: 'number', label: '工资差额比例(0~1)', min: 0, max: 1, step: 0.1 },
     }),
@@ -330,7 +330,7 @@ export const labourItems: ChecklistItemSeed[] = [
     riskLevel: 'HIGH',
     impactKey: 'overtime_underpay',
     answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       monthlyOvertimeHours: { type: 'number', label: '月均加班小时数', min: 0, max: 200 },
       underpayRatio: { type: 'number', label: '差额比例(0~1)', min: 0, max: 1, step: 0.1 },
     }),
@@ -459,7 +459,7 @@ export const labourItems: ChecklistItemSeed[] = [
     riskLevel: 'HIGH',
     impactKey: 'social_insurance_shortfall',
     answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '未足额人数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       shortfallRatio: { type: 'number', label: '缴费基数差额比例(0~1)', min: 0, max: 1, step: 0.1 },
       yearsUnpaid: { type: 'number', label: '欠缴年数', min: 0, max: 5 },
     }),
@@ -479,7 +479,7 @@ export const labourItems: ChecklistItemSeed[] = [
     //   (工伤**参保**由 6/1「依法参保」承载, 本项只管认定与待遇。)
     impactKey: 'workplace_injury',
     answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       annualInjuryRate: { type: 'number', label: '工伤年发生率(0~1)', min: 0, max: 1, step: 0.001 },
       avgCompensationCents: { type: 'number', label: '人均赔付(分)', min: 0 },
     }),
@@ -679,7 +679,7 @@ export const labourItems: ChecklistItemSeed[] = [
     //   不是违法解除的 2N。法定口径错的敞口虚高一倍, 必须拆开。
     impactKey: 'economic_compensation',
     answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       avgTenureYears: { type: 'number', label: '平均工龄(年)', min: 0, max: 40 },
     }),
   },
@@ -710,7 +710,7 @@ export const labourItems: ChecklistItemSeed[] = [
     //   非过错性辞退(第40条)依法支付的是**经济补偿 N**, 不是 2N。
     impactKey: 'economic_compensation',
     answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       avgTenureYears: { type: 'number', label: '平均工龄(年)', min: 0, max: 40 },
     }),
   },
@@ -726,7 +726,7 @@ export const labourItems: ChecklistItemSeed[] = [
     //   经济性裁员(第41条)依法支付的是**经济补偿 N**, 不是 2N。
     impactKey: 'economic_compensation',
     answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '裁减人数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       avgTenureYears: { type: 'number', label: '平均工龄(年)', min: 0, max: 40 },
     }),
   },
@@ -764,7 +764,7 @@ export const labourItems: ChecklistItemSeed[] = [
     //   本项考的是**经济补偿的计算口径**(第47条), 金额就是 N 本身 —— 不是 2N。
     impactKey: 'economic_compensation',
     answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       avgTenureYears: { type: 'number', label: '平均工龄(年)', min: 0, max: 40 },
     }),
   },
@@ -781,7 +781,7 @@ export const labourItems: ChecklistItemSeed[] = [
     //   `illegal_dismissal` 上, 结果连依法只赔 N 的情形也按 2N 算。
     impactKey: 'illegal_dismissal_compensation',
     answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '涉及员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       avgTenureYears: { type: 'number', label: '平均工龄(年)', min: 0, max: 40 },
     }),
   },
@@ -944,7 +944,7 @@ export const labourItems: ChecklistItemSeed[] = [
     riskLevel: 'HIGH',
     impactKey: 'personal_data_violation',
     answerSchema: boolFields({
-      affectedHeadcount: { type: 'number', label: '员工数', min: 0 },
+      affectedHeadcount: { type: 'number', label: '涉及人数', min: 0 },
       possiblePenaltyCents: { type: 'number', label: '可能处罚金额(分)', min: 0 },
       enforcementProbability: { type: 'number', label: '触发概率(0~1)', min: 0, max: 1, step: 0.1 },
     }),
