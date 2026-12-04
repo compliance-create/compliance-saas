@@ -188,6 +188,130 @@ function checkSanitize(Y, FIELDS) {
     errs.push('空值被写进了表单');
   }
 
+  // ⚠⚠ 占位符必须被丢掉 —— 模型常把【证件号1】抄成「证件号1」(丢掉方括号),
+  //   还原不上就变成占位符进表单: 客户以为填好了, 诉状里证件号就是「证件号1」。
+  //   ⚠ 形态不止一种: 还可能带当事方前缀(「原告证件号1」)、只剩标签(「原告身份证号」)。
+  for (const ph of [
+    '【证件号1】',
+    '证件号1',
+    '【手机号1】',
+    '手机号1',
+    '【原告住址】',
+    '原告证件号1',
+    '被告证件号1',
+    '原告身份证号',
+    '被告手机号',
+  ]) {
+    r = Y.sanitizeExtractedFormData({ plaintiff_id: ph }, FIELDS);
+    if (r.formData.plaintiff_id !== undefined) {
+      errs.push('占位符「' + ph + '」被放进了表单');
+    }
+    if (!r.dropped.some((d) => d.key === 'plaintiff_id')) {
+      errs.push('占位符「' + ph + '」被丢了, 但没有报出来(客户不知道要自己填)');
+    }
+  }
+  // ⚠⚠ 但**还原成功**的真值不能被误杀 —— 原文里写「手机号13800138000」,
+  //   脱敏后是「手机号【手机号1】」, 还原回来就是「手机号13800138000」。
+  //   里面的「手机号1」是号码本身, 不是占位符残留 —— 误杀真值比漏一个占位符更糟。
+  r = Y.sanitizeExtractedFormData(
+    {
+      plaintiff_phone: '手机号13800138000',
+      facts_reasons: '被告联系电话13800138000, 一直不接电话。',
+    },
+    FIELDS,
+  );
+  if (r.formData.plaintiff_phone !== '手机号13800138000') {
+    errs.push('还原成功的手机号被误判成占位符丢掉了: ' + JSON.stringify(r.formData.plaintiff_phone));
+  }
+  if (r.formData.facts_reasons !== '被告联系电话13800138000, 一直不接电话。') {
+    errs.push('正文里的联系电话被误判成占位符丢掉了');
+  }
+  // 但正常的地址/姓名不能被误判成占位符
+  r = Y.sanitizeExtractedFormData(
+    { plaintiff_address: '天津市南开区长江道 12 号 3 门 501 室', plaintiff_name: '张三' },
+    FIELDS,
+  );
+  if (r.formData.plaintiff_address !== '天津市南开区长江道 12 号 3 门 501 室') {
+    errs.push('正常地址被误判成占位符丢掉了');
+  }
+  if (r.formData.plaintiff_name !== '张三') {
+    errs.push('正常姓名被误判成占位符丢掉了');
+  }
+
+  return errs;
+}
+
+/**
+ * 2.1c 模型编出来的证件号必须被丢掉
+ *   模型看不见真号(已脱敏), 它写出来的 18 位号码**只可能是编的** ——
+ *   跟原文对不上就说明是编的, 拿去立案会被退材料。
+ */
+function checkFabricatedId(Y, FIELDS) {
+  const errs = [];
+  const sourceText = '原告张三, 身份证号 110101198503121234, 联系电话 13800138000。';
+
+  // 模型编的号: 原文里根本没有
+  let r = Y.sanitizeExtractedFormData({ plaintiff_id: '110101199001011234' }, FIELDS, { sourceText });
+  if (r.formData.plaintiff_id !== undefined) {
+    errs.push('模型编出来的身份证号被放进了表单');
+  }
+  if (!r.dropped.some((d) => d.key === 'plaintiff_id')) {
+    errs.push('编造的身份证号被丢了, 但没有报出来(客户不知道要自己填)');
+  }
+
+  // 原文里真有的号: 必须留下
+  r = Y.sanitizeExtractedFormData({ plaintiff_id: '110101198503121234' }, FIELDS, { sourceText });
+  if (r.formData.plaintiff_id !== '110101198503121234') {
+    errs.push('原文里真实存在的身份证号被误删了');
+  }
+
+  // 查无实据不能定罪: 没有原文可比对时不要乱杀
+  r = Y.sanitizeExtractedFormData({ plaintiff_id: '110101199001011234' }, FIELDS);
+  if (r.formData.plaintiff_id !== '110101199001011234') {
+    errs.push('没有原文可比对时把身份证号误删了');
+  }
+
+  // 直接调判定函数
+  if (!Y.looksLikeFabricatedId('110101199001011234', sourceText)) {
+    errs.push('looksLikeFabricatedId 没认出编造的号码');
+  }
+  if (Y.looksLikeFabricatedId('110101198503121234', sourceText)) {
+    errs.push('looksLikeFabricatedId 把真实的号码误判成编造');
+  }
+  return errs;
+}
+
+/**
+ * 2.1b PII 还原: 模型抄回来的占位符要能还原成真值
+ *   (线上实测踩到: 模型把【证件号1】抄成「证件号1」, 精确匹配还原不上)
+ */
+function checkRestore(Y) {
+  const errs = [];
+  const entries = [
+    { token: '【证件号1】', original: '110101198503121234' },
+    { token: '【手机号1】', original: '13800138000' },
+  ];
+
+  let out = Y.restoreExtractionValues({ formData: { plaintiff_id: '【证件号1】' } }, entries);
+  if (out.formData.plaintiff_id !== '110101198503121234') {
+    errs.push('带方括号的占位符没还原: ' + JSON.stringify(out.formData.plaintiff_id));
+  }
+
+  out = Y.restoreExtractionValues({ formData: { plaintiff_id: '证件号1' } }, entries);
+  if (out.formData.plaintiff_id !== '110101198503121234') {
+    errs.push('掉了方括号的占位符没还原: ' + JSON.stringify(out.formData.plaintiff_id));
+  }
+
+  out = Y.restoreExtractionValues({ formData: { plaintiff_phone: '手机号1' } }, entries);
+  if (out.formData.plaintiff_phone !== '13800138000') {
+    errs.push('掉了方括号的手机号占位符没还原: ' + JSON.stringify(out.formData.plaintiff_phone));
+  }
+
+  // 没有占位符时不能乱改内容
+  out = Y.restoreExtractionValues({ formData: { plaintiff_name: '张三' } }, entries);
+  if (out.formData.plaintiff_name !== '张三') {
+    errs.push('没有占位符时内容被改动了');
+  }
   return errs;
 }
 
@@ -304,6 +428,10 @@ function checkRouteWiring(readFile) {
   if (/saveStoredFile|writeFileSync|saveSourceDocx/.test(src)) {
     errs.push('路由里出现了落盘调用 —— 用户拍板「上传原件不保存」');
   }
+  // ⚠ 清洗必须拿到**脱敏前的原文**, 才查得出「模型编的证件号」
+  if (!/sanitizeExtractedFormData\([\s\S]*?sourceText\s*:\s*rawText/.test(src)) {
+    errs.push('清洗时没有把原文(sourceText)传进去 —— 模型编造的证件号查不出来');
+  }
   return errs;
 }
 
@@ -371,7 +499,9 @@ console.log('');
 console.log('▶ 2 检查项');
 
 const groups = [
-  ['抽取结果清洗(自造字段/非法枚举/日期金额)', () => checkSanitize(Y, FIELDS)],
+  ['抽取结果清洗(自造字段/非法枚举/日期金额/占位符)', () => checkSanitize(Y, FIELDS)],
+  ['模型编造的证件号必须丢弃', () => checkFabricatedId(Y, FIELDS)],
+  ['PII 还原(掉方括号也要还原)', () => checkRestore(Y)],
   ['必填缺口识别', () => checkMissing(Y, FIELDS)],
   ['模型 JSON 容错解析', () => checkParse(Y)],
   ['模板 slug 必须真实', () => checkTemplate(Y)],
@@ -511,6 +641,70 @@ expectCaught(
   '    router.push(`/dashboard/legal/yaosu/${templateSlug}?import=1`);',
   '    router.push(`/dashboard/legal/yaosu/${templateSlug}?formData=${encodeURIComponent(JSON.stringify(formData))}`);',
   (root) => checkWiring((rel) => readIn(root, rel)),
+);
+
+// 反证7: 占位符检测被关掉 → 清洗检查必须报红
+expectCaught(
+  '反证7 占位符检测被关掉时报红',
+  REL.lib,
+  `export function looksLikePlaceholder(value: unknown): boolean {
+  const s = String(value ?? '').trim();
+  if (!s) return false;`,
+  `export function looksLikePlaceholder(value: unknown): boolean {
+  const s = String(value ?? '').trim();
+  if (s) return false;`,
+  (root) => {
+    const mod = loadTs(root, REL.lib);
+    const fields = loadTs(root, REL.templates).COMMON_FORM_SCHEMA;
+    return checkSanitize(mod, fields);
+  },
+);
+
+// 反证8: 还原的"掉方括号"兜底被删掉 → 还原检查必须报红
+expectCaught(
+  '反证8 还原的「掉方括号」兜底被删掉时报红',
+  REL.lib,
+  "      const bare = e.token.replace(/^【/, '').replace(/】$/, '');",
+  "      const bare = '';",
+  (root) => {
+    const mod = loadTs(root, REL.lib);
+    return checkRestore(mod);
+  },
+);
+
+// 反证9: 「模型编造的证件号」检测被关掉 → 必须报红
+expectCaught(
+  '反证9 编造证件号的检测被关掉时报红',
+  REL.lib,
+  '    if (srcDigits && isFabricatedId(value, srcDigits)) {',
+  '    if (false) {',
+  (root) => {
+    const mod = loadTs(root, REL.lib);
+    const fields = loadTs(root, REL.templates).COMMON_FORM_SCHEMA;
+    return checkFabricatedId(mod, fields);
+  },
+);
+
+// 反证10: 「带当事方前缀的标签」规则被删掉 → 必须报红
+expectCaught(
+  '反证10 带当事方前缀的占位符识别被删掉时报红',
+  REL.lib,
+  "const PARTY_PREFIX = '(?:原告|被告|第三人|申请人|被申请人|上诉人|被上诉人|当事人|甲方|乙方)';",
+  "const PARTY_PREFIX = '(?:)';",
+  (root) => {
+    const mod = loadTs(root, REL.lib);
+    const fields = loadTs(root, REL.templates).COMMON_FORM_SCHEMA;
+    return checkSanitize(mod, fields);
+  },
+);
+
+// 反证11: 路由清洗时不再传原文 → 编造证件号就查不出来 → 必须报红
+expectCaught(
+  '反证11 路由清洗时不传原文时报红',
+  REL.route,
+  '    { sourceText: rawText },',
+  '    {},',
+  (root) => checkRouteWiring((rel) => readIn(root, rel)),
 );
 
 console.log('');

@@ -20,6 +20,7 @@
 // =====================================================
 
 import type { TemplateField } from './data/legal-templates';
+import { restoreMaskedValuesDeep, type MaskEntry } from './pii-mask';
 
 /** 模板清单(只给 LLM 看 essentials, 不给完整 promptTemplate —— 那是出稿时才用的) */
 export type TemplateBrief = {
@@ -141,6 +142,9 @@ export function buildExtractionPrompt(
     '6. 日期一律写成 YYYY-MM-DD; 金额一律写成纯数字(不带逗号、不带"元")。',
     '7. 诉讼请求/事实与理由/证据清单这三项, 按原文要点**摘录整理**成条目式文字, 不要改写事实、不要补充原文没有的内容。',
     '8. templateSlug 必须从下面"模板清单"里选一个; 判断依据是文书的争议类型与诉讼请求性质。',
+    '9. ⚠ 原文里形如【证件号1】【手机号1】【电子邮箱1】【银行账号1】的**占位符**, 代表客户的身份信息。',
+    '   请**原样抄写**(保留方括号, 不要改写成"证件号1"或"身份证号1", 更不要猜测或补全真实号码), ',
+    '   并把它们放进对应要素的字段值里。',
     '',
     '输出 JSON 结构:',
     '{"docType":"文书类型","templateSlug":"模板 slug","templateReason":"选它的理由(一句话)","confidence":0~1,"notes":"给客户的一句话提醒(可选)","formData":{"字段key":"字段值"}}',
@@ -233,6 +237,117 @@ export function parseExtractionJson(raw: string): {
 // 4. 要素清洗(防线在这一层)
 // =====================================================
 
+/**
+ * 脱敏时用到的 4 个标签 —— 必须与 pii-mask 的 FREE_TEXT_RULES 一致。
+ * ⚠ 这里只列**标签本身**, 不列同义写法(电话/住址/身份证…):
+ *   同义写法会误伤「联系电话13800138000」这种**还原成功**的真值。
+ */
+const MASK_LABELS = ['证件号', '银行账号', '手机号', '电子邮箱'] as const;
+
+/** 判断「像不像身份信息标签」用的词组(长词在前, 免得短词先命中) */
+const PII_LABEL_WORDS = [
+  '身份证号码', '身份证号', '身份证',
+  '联系电话', '电话', '手机号',
+  '电子邮箱', '邮箱',
+  '银行账号', '账号',
+  '证件号', '住址', '住所', '地址',
+] as const;
+
+/** 模型常给占位符加个当事方前缀: 「原告证件号1」「被告身份证号」 */
+const PARTY_PREFIX = '(?:原告|被告|第三人|申请人|被申请人|上诉人|被上诉人|当事人|甲方|乙方)';
+
+/**
+ * 这个值是不是「没还原干净的占位符」。
+ *
+ * ⚠ 为什么需要它(2026-12-04 线上实测踩到):
+ *   脱敏把身份证号换成了【证件号1】, 模型抄回来的时候**把方括号丢了** ——
+ *   值变成「证件号1」。于是:
+ *     · 按精确 token 还原 → 匹配不上 → 表单里出现「证件号1」;
+ *     · 客户看到的是一个**占位符**, 以为填好了, 实际生成出来的诉状里
+ *       原告证件号就是「证件号1」—— 拿去立案会被退材料。
+ *   → 所以: 还原之后再扫一遍, **凡是还带占位符味道的值一律丢掉**,
+ *     宁可这一项留空(界面标「需您补充」), 也不能让占位符进表单。
+ */
+export function looksLikePlaceholder(value: unknown): boolean {
+  const s = String(value ?? '').trim();
+  if (!s) return false;
+
+  // ① 带方括号的占位符: 【证件号1】/【原告住址】/[手机号1]
+  if (/[【\[][^】\]]{0,12}(证件号|身份证|手机号|电话|邮箱|银行账号|账号|住址|住所|地址)[^】\]]{0,6}[】\]]/.test(s)) {
+    return true;
+  }
+
+  // ② 整个值就是一个身份信息标签(可带当事方前缀/序号/冒号):
+  //    「原告证件号1」「被告身份证号」「电话」
+  if (new RegExp(`^\\s*${PARTY_PREFIX}\\s*(?:${PII_LABEL_WORDS.join('|')})\\s*\\d{0,3}\\s*[:：]?\\s*$`).test(s)) {
+    return true;
+  }
+
+  // ③ 掉了方括号的残留: 「原告证件号1」。
+  //    ⚠ 序号后面**不能再跟数字** —— 「银行账号13800138000」里的「银行账号1」
+  //    是号码本身(还原成功), 不是占位符残留 —— 误杀真值比漏一个占位符更糟。
+  if (new RegExp(`(?:${MASK_LABELS.join('|')})\\s*\\d{1,3}(?!\\d)`).test(s)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * 这个值是不是「模型自己编出来的身份证号」。
+ *
+ * ⚠ 模型看不见真号(已脱敏), 所以它写出来的 18 位号码**只可能是编的** ——
+ *   编出来的号跟原文对不上, 拿去立案是要被退材料的。
+ *   → 拿原文一比: 原文里根本没有这串数字 → 丢弃并报出来。
+ *   ⚠ 没有原文可比对时**不判**(查无实据不能定罪): 路由里一定会把原文传进来。
+ */
+export function looksLikeFabricatedId(value: unknown, sourceText?: string): boolean {
+  return isFabricatedId(value, sourceText ? sourceText.replace(/\D/g, '') : undefined);
+}
+
+/** 内部: srcDigits = 原文里所有数字连成的一串(只算一次, 别在循环里反复 strip) */
+function isFabricatedId(value: unknown, srcDigits: string | undefined): boolean {
+  const s = String(value ?? '').trim();
+  if (!s || !srcDigits) return false;
+  if (!/^\d{17}[\dXx]$/.test(s)) return false; // 身份证形状: 18 位(末位可为 X)
+  return !srcDigits.includes(s.replace(/\D/g, ''));
+}
+
+/**
+ * 还原 PII, 比通用的 restoreMaskedValuesDeep 多兜一层:
+ *   模型有时会把【证件号1】抄成「证件号1」(丢掉方括号) ——
+ *   精确匹配还原不上, 于是值变成占位符。→ 再按「去掉方括号」的形式兜一次。
+ * @returns 还原后的对象
+ */
+export function restoreExtractionValues<T>(value: T, entries: MaskEntry[]): T {
+  const restored = restoreMaskedValuesDeep(value, entries) as T;
+  if (!entries.length) return restored;
+
+  const fixString = (s: string): string => {
+    let out = s;
+    for (const e of entries) {
+      const bare = e.token.replace(/^【/, '').replace(/】$/, '');
+      if (!bare) continue;
+      if (out.includes(e.token)) continue; // 带方括号的已由 restoreMaskedValuesDeep 处理
+      if (out.includes(bare)) out = out.split(bare).join(e.original);
+    }
+    return out;
+  };
+
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return fixString(v);
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') {
+      const o: Record<string, unknown> = {};
+      for (const [k, val] of Object.entries(v as Record<string, unknown>)) o[k] = walk(val);
+      return o;
+    }
+    return v;
+  };
+
+  return walk(restored) as T;
+}
+
 /** 日期归一: 2024年1月5日 / 2024.1.5 / 2024/1/5 / 2024-01-05 → 2024-01-05 */
 export function normalizeDateValue(raw: string): string {
   const s = String(raw ?? '').trim();
@@ -278,10 +393,15 @@ export function normalizeMoneyValue(raw: string): string {
 export function sanitizeExtractedFormData(
   extracted: Record<string, unknown> | undefined,
   fields: TemplateField[],
+  opts?: { sourceText?: string },
 ): SanitizeResult {
   const formData: Record<string, string> = {};
   const dropped: DroppedField[] = [];
   if (!extracted || typeof extracted !== 'object') return { formData, dropped };
+
+  // 原文里所有数字连成的一串 —— 用来判断「这个证件号是不是模型编的」。
+  // 只算一次, 别在 28 个字段的循环里反复 strip(文本可能上百万字)。
+  const srcDigits = opts?.sourceText ? opts.sourceText.replace(/\D/g, '') : '';
 
   const byKey = new Map(fields.map((f) => [f.key, f]));
 
@@ -293,6 +413,29 @@ export function sanitizeExtractedFormData(
     }
     let value = stringify(rawValue).trim();
     if (!value) continue;
+
+    // ⚠ 没还原干净的占位符(【证件号1】/ 证件号1) → 丢弃。
+    //   宁可这一项留空让客户自己填, 也不能让占位符进表单 ——
+    //   客户会以为填好了, 生成出来的诉状里原告证件号就是「证件号1」。
+    if (looksLikePlaceholder(value)) {
+      dropped.push({
+        key,
+        value,
+        reason: '模型抄的是占位符(身份信息没能还原), 请您自己填',
+      });
+      continue;
+    }
+
+    // ⚠ 模型编出来的证件号 → 丢弃。模型看不见真号(已脱敏),
+    //   它写出来的 18 位号码只可能是编的 —— 跟原文对不上就说明是编的。
+    if (srcDigits && isFabricatedId(value, srcDigits)) {
+      dropped.push({
+        key,
+        value,
+        reason: '这个号码在您上传的原文里找不到(可能是模型编的), 请您自己填',
+      });
+      continue;
+    }
 
     if (field.type === 'radio' || field.type === 'select') {
       const allowed = (field.options || []).map((o) => o.value);

@@ -18,7 +18,7 @@ import { consumeAiQuota } from '@/lib/ai-quota';
 import { guardWrite, API_AI_WRITE_RULE } from '@/lib/api-guard';
 import { extractText, classifyMime, FileExtractError } from '@/lib/file-extract';
 import { chat, chatWithImage, LLMUnavailableError } from '@/lib/llm';
-import { scrubFreeText, restoreMaskedValuesDeep } from '@/lib/pii-mask';
+import { scrubFreeText } from '@/lib/pii-mask';
 import { COMMON_FORM_SCHEMA } from '@/lib/data/legal-templates';
 import {
   buildExtractionPrompt,
@@ -27,6 +27,7 @@ import {
   normalizeDocText,
   parseExtractionJson,
   resolveTemplate,
+  restoreExtractionValues,
   sanitizeExtractedFormData,
   type TemplateBrief,
 } from '@/lib/yaosu-import';
@@ -171,12 +172,18 @@ export async function POST(req: Request) {
   }
 
   // 还原 PII(模型看到的是占位符)
-  const extraction = restoreMaskedValuesDeep(parsed.value, entries);
+  // ⚠ 用 restoreExtractionValues 而不是 restoreMaskedValuesDeep:
+  //   模型常把【证件号1】抄成「证件号1」(丢掉方括号), 精确匹配还原不上 ——
+  //   那一版会往表单里塞一个占位符, 客户以为填好了, 诉状里证件号就是「证件号1」。
+  const extraction = restoreExtractionValues(parsed.value, entries);
 
   // ---- 6. 清洗(防线) ----
+  // ⚠ sourceText = **脱敏前的原文**: 用来判断模型写的证件号是不是自己编的
+  //   (模型看不见真号, 它写出来的 18 位号码只能跟原文对得上才是真的)。
   const { formData, dropped } = sanitizeExtractedFormData(
     extraction.formData,
     COMMON_FORM_SCHEMA,
+    { sourceText: rawText },
   );
   const missingRequired = collectMissingRequired(formData, COMMON_FORM_SCHEMA);
 
