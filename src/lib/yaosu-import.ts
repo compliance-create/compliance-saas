@@ -256,6 +256,12 @@ const PII_LABEL_WORDS = [
 /** 模型常给占位符加个当事方前缀: 「原告证件号1」「被告身份证号」 */
 const PARTY_PREFIX = '(?:原告|被告|第三人|申请人|被申请人|上诉人|被上诉人|当事人|甲方|乙方)';
 
+/** 强指示语: 出现这几句基本就是「我没抽到, 你自己填」 */
+const INSTRUCTION_STRONG = /(此处填写|请填写|待填写|待补充|请补充|待提供|未提供|未填写)/;
+
+/** 弱指示语: 只在「整个值就是它」或「括号里就是它」时才算 */
+const INSTRUCTION_WEAK = /(未知|不详|暂无|待定|待核实|待查)/;
+
 /**
  * 这个值是不是「没还原干净的占位符」。
  *
@@ -311,6 +317,46 @@ function isFabricatedId(value: unknown, srcDigits: string | undefined): boolean 
   if (!s || !srcDigits) return false;
   if (!/^\d{17}[\dXx]$/.test(s)) return false; // 身份证形状: 18 位(末位可为 X)
   return !srcDigits.includes(s.replace(/\D/g, ''));
+}
+
+/**
+ * 这个值是不是「一句填写提示」而不是真内容。
+ *
+ * ⚠ 为什么需要它(2026-12-04 视觉验收时在真实页面上抓到):
+ *   模型抽不到某个要素时, 不总是留空 —— 它有时会**交一句提示语**上来,
+ *   比如受理法院 = 「（此处填写受理法院名称）」(前一次还交的是「（受理法院）」)。
+ *   客户扫一眼看不出问题, 但文书里就会写着「受理法院:（此处填写受理法院名称）」——
+ *   拿去立案是要被退材料的。
+ *   → 一律丢掉并报出来(界面标「需您补充」)。
+ */
+export function looksLikeInstruction(value: unknown, fieldLabels?: string[], isTextarea = false): boolean {
+  const s = String(value ?? '').trim();
+  if (!s) return false;
+
+  // ① 整值就是一个「没抽到」的占位词
+  if (/^(未知|不详|待定|待补充|待填写|待提供|未提供|未填写|暂无|暂无信息|无信息|待核实|待查|N\/A|NA|null|undefined|-+|＿+)$/i.test(s)) {
+    return true;
+  }
+
+  // ② 括号里全是「填什么」的指示语, 或者括号里就是字段名本身
+  const m = /^[（(【\[]([^（()【】\[\]]{1,40})[）)】\]]$/.exec(s);
+  if (m) {
+    const inner = m[1].trim();
+    if (INSTRUCTION_STRONG.test(inner) || INSTRUCTION_WEAK.test(inner)) return true;
+    const alts = (fieldLabels || [])
+      .flatMap((l) => String(l).split(/[\/／]/).map((x) => x.trim()))
+      .filter(Boolean);
+    if (alts.some((a) => inner === a || inner.includes(a) || a.includes(inner))) return true;
+  }
+
+  // ③ 短值里含强指示语。
+  //    ⚠ 长文本不算 —— 「被告下落不详」是正常表述, 「请补充证据」可能也是原文里的话。
+  //      只有**短标量字段**才按指示语处理(受理法院/姓名/号码这类)。
+  if (!isTextarea && s.length <= 40 && INSTRUCTION_STRONG.test(s)) {
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -403,6 +449,11 @@ export function sanitizeExtractedFormData(
   // 只算一次, 别在 28 个字段的循环里反复 strip(文本可能上百万字)。
   const srcDigits = opts?.sourceText ? opts.sourceText.replace(/\D/g, '') : '';
 
+  // 字段名(含「/」并列的写法拆开)—— 用来判断「这个值是不是只写了字段名」
+  const labelAlts = fields
+    .flatMap((f) => String(f.label || '').split(/[\/／]/).map((x) => x.trim()))
+    .filter(Boolean);
+
   const byKey = new Map(fields.map((f) => [f.key, f]));
 
   for (const [key, rawValue] of Object.entries(extracted)) {
@@ -433,6 +484,17 @@ export function sanitizeExtractedFormData(
         key,
         value,
         reason: '这个号码在您上传的原文里找不到(可能是模型编的), 请您自己填',
+      });
+      continue;
+    }
+
+    // ⚠ 模型交上来的是一句「填写提示」而不是真内容
+    //   (受理法院 = 「（此处填写受理法院名称）」) → 丢弃, 别让它进表单。
+    if (looksLikeInstruction(value, labelAlts, field.type === 'textarea')) {
+      dropped.push({
+        key,
+        value,
+        reason: '模型给的是一句填写提示, 不是实际内容, 请您自己填',
       });
       continue;
     }

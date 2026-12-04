@@ -238,6 +238,32 @@ function checkSanitize(Y, FIELDS) {
     errs.push('正常姓名被误判成占位符丢掉了');
   }
 
+  // ⚠⚠ 模型有时不抽不到就留空, 而是**交一句填写提示**上来:
+  //   受理法院 = 「（此处填写受理法院名称）」/「（受理法院）」——
+  //   客户扫一眼看不出问题, 但文书里会写着「受理法院:（此处填写受理法院名称）」, 立案会被退材料。
+  for (const ins of ['（此处填写受理法院名称）', '（受理法院）', '（待定）', '未知', '不详']) {
+    r = Y.sanitizeExtractedFormData({ court_name: ins }, FIELDS);
+    if (r.formData.court_name !== undefined) {
+      errs.push('模型给的填写提示「' + ins + '」被放进了表单');
+    }
+    if (!r.dropped.some((d) => d.key === 'court_name')) {
+      errs.push('填写提示「' + ins + '」被丢了, 但没有报出来(客户不知道要自己填)');
+    }
+  }
+  // ⚠ 但**正常表述**不能被误杀: 「被告下落不详」是诉状里的正常说法
+  r = Y.sanitizeExtractedFormData({ facts_reasons: '被告下落不详, 至今未支付货款。' }, FIELDS);
+  if (r.formData.facts_reasons !== '被告下落不详, 至今未支付货款。') {
+    errs.push('正常表述被误判成填写提示丢掉了');
+  }
+  // 长文本里的「请补充证据」也是原文里的话, 不能整段丢掉
+  r = Y.sanitizeExtractedFormData(
+    { facts_reasons: '原告已提交合同与送货单, 请补充证据。' },
+    FIELDS,
+  );
+  if (r.formData.facts_reasons !== '原告已提交合同与送货单, 请补充证据。') {
+    errs.push('长文本里的正常表述被误判成填写提示丢掉了');
+  }
+
   return errs;
 }
 
@@ -705,6 +731,32 @@ expectCaught(
   '    { sourceText: rawText },',
   '    {},',
   (root) => checkRouteWiring((rel) => readIn(root, rel)),
+);
+
+// 反证12: 「填写提示」检测被关掉 → 必须报红
+expectCaught(
+  '反证12 填写提示的检测被关掉时报红',
+  REL.lib,
+  "    if (looksLikeInstruction(value, labelAlts, field.type === 'textarea')) {",
+  '    if (false) {',
+  (root) => {
+    const mod = loadTs(root, REL.lib);
+    const fields = loadTs(root, REL.templates).COMMON_FORM_SCHEMA;
+    return checkSanitize(mod, fields);
+  },
+);
+
+// 反证13: 「括号里就是字段名」的判据被删掉 → 「（受理法院）」会漏 → 必须报红
+expectCaught(
+  '反证13 括号里字段名的判据被删掉时报红',
+  REL.lib,
+  '    if (alts.some((a) => inner === a || inner.includes(a) || a.includes(inner))) return true;',
+  '    // 判据被删掉了',
+  (root) => {
+    const mod = loadTs(root, REL.lib);
+    const fields = loadTs(root, REL.templates).COMMON_FORM_SCHEMA;
+    return checkSanitize(mod, fields);
+  },
 );
 
 console.log('');
