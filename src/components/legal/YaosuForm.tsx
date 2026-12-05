@@ -71,7 +71,10 @@ export function YaosuForm({ templateSlug, templateName, formSchema }: Props) {
     setSubmitting(true);
 
     try {
-      const res = await fetch('/api/legal/generate', {
+      // ⚠ 2026-12-05(第二十九版): 走**标准格式出稿**接口 ——
+      //   按最高人民法院《要素式诉状》标准范例排版, 产出 Word + PDF。
+      //   (旧接口 /api/legal/generate 出的是散文式文书, 版式不是要素式。)
+      const res = await fetch('/api/legal/yaosu/standard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ templateSlug, formData }),
@@ -136,7 +139,9 @@ export function YaosuForm({ templateSlug, templateName, formSchema }: Props) {
       <div className="card p-4 bg-gradient-to-br from-violet-50 to-fuchsia-50 flex items-center gap-4">
         <Sparkles className="h-5 w-5 text-violet-600" />
         <div className="flex-1 text-sm text-slate-700">
-          填写完整后点击"AI 生成法律文书", 系统将自动生成 <strong>{templateName}</strong>, 预计 30-60 秒。
+          填写完整后点击「生成要素式诉状」, 系统将按
+          <strong>最高人民法院《要素式诉状》标准范例</strong>的版式出稿, 成稿可下载
+          <strong>Word</strong> 与 <strong>PDF</strong>。生成过程不调用大模型, 不会改动你填的任何数字。
         </div>
         <button
           type="submit"
@@ -149,7 +154,7 @@ export function YaosuForm({ templateSlug, templateName, formSchema }: Props) {
             </>
           ) : (
             <>
-              <Sparkles className="h-4 w-4" /> AI 生成法律文书
+              <Sparkles className="h-4 w-4" /> 生成要素式诉状
             </>
           )}
         </button>

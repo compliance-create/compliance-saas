@@ -484,6 +484,9 @@ model LegalDocument {
   generatedText String?
   // 关联 docx 存储 key (本地路径 / 对象存储)
   docxStorageKey String?
+  // 关联 pdf 存储 key (标准格式要素式诉状 · 2026-12-05 第二十九版)
+  // ⚠ 散文式文书(第 28 版之前生成的)没有 PDF, 这个字段为空 —— 下载路由要如实回 404
+  pdfStorageKey  String?
   // 类型: yaosu(要素式) | draft(文书起草) | case_analysis(案件分析)
   docType      String
   status       String   @default("COMPLETED") // COMPLETED | FAILED | GENERATING

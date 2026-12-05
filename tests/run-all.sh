@@ -66,8 +66,9 @@
 #  4zi. 人数标签统一守卫 (affectedHeadcount 过去挂 9 种标签: 涉及员工数/涉及人数/涉及被派遣人数/涉及非全日制人数/涉及人次/未足额人数/裁减人数/员工数/涉及人数(人); 基准词一律「涉及人数」/法定限定词必须留在计算依据正文, 11 项含 6 条反证)
 #  4zj. 要素式诉状上传导入守卫 (客户上传已有诉状 → 抽成要素: 抽不准的一律丢弃/带「万」单位的金额必须拒绝/模型 JSON 容错解析/模板 slug 必须真实/脱敏必须在调模型之前/上传原件不许落盘/预填不许进 URL/占位符与编造的证件号不许进表单/模型给的填写提示不许进表单, 24 项含 13 条反证)
 #  4zk. 路由动态段解码守卫 (Next 14 把交给**页面**的动态段再 encodeURIComponent 一次 → 中文 slug 查不到模板 → 404; 所有 [slug] 页面必须先 decodeRouteParam; 解码工具必须写明这个坑, 7 项含 3 条反证)
+#  4zl. 要素式诉状标准格式成稿守卫 (63 套范例原文一行不许丢/勾选框一个不许少/骨架不许多出原文没有的字/成稿反读回来再核一遍/PDF 勾选框必须矢量画/范例数据不许漂移/出稿与下载路由不许断, 46 项含 9 条反证)
 #
-# 合计 78 步
+# 合计 79 步
 #
 # 不含公网 E2 (需要 demo 密码, 单独跑):
 #   node tests/e2e/verify-online.cjs <demo密码>
@@ -389,12 +390,22 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4zk/78 路由动态段解码守卫 (Next 14 把页面动态段再 encodeURIComponent 一次 → 中文 slug 查不到模板 → 404; 所有 [slug] 页面必须先 decodeRouteParam; 解码工具必须写明这个坑, 7 项含 3 条反证)"
+  echo "▶ 4zk/79 路由动态段解码守卫 (Next 14 把页面动态段再 encodeURIComponent 一次 → 中文 slug 查不到模板 → 404; 所有 [slug] 页面必须先 decodeRouteParam; 解码工具必须写明这个坑, 7 项含 3 条反证)"
   # ⚠ 不复制到 $OUT: 它要转译真实的 src/lib/route-param.ts 并对 src 树做变异反证。
   if node "$BASE/unit/route-params.test.cjs" "$ROOT"; then
     pass "路由动态段解码守卫"
   else
     fail "路由动态段解码守卫"
+  fi
+
+  echo ""
+  echo "▶ 4zl/79 要素式诉状标准格式成稿守卫 (63 套范例原文一行不许丢/勾选框一个不许少/骨架不许多出原文没有的字/成稿反读回来再核一遍/PDF 勾选框必须矢量画不许用字符/范例数据不许漂移/出稿与下载路由不许断, 46 项含 9 条反证)"
+  # ⚠ 不复制到 $OUT: 它要转译真实的 src/lib/yaosu-standard/** 与 src/lib/data/yaosu-standard-texts.ts,
+  #   并真渲染 63 份 docx 反读核对 —— 留在仓库里跑最可靠。
+  if node "$BASE/unit/yaosu-standard.test.cjs" "$ROOT"; then
+    pass "要素式诉状标准格式成稿守卫"
+  else
+    fail "要素式诉状标准格式成稿守卫"
   fi
 
   echo ""

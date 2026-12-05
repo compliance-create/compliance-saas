@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, Download, FileText, Gavel, AlertTriangle, Lightbulb, BookOpen } from 'lucide-react';
+import { ArrowLeft, Download, FileDown, FileText, Gavel, AlertTriangle, Lightbulb, BookOpen } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth-helpers';
 import { notFound } from 'next/navigation';
@@ -95,15 +95,28 @@ export default async function LegalDocumentDetailPage({
               )}
             </p>
           </div>
-          {doc.docxStorageKey && (
-            <a
-              href={`/api/legal/documents/${doc.id}/docx`}
-              download
-              className="btn-primary"
-            >
-              <Download className="h-4 w-4" /> 下载 docx
-            </a>
-          )}
+          {/* ⚠ 2026-12-05(第二十九版): 标准格式要素式诉状可下载 Word 与 PDF。
+              哪个存储键有值就显示哪个按钮 —— 没有的不显示, 别给客户一个死链接。 */}
+          <div className="flex items-center gap-2">
+            {doc.docxStorageKey && (
+              <a
+                href={`/api/legal/documents/${doc.id}/docx`}
+                download
+                className="btn-primary"
+              >
+                <Download className="h-4 w-4" /> 下载 Word
+              </a>
+            )}
+            {doc.pdfStorageKey && (
+              <a
+                href={`/api/legal/documents/${doc.id}/pdf`}
+                download
+                className="btn-secondary"
+              >
+                <FileDown className="h-4 w-4" /> 下载 PDF
+              </a>
+            )}
+          </div>
         </div>
       </div>
 

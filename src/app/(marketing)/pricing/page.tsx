@@ -76,15 +76,16 @@ export default function PricingPage() {
                 />
                 {/* ⚠ 2026-12-01: 原来这一行是「要素式诉状 + 文书起草」, 对所有档位
                     打勾。实际是两个东西:
-                    · 要素式诉状 = **已上线**(5 大类模板 → 填空 → /api/legal/generate 出 docx),
-                      全套餐可用(hasModuleAccess: 任一 ACTIVE 订阅 = 全模块)。
+                    · 要素式诉状 = **已上线**(7 大类 63 套模板 → 填空 →
+                      /api/legal/yaosu/standard 按最高人民法院《要素式诉状》标准范例
+                      出 docx + pdf), 全套餐可用(hasModuleAccess: 任一 ACTIVE 订阅 = 全模块)。
                     · 文书起草 = **未上线**(/dashboard/legal/draft 还是「即将上线」占位页;
                       /dashboard/legal 里那张卡片链向 case-analysis?preset=loan,
                       而那个页面根本不读 preset 参数 —— 是条死链)。
                     捆在一起打勾 = 对未上线的功能做了承诺。所以拆成两行, 未上线的
                     如实标「即将上线」。 */}
                 <Row
-                  label="要素式诉状(按要素填空生成起诉状/答辩状等文书)"
+                  label="要素式诉状(按最高人民法院标准范例填空, 出 Word / PDF 成稿)"
                   plans={ordered}
                   test={() => true}
                 />
