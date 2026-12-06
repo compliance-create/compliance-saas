@@ -32,6 +32,7 @@ import {
   type StandardLine,
   type StandardSkeleton,
 } from './types';
+import { FONT_LEFT_CLAIM, FONT_LEFT_PARTY } from './pdf-layout';
 
 /**
  * 28 要素里与「当事人栏」有关的字段 → 骨架栏位标签。
@@ -286,9 +287,26 @@ export function fillStandardDoc(input: FillInput): {
   blocks.push({ kind: 'title', text: skeleton.docType });
   if (skeleton.caseTitle) blocks.push({ kind: 'subtitle', text: skeleton.caseTitle });
 
-  // ---- 说明段 ----
+  // ⚠⚠⚠ **整篇正文 = 一张连续的带框表格**(第三十二版)
+  //
+  //   官方《王越要素式诉状》的整篇正文**就是一张表**:
+  //   章节标题(当事人信息 / 诉讼请求和依据 / …)、章节引言、正文叙事段
+  //   全都是这张表里的**通栏合并行** —— 所以它们**也在框里**。
+  //   第 31 版把它们输出成表格**外面**的独立块 → 成稿里「诉讼请求」那块没有框,
+  //   用户投诉「网站生成的内容没有框, 立即整改」。
+  //   → 这里统一收进**一张**表, 用 role 标明每一行是什么,
+  //     渲染层据此决定「通栏 / 居中 / 加粗 / 字号」。
+  const tableRows: RenderRow[] = [];
+
+  // ---- 说明段(表内通栏行) ----
+  // ⚠ 官方范例里「说明：」那一段**也在框里**(第 1 页最上面那个框)。
   if (skeleton.notice.length > 0) {
-    blocks.push({ kind: 'notice', lines: skeleton.notice });
+    tableRows.push({
+      left: '',
+      fullWidth: true,
+      role: 'notice',
+      lines: skeleton.notice.map((t) => ({ tokens: [{ kind: 'text' as const, text: t }] })),
+    });
   }
 
   // ---- 当事人信息 ----
@@ -338,13 +356,24 @@ export function fillStandardDoc(input: FillInput): {
     partyRows.push({
       left: party.role + party.subType,
       lines,
+      role: 'data',
+      // ⚠ 官方实测: 当事人信息区左列字号 10.5pt(与右栏正文同号)
+      leftFontSize: FONT_LEFT_PARTY,
     });
   }
   if (partyRows.length) {
     // ⚠ 标题用骨架里原文的标题(「当事人信息」), 没有就退回同名默认。
+    //   官方范例里它是**表内的通栏合并行**(横跨左右两栏、居中)。
     const partiesSection = skeleton.sections.find((s) => s.key === 'parties');
-    blocks.push({ kind: 'heading', text: partiesSection?.title || '当事人信息' });
-    blocks.push({ kind: 'table', rows: partyRows });
+    tableRows.push({
+      left: '',
+      fullWidth: true,
+      role: 'section',
+      lines: [
+        { tokens: [{ kind: 'text' as const, text: partiesSection?.title || '当事人信息' }] },
+      ],
+    });
+    tableRows.push(...partyRows);
   }
 
   // ---- 其余章节 ----
@@ -355,18 +384,37 @@ export function fillStandardDoc(input: FillInput): {
     if (section.key === 'parties') return;
     // ⚠ 空的章节(既没标题也没内容)不渲染 —— 否则会多出一个空标题。
     if (!section.title && section.groups.length === 0 && section.intro.length === 0) return;
-    blocks.push({ kind: 'heading', text: section.title });
-    if (section.intro.length) {
-      for (const intro of section.intro) blocks.push({ kind: 'para', text: intro });
-    }
+    // ⚠⚠ **章节标题 = 表内通栏合并行**(官方范例就是这么排的: 章节标题
+    //   横跨左右两栏、居中、加粗, 而且**在框里**)。
+    // ⚠⚠ **章节引言跟章节标题在同一个通栏行里**(官方表格里它们之间没有横线 ——
+    //   实测官方第 2 页: 标题行 582.5..488.2, 里面依次是
+    //   「诉讼请求和依据」(561.0) + 引言两行(529.8 / 498.6))。
+    //   分成两行 → 中间多出一条横线, 与官方不一致。
+    tableRows.push({
+      left: '',
+      fullWidth: true,
+      role: 'section',
+      lines: [
+        { tokens: [{ kind: 'text' as const, text: section.title }] },
+        ...section.intro.map((t) => ({ tokens: [{ kind: 'text' as const, text: t }] })),
+      ],
+    });
     // ⚠⚠ **章节正文**: 诉讼请求要点 / 事实与理由 / 证据清单 —— 用客户自己写的文字。
     //   这正是官方填写实例的版式(王越那份):
     //   「诉讼请求和依据」章节 = 引言 + 一整段诉求 + 要素式表格;
     //   「事实和理由」章节     = 引言 + 一整段事实 + 25 项表格。
+    //   ⚠ 官方那段正文是**通栏、左对齐、不首行缩进**(实测 x=90.0 起排)。
     const contentKey = SECTION_CONTENT_MAP[section.key];
     if (contentKey) {
       const content = String(formData[contentKey] ?? '').trim();
-      if (content) blocks.push({ kind: 'para', text: content });
+      if (content) {
+        tableRows.push({
+          left: '',
+          fullWidth: true,
+          role: 'prose',
+          lines: [{ tokens: [{ kind: 'text' as const, text: content }] }],
+        });
+      }
     }
     const rows: RenderRow[] = [];
     let lineIndex = 0;
@@ -436,10 +484,16 @@ export function fillStandardDoc(input: FillInput): {
         left: effLeft,
         leftTokens: effLeftTokens.length ? effLeftTokens : undefined,
         lines: lines.length ? lines : [{ tokens: [] }],
+        role: 'data',
+        // ⚠ 官方实测: 诉讼请求等章节的左栏标题是 9pt(标题长, 9pt 才排得进左栏)
+        leftFontSize: FONT_LEFT_CLAIM,
       });
     }
-    if (rows.length) blocks.push({ kind: 'table', rows });
+    if (rows.length) tableRows.push(...rows);
   });
+
+  // ⚠⚠ **整篇正文只输出这一张表**
+  if (tableRows.length) blocks.push({ kind: 'table', rows: tableRows });
 
   // ---- 落款 ----
   // ⚠ 用**骨架里的原文行**当落款, 不要自己拼「具状人（签字、盖章）：」

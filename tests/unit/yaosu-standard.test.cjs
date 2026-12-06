@@ -949,7 +949,7 @@ section('10 成稿版式: 管辖章节独立 / 标题不重复 / 金额有落点
 section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
 {
   const L = loadTs(ROOT, REL.layout);
-  const { extractTextItems } = require(path.join(ROOT, 'node_modules', 'unpdf'));
+  const { extractTextItems, getDocumentProxy } = require(path.join(ROOT, 'node_modules', 'unpdf'));
 
   /**
    * 几何常数(与渲染层同一套, 从 pdf-layout.ts 读, 不另写一份)。
@@ -977,12 +977,28 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
 
   /**
    * 检查一份 PDF 的文本项几何。
+   * @param pages       逐页的文本项
+   * @param fullTexts  **通栏行**的文字(归一化后)。
+   *   ⚠⚠ 第 32 版: 官方范例的整篇正文是一张连续的带框表格, 章节标题/引言/正文
+   *   都是**表内通栏合并行** —— 那些行**没有分栏线**, 文字横跨分隔线是正常的。
+   *   所以「跨栏」判据只对**两栏行**生效; 通栏行的文字必须豁免,
+   *   否则会把「正文那一段」误判成「左栏文字压到右栏」。
+   *   ⚠ 豁免名单来自回填结果(哪几段是通栏行), 但**判据本身仍然落在
+   *   PDF 的坐标上**(是不是真的越过 x=213.0), 不是拿自己的函数自证。
    * @returns {over:[], cross:[], overlap:[], spill:[]} 四类问题
    */
-  function checkPdfGeometry(pages) {
+  function checkPdfGeometry(pages, fullTexts) {
     const over = [];
     const cross = [];
     const overlap = [];
+    const normTxt = (s) => String(s || '').replace(/[\s　]+/g, '');
+    const fullSet = (fullTexts || []).map(normTxt).filter(Boolean);
+    /** 这段文字是不是通栏行的文字 */
+    const isFullText = (s) => {
+      const n = normTxt(s);
+      if (!n) return false;
+      return fullSet.some((t) => t.includes(n));
+    };
     /**
      * ⑤ 掉出版心(上下): 内容排到了页边距之外。
      * ⚠⚠ 这条是**第三十一版新增**的: 分页改成「一页一个 <Page> + wrap={false}」之后,
@@ -1002,7 +1018,8 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
           over.push({ x: +x.toFixed(1), right: +right.toFixed(1), str: str.slice(0, 24) });
         }
         // ② 左栏文字不许跨过栏分隔线
-        if (Math.abs(x - LEFT_TEXT_L) <= TOL && right > LEFT_TEXT_R + TOL) {
+        //    ⚠ 通栏行(章节标题/引言/正文/说明段)没有分栏线, 豁免。
+        if (!isFullText(str) && Math.abs(x - LEFT_TEXT_L) <= TOL && right > LEFT_TEXT_R + TOL) {
           cross.push({ x: +x.toFixed(1), right: +right.toFixed(1), str: str.slice(0, 24) });
         }
         // ⑤ 上下不许掉出版心(y 是 PDF 坐标: 从纸底往上的距离)
@@ -1050,6 +1067,23 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
       if (/[\u4e00-\u9fff0-9A-Za-z]/.test(ch)) m.set(ch, (m.get(ch) || 0) + 1);
     }
     return m;
+  }
+
+  /**
+   * 通栏行(章节标题/引言/正文/说明段)的文字。
+   * ⚠ 这些行在官方范例里是**表内合并行**, 没有分栏线 ——
+   *   它们的文字横跨 x=213 是正常的, 「跨栏」判据要豁免它们。
+   */
+  function fullTextsOf(filled) {
+    const out = [];
+    for (const b of filled.blocks) {
+      if (b.kind !== 'table') continue;
+      for (const row of b.rows) {
+        if ((row.role || 'data') === 'data') continue;
+        out.push(row.lines.map((l) => F.renderTokensToText(l.tokens)).join(''));
+      }
+    }
+    return out;
   }
 
   /**
@@ -1133,6 +1167,8 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
     let overlapTotal = 0;
     let spillTotal = 0;
     let lostTotal = 0;
+    let a4Total = 0;
+    let notA4 = 0;
     const samples = [];
     for (const { slug, sk } of skeletons) {
       const filled = F.fillStandardDoc({ skeleton: sk, formData: TEST_FORM });
@@ -1143,7 +1179,27 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
       });
       const res = await extractTextItems(new Uint8Array(buf));
       const pages = res.items || [];
-      const g = checkPdfGeometry(pages);
+
+      // ---- 页面尺寸: 每页都必须是 A4 ----
+      // ⚠⚠ 这条必须有(2026-12-06 实测):
+      //   react-pdf v4.6.1 里 `size="A4"` + `wrap={false}` 会把页面高度
+      //   **塌缩成内容高度**(MediaBox 只有 147.80) —— 不加 minHeight 就不是 A4;
+      //   而且高度算高一点点(左栏少算 1pt 边框)就会把页撑到 854.80。
+      //   ⚠ 用**真解析器**(pdfjs 的 page.view), 不是拿正则去猜 MediaBox 字符串。
+      const proxy = await getDocumentProxy(new Uint8Array(buf));
+      for (let pi = 1; pi <= proxy.numPages; pi++) {
+        const pg = await proxy.getPage(pi);
+        const v = pg.view;
+        a4Total++;
+        if (Math.abs(v[2] - L.PAGE_WIDTH) > 0.6 || Math.abs(v[3] - L.PAGE_HEIGHT) > 0.6) {
+          notA4++;
+          if (notA4 <= 3) {
+            console.log(`    ${slug} 第 ${pi} 页: ${v[2].toFixed(2)} × ${v[3].toFixed(2)}`);
+          }
+        }
+      }
+
+      const g = checkPdfGeometry(pages, fullTextsOf(filled));
       overTotal += g.over.length;
       crossTotal += g.cross.length;
       overlapTotal += g.overlap.length;
@@ -1178,6 +1234,8 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
     else bad('PDF 没有内容掉到页边距外', `出界 ${spillTotal} 处 ${samples.join(' | ')}`);
     if (lostTotal === 0) ok('PDF 文本层一个字都没丢', `缺字 ${lostTotal} 个`);
     else bad('PDF 文本层一个字都没丢', `缺字 ${lostTotal} 个 ${samples.join(' | ')}`);
+    if (notA4 === 0) ok('PDF 每一页都是 A4(595.28 × 841.89)', `核了 ${a4Total} 页`);
+    else bad('PDF 每一页都是 A4(595.28 × 841.89)', `${notA4} 页不是 A4 / 共 ${a4Total} 页`);
 
     // ---- 长真实输入: 客户填一长段事实与理由 / 很长的地址 / 很长的名字 ----
     // ⚠⚠ 为什么必须单独测: 上面 63 套用的都是短表单,
@@ -1226,7 +1284,7 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
         const res = await extractTextItems(new Uint8Array(buf));
         const pages = res.items || [];
         sPages += pages.length;
-        const g = checkPdfGeometry(pages);
+        const g = checkPdfGeometry(pages, fullTextsOf(filled));
         sOver += g.over.length;
         sCross += g.cross.length;
         sOverlap += g.overlap.length;
@@ -1280,7 +1338,7 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
           dropped: bfilled.dropped,
         });
         const bres = await extractTextItems(new Uint8Array(bbuf));
-        const bg = checkPdfGeometry(bres.items || []);
+        const bg = checkPdfGeometry(bres.items || [], fullTextsOf(bfilled));
         if (bg.over.length > 0 || bg.cross.length > 0 || bg.overlap.length > 0) {
           ok(
             '反证⑨ 关掉断行 → 判据报红',
@@ -1375,11 +1433,325 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
           dropped: bfilled.dropped,
         });
         const bres = await extractTextItems(new Uint8Array(bbuf));
-        const bg = checkPdfGeometry(bres.items || []);
+        const bg = checkPdfGeometry(bres.items || [], fullTextsOf(bfilled));
         if (bg.spill.length > 0) {
           ok('反证⑪ 高度算错 → 出界判据报红', `出界 ${bg.spill.length} 处`);
         } else {
           bad('反证⑪ 高度算错 → 出界判据报红', '判据没反应(恒绿守卫)');
+        }
+      }
+    }
+    // ============================================================
+    // 12 第 32 版: 版式契约(有框 / 通栏行 / A4)
+    // ============================================================
+    // ⚠⚠⚠ **为什么这三条必须有**:
+    //   用户投诉「网站生成的内容没有框, 立即整改」——
+    //   根因是**官方范例的整篇正文是一张连续的带框表格**,
+    //   章节标题/引言/正文都是表内的通栏合并行, 而我们把它们输出在表格**外面**。
+    //   → 「有框」「在表内」「是 A4」这三条必须**机械地钉住**,
+    //     否则下次改版式又会退回「标题在框外」。
+    //   而且每条都配了反证(把东西改坏 → 判据必须报红)。
+    section('12 第 32 版版式契约: 外框 / 通栏行 / A4');
+    {
+      const { getDocumentProxy } = require(path.join(ROOT, 'node_modules', 'unpdf'));
+      const JSZip = require(path.join(ROOT, 'node_modules', 'jszip'));
+      const D = loadTs(ROOT, REL.docx);
+
+      // ⚠ pdf.js 的 getOperatorList 会用 ArrayBuffer.prototype.transferToFixedLength
+      //   —— Node 20 还没这个方法, 不补就拿不到绘图指令(判据会假绿)。
+      if (typeof ArrayBuffer.prototype.transferToFixedLength !== 'function') {
+        Object.defineProperty(ArrayBuffer.prototype, 'transferToFixedLength', {
+          configurable: true,
+          writable: true,
+          value: function (n) {
+            if (n === this.byteLength) return this;
+            if (n < this.byteLength) return this.slice(0, n);
+            const b = new ArrayBuffer(n);
+            new Uint8Array(b).set(new Uint8Array(this));
+            return b;
+          },
+        });
+      }
+
+      /** 把一条操作符参数里的所有数字摊平(路径坐标) */
+      function flattenNumbers(v, out) {
+        if (typeof v === 'number') {
+          out.push(v);
+          return out;
+        }
+        if (Array.isArray(v)) {
+          for (const x of v) flattenNumbers(x, out);
+          return out;
+        }
+        if (ArrayBuffer.isView(v)) {
+          for (let i = 0; i < v.length; i++) out.push(v[i]);
+          return out;
+        }
+        return out;
+      }
+
+      /**
+       * PDF 里**有没有画出表格外框**。
+       * ⚠⚠ 判据落在 **PDF 的矢量绘图指令**上(用 pdfjs 的 operator list,
+       *   也就是客户在阅读器里真正看到的那层), 不是断言我们自己的样式表。
+       *   → 表格左右两条外框线的 x 坐标必须出现在绘图路径里。
+       */
+      async function pdfHasTableFrame(buf) {
+        const proxy = await getDocumentProxy(new Uint8Array(buf));
+        const page = await proxy.getPage(1);
+        const opList = await page.getOperatorList();
+        const nums = [];
+        for (let i = 0; i < opList.fnArray.length; i++) {
+          if (opList.fnArray[i] !== 91) continue; // constructPath
+          flattenNumbers(opList.argsArray[i], nums);
+        }
+        const left = L.PAGE_MARGIN_X;
+        const right = L.PAGE_WIDTH - L.PAGE_MARGIN_X;
+        return {
+          hasLeft: nums.some((n) => Math.abs(n - left) <= 1.5),
+          hasRight: nums.some((n) => Math.abs(n - right) <= 1.5),
+        };
+      }
+
+      const rep = skeletons[0];
+      const repFilled = F.fillStandardDoc({ skeleton: rep.sk, formData: TEST_FORM });
+      const repBuf = await renderStandardPdf({
+        slug: rep.slug,
+        blocks: repFilled.blocks,
+        dropped: repFilled.dropped,
+      });
+
+      // ---- ① PDF 表格必须有外框 ----
+      const frame = await pdfHasTableFrame(repBuf);
+      if (frame.hasLeft && frame.hasRight) {
+        ok('PDF 表格有外框(左右两条竖线都在)', `左 ${L.PAGE_MARGIN_X} / 右 ${L.PAGE_WIDTH - L.PAGE_MARGIN_X}`);
+      } else {
+        bad('PDF 表格有外框(左右两条竖线都在)', `左框=${frame.hasLeft} 右框=${frame.hasRight}`);
+      }
+
+      // ---- ② Word 成稿: 只有一张表 / 章节标题在合并单元格里 / 表有边框 ----
+      {
+        const docxBuf = await D.renderStandardDocx({
+          slug: rep.slug,
+          blocks: repFilled.blocks,
+          dropped: repFilled.dropped,
+        });
+        const zip = await JSZip.loadAsync(docxBuf);
+        const xml = await zip.file('word/document.xml').async('string');
+        const tblCount = (xml.match(/<w:tbl>/g) || []).length;
+        if (tblCount === 1) ok('Word 成稿只有一张表(整篇正文一张连续表)');
+        else bad('Word 成稿只有一张表(整篇正文一张连续表)', `有 ${tblCount} 张表`);
+
+        const cells = xml.match(/<w:tc[ >][\s\S]*?<\/w:tc>/g) || [];
+        const merged = cells.filter((c) => /<w:gridSpan w:val="2"/.test(c));
+        const titles = rep.sk.sections.map((s) => s.title).filter(Boolean);
+        const notMerged = titles.filter(
+          (t) => !merged.some((c) => c.includes(`<w:t>${t}</w:t>`) || c.includes(t)),
+        );
+        if (notMerged.length === 0) {
+          ok('Word 成稿的章节标题都在合并单元格里(表内通栏行)', `${titles.length} 个标题`);
+        } else {
+          bad('Word 成稿的章节标题都在合并单元格里(表内通栏行)', `没进合并格: ${notMerged.join('、')}`);
+        }
+
+        const hasBorder = /<w:tblBorders>/.test(xml) || /<w:tcBorders>/.test(xml);
+        if (hasBorder) ok('Word 成稿的表格有边框(有线框)');
+        else bad('Word 成稿的表格有边框(有线框)', 'document.xml 里找不到任何边框定义');
+      }
+
+      // ---- ③ 成稿结构: 只有一个 table 块, 章节标题都在表内 ----
+      {
+        let badBlocks = 0;
+        let detail = '';
+        for (const { slug, sk } of skeletons) {
+          const filled = F.fillStandardDoc({ skeleton: sk, formData: TEST_FORM });
+          const tables = filled.blocks.filter((b) => b.kind === 'table');
+          const strays = filled.blocks.filter(
+            (b) => b.kind === 'heading' || b.kind === 'para' || b.kind === 'notice',
+          );
+          const titles = sk.sections.map((s) => s.title).filter(Boolean);
+          const inTable = new Set(
+            tables.flatMap((t) =>
+              t.rows
+                .filter((r) => (r.role || 'data') === 'section')
+                // ⚠ 章节标题行的**第一段**才是标题(后面跟的是章节引言)
+                .map((r) => F.renderTokensToText((r.lines[0] || { tokens: [] }).tokens)),
+            ),
+          );
+          const lost = titles.filter((t) => !inTable.has(t));
+          if (tables.length !== 1 || strays.length > 0 || lost.length > 0) {
+            badBlocks++;
+            if (!detail) {
+              detail = `${slug}: 表 ${tables.length} 张 / 框外块 ${strays.length} 个 / 标题不在表内 ${lost.join('、')}`;
+            }
+          }
+        }
+        if (badBlocks === 0) ok('成稿结构: 整篇一张表, 章节标题都在表内', '63 套全量');
+        else bad('成稿结构: 整篇一张表, 章节标题都在表内', `${badBlocks} 套不合格, 例: ${detail}`);
+      }
+
+      // ---- ④ 章节标题在 PDF 里必须水平居中(官方实测 297.64 = 纸宽一半) ----
+      {
+        let notCentered = 0;
+        let checked = 0;
+        let detail = '';
+        for (const { slug, sk } of skeletons.slice(0, 20)) {
+          const filled = F.fillStandardDoc({ skeleton: sk, formData: TEST_FORM });
+          const buf = await renderStandardPdf({
+            slug,
+            blocks: filled.blocks,
+            dropped: filled.dropped,
+          });
+          const res = await extractTextItems(new Uint8Array(buf));
+          const items = (res.items || []).flat();
+          for (const sec of sk.sections) {
+            if (!sec.title) continue;
+            const hit = items.find((it) => String(it.str || '').trim() === sec.title.trim());
+            if (!hit) {
+              notCentered++;
+              if (!detail) detail = `${slug}: 章节标题「${sec.title}」在 PDF 里找不到`;
+              continue;
+            }
+            checked++;
+            const c = hit.x + (hit.width || 0) / 2;
+            if (Math.abs(c - L.PAGE_WIDTH / 2) > 2.5) {
+              notCentered++;
+              if (!detail) {
+                detail = `${slug}: 「${sec.title}」中心 x=${c.toFixed(1)} (应为 ${(L.PAGE_WIDTH / 2).toFixed(1)})`;
+              }
+            }
+          }
+        }
+        if (notCentered === 0) {
+          ok('PDF 里章节标题水平居中(与官方 297.64 一致)', `核了 ${checked} 个标题`);
+        } else {
+          bad('PDF 里章节标题水平居中(与官方 297.64 一致)', `${notCentered} 处不对, 例: ${detail}`);
+        }
+      }
+
+      // ---- 反证⑫: 把表格外框去掉 → 「有外框」判据必须报红 ----
+      {
+        const brokenDir = path.join(ESM_DIR, 'broken4');
+        fs.mkdirSync(brokenDir, { recursive: true });
+        const src = fs.readFileSync(path.join(ROOT, REL.pdf), 'utf8');
+        // ⚠ 变异点唯一: 表格容器的 borderWidth
+        const broken = src.replace(
+          '  table: {\n    borderWidth: 1,',
+          '  table: {\n    borderWidth: 0,',
+        );
+        if (broken === src) {
+          bad('反证⑫ 去掉表格外框 → 判据报红', '没找到变异点(表格容器的 borderWidth 变了)');
+        } else {
+          let out = TSX.transpileModule(broken, {
+            compilerOptions: {
+              module: TSX.ModuleKind.ES2020,
+              target: TSX.ScriptTarget.ES2020,
+              jsx: TSX.JsxEmit.React,
+            },
+            fileName: 'render-pdf.tsx',
+          }).outputText;
+          out = rewriteEsm(out);
+          fs.writeFileSync(path.join(brokenDir, 'render-pdf.mjs'), out);
+          fs.copyFileSync(path.join(ESM_DIR, 'pdf-font.mjs'), path.join(brokenDir, 'pdf-font.mjs'));
+          fs.copyFileSync(
+            path.join(ESM_DIR, 'pdf-layout.mjs'),
+            path.join(brokenDir, 'pdf-layout.mjs'),
+          );
+          const bmod = await import(pathToFileURL(path.join(brokenDir, 'render-pdf.mjs')).href);
+          const bfilled = F.fillStandardDoc({ skeleton: rep.sk, formData: TEST_FORM });
+          const bbuf = await bmod.renderStandardPdf({
+            slug: rep.slug,
+            blocks: bfilled.blocks,
+            dropped: bfilled.dropped,
+          });
+          const bf = await pdfHasTableFrame(bbuf);
+          if (!bf.hasLeft || !bf.hasRight) {
+            ok('反证⑫ 去掉表格外框 → 判据报红', `左框=${bf.hasLeft} 右框=${bf.hasRight}`);
+          } else {
+            bad('反证⑫ 去掉表格外框 → 判据报红', '判据没反应(恒绿守卫)');
+          }
+        }
+      }
+
+      // ---- 反证⑬: 去掉页面的 minHeight → 「A4」判据必须报红 ----
+      // ⚠⚠ 这条必须有: react-pdf v4.6.1 里 size="A4" + wrap={false}
+      //   会把页面高度塌缩成内容高度 —— 不加 minHeight 根本不是 A4。
+      {
+        const brokenDir = path.join(ESM_DIR, 'broken5');
+        fs.mkdirSync(brokenDir, { recursive: true });
+        const src = fs.readFileSync(path.join(ROOT, REL.pdf), 'utf8');
+        const broken = src.replace('    minHeight: PAGE_HEIGHT,', '    // minHeight 被反证去掉');
+        if (broken === src) {
+          bad('反证⑬ 去掉页面 minHeight → A4 判据报红', '没找到变异点(页面样式的 minHeight 变了)');
+        } else {
+          let out = TSX.transpileModule(broken, {
+            compilerOptions: {
+              module: TSX.ModuleKind.ES2020,
+              target: TSX.ScriptTarget.ES2020,
+              jsx: TSX.JsxEmit.React,
+            },
+            fileName: 'render-pdf.tsx',
+          }).outputText;
+          out = rewriteEsm(out);
+          fs.writeFileSync(path.join(brokenDir, 'render-pdf.mjs'), out);
+          fs.copyFileSync(path.join(ESM_DIR, 'pdf-font.mjs'), path.join(brokenDir, 'pdf-font.mjs'));
+          fs.copyFileSync(
+            path.join(ESM_DIR, 'pdf-layout.mjs'),
+            path.join(brokenDir, 'pdf-layout.mjs'),
+          );
+          const bmod = await import(pathToFileURL(path.join(brokenDir, 'render-pdf.mjs')).href);
+          const bfilled = F.fillStandardDoc({ skeleton: rep.sk, formData: TEST_FORM });
+          const bbuf = await bmod.renderStandardPdf({
+            slug: rep.slug,
+            blocks: bfilled.blocks,
+            dropped: bfilled.dropped,
+          });
+          const bproxy = await getDocumentProxy(new Uint8Array(bbuf));
+          const bpg = await bproxy.getPage(1);
+          const v = bpg.view;
+          if (Math.abs(v[3] - L.PAGE_HEIGHT) > 0.6) {
+            ok('反证⑬ 去掉页面 minHeight → A4 判据报红', `第 1 页高度 ${v[3].toFixed(2)} (不是 A4)`);
+          } else {
+            bad('反证⑬ 去掉页面 minHeight → A4 判据报红', '判据没反应(恒绿守卫)');
+          }
+        }
+      }
+
+      // ---- 反证⑭: 章节标题从「表内通栏行」降级成普通两栏行 → Word 合并格判据必须报红 ----
+      {
+        const brokenBlocks = JSON.parse(JSON.stringify(repFilled.blocks));
+        let done = false;
+        for (const b of brokenBlocks) {
+          if (b.kind !== 'table') continue;
+          for (const row of b.rows) {
+            if ((row.role || 'data') === 'section') {
+              row.role = 'data';
+              row.fullWidth = false;
+              done = true;
+              break;
+            }
+          }
+          if (done) break;
+        }
+        if (!done) {
+          bad('反证⑭ 章节标题降级成两栏行 → 判据报红', '找不到可降级的章节标题行');
+        } else {
+          const docxBuf = await D.renderStandardDocx({
+            slug: rep.slug,
+            blocks: brokenBlocks,
+            dropped: repFilled.dropped,
+          });
+          const zip = await JSZip.loadAsync(docxBuf);
+          const xml = await zip.file('word/document.xml').async('string');
+          const cells = xml.match(/<w:tc[ >][\s\S]*?<\/w:tc>/g) || [];
+          const merged = cells.filter((c) => /<w:gridSpan w:val="2"/.test(c));
+          const titles = rep.sk.sections.map((s) => s.title).filter(Boolean);
+          const notMerged = titles.filter((t) => !merged.some((c) => c.includes(t)));
+          if (notMerged.length > 0) {
+            ok('反证⑭ 章节标题降级成两栏行 → 判据报红', `${notMerged.length} 个标题掉出合并格`);
+          } else {
+            bad('反证⑭ 章节标题降级成两栏行 → 判据报红', '判据没反应(恒绿守卫)');
+          }
         }
       }
     }
