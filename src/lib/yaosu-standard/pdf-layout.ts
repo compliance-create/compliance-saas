@@ -543,8 +543,15 @@ export function packAtoms(
         cur.pop();
         curW -= prevW;
         endLine();
-        cur.push(prev);
-        curW = prevW;
+        // ⚠⚠⚠ **这里绝不能把 prev 再 push 回 cur**。
+        //   下面 i-- 会让 prev **重新走一遍**上面的装箱逻辑(i-- → continue →
+        //   循环体开头再读 atoms[i] = prev → textW <= avail → cur.push(prev))。
+        //   如果这里已经 push 过一次, prev 就会被 push **两次** ——
+        //   成稿里就会渲染出「其他其他方式」这种**重复文字**
+        //   (2026-12-06 实测: 事实与理由第 4 行「以现金□ 转账□ 票据□（写明票据类型）□其他    方式」,
+        //    PDF 文本层里「其他」出现两次; 同一份成稿的 Word 通道是正常的
+        //    —— 因为 Word 通道不走 packAtoms)。
+        //   → 只 pop + 换行 + i-- , 让 prev 在新行里**被排一次**。
         i--; // 前一个片段重新走一遍上面的逻辑(它现在放得下)
         continue;
       }

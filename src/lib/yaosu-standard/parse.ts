@@ -271,6 +271,95 @@ export function splitLineFragments(line: string): LineFragment[] {
  * ⚠ 选项文字**保留在 literal 里**, 不摘走 —— 摘走框就成了空框,
  *   用户看不到「男」「女」, 等于把范例里的选项文字丢了。
  */
+/**
+ * 是不是**汉字**。
+ *
+ * ⚠ 用来识别「排版空格」(换行痕迹) —— 见 collapseLayoutSpace 的说明。
+ */
+function isHanChar(ch: string): boolean {
+  if (!ch) return false;
+  return /[\u4e00-\u9fff\u3400-\u4dbf]/.test(ch);
+}
+
+/**
+ * 是不是**全角标点/全角符号**(（），。、；：？！ 等)。
+ */
+function isFullWidthPunct(ch: string): boolean {
+  if (!ch) return false;
+  return /[\u3000-\u303f\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]/.test(ch);
+}
+
+/**
+ * 一段**短空格串**是不是「排版空格」(官方 docx 里的换行痕迹), 该不该吃掉。
+ *
+ * ⚠⚠ **为什么必须吃掉**(2026-12-06 官方 PDF 像素/坐标实测):
+ *   官方填写实例《王越要素式诉状》第 4 页的左栏标题是
+ *     「价款支付及标的物交付情况」「合同约定的违约金（定金）」「买卖合同标的物有无质量争议」
+ *   —— **一个空格都没有**。
+ *   而我们的范例外壳(从官方 docx 提取)在同一处是
+ *     「8. 价款支付及标的物交 付情况」「7. 合同约定的违约金 （定金）」「11. 买卖合同标的物有 无质量争议」
+ *   —— 空格标在**原来的换行位置**上(「交 付」= 原来「交」和「付」分了两行)。
+ *   不去掉 → 成稿里满屏都是「合 同 的 签 订 情 况」这种字距,
+ *   跟官方一眼就看得出来不一样。
+ *
+ * ⚠ **判据收紧到「两个汉字之间」**:
+ *   · 空格串 ≥ MIN_BLANK_RUN → 是**填空位**, 绝对不能碰(碰了就少一个可填的档);
+ *   · 空格串两侧只要有一边是数字/字母/半角符号 → **保留**
+ *     (例「填写第 1 项」「本表 word 电子版」「% / 日」—— 这些空格是有意义的分隔);
+ *   · 例外保留: 「男□    女□」「了解□    不了解□」这种**框与框之间**的排版间距
+ *     —— 两侧都不是汉字(是「□」), 所以天然不会被吃掉 ✓。
+ *
+ * @param prev 前一个字符
+ * @param next 后一个字符
+ */
+function isLayoutSpaceBetweenCjk(prev: string, next: string): boolean {
+  if (!isHanChar(prev) && !isFullWidthPunct(prev)) return false;
+  if (!isHanChar(next) && !isFullWidthPunct(next)) return false;
+  // ⚠ 至少有一边是**真汉字**才算换行痕迹:
+  //   「）（」这种纯标点挨在一起, 空格可能是作者故意留的。
+  return isHanChar(prev) || isHanChar(next);
+}
+
+/**
+ * 把一段**纯文本**里的排版空格吃掉(说明段 / 章节引言 / 落款这类不走 token 的文字)。
+ *
+ * ⚠⚠ 为什么 token 化之外还要单独做一遍:
+ *   `tokenizeContent` 只处理**栏位里的文字**;
+ *   而「说明：」那一段、章节引言、落款在骨架里是**整行字符串** ——
+ *   官方范例里它们同样带着换行痕迹
+ *   (例「对于本 表中勾选项」「依法 追究责任。」),
+ *   不处理的话成稿里照样是「本 表」「例 如」这种字距,
+ *   跟官方第 1 页的说明段对不上(实测: 守卫扫出 311 处)。
+ *
+ * ⚠ 规则与 token 化完全一致(见 isLayoutSpaceBetweenCjk):
+ *   只吃「短空格串 + 两侧都是汉字/全角标点 + 至少一边是汉字」;
+ *   填空位(长空格串)与数字/字母旁边的空格一律保留。
+ */
+export function collapseLayoutSpaces(text: string): string {
+  const chars = Array.from(String(text ?? ''));
+  let out = '';
+  let i = 0;
+  while (i < chars.length) {
+    const ch = chars[i];
+    if (ch !== ' ' && ch !== '\u3000') {
+      out += ch;
+      i++;
+      continue;
+    }
+    let n = 0;
+    while (i + n < chars.length && (chars[i + n] === ' ' || chars[i + n] === '\u3000')) n++;
+    const prev = out.length ? Array.from(out).pop() || '' : '';
+    const next = i + n < chars.length ? chars[i + n] : '';
+    if (n < MIN_BLANK_RUN && isLayoutSpaceBetweenCjk(prev, next)) {
+      // 排版空格 → 吃掉
+    } else {
+      out += ' '.repeat(n);
+    }
+    i += n;
+  }
+  return out;
+}
+
 export function tokenizeContent(content: string, idPrefix: string): LineToken[] {
   const tokens: LineToken[] = [];
   const chars = Array.from(content);
@@ -294,15 +383,24 @@ export function tokenizeContent(content: string, idPrefix: string): LineToken[] 
     }
 
     if (ch === ' ' || ch === '\u3000') {
+      const runStart = i;
       let n = 0;
       while (i < chars.length && (chars[i] === ' ' || chars[i] === '\u3000')) {
         n++;
         i++;
       }
       i--;
+      const prevCh = runStart > 0 ? chars[runStart - 1] : '';
+      const nextCh = i + 1 < chars.length ? chars[i + 1] : '';
       if (n >= MIN_BLANK_RUN) {
         flush();
         tokens.push({ kind: 'blank', id: `${idPrefix}#k${seq++}`, hint: '' });
+      } else if (isLayoutSpaceBetweenCjk(prevCh, nextCh)) {
+        // ⚠ 排版空格(官方 docx 的换行痕迹) → **直接吃掉**, 不进 token 流。
+        //   官方填写实例里这些位置是连续的(「价款支付及标的物交付情况」),
+        //   留着空格就永远对不上官方。
+        // ⚠ 只在「短空格串 + 两侧都是汉字/全角标点」时吃;
+        //   填空位(≥ MIN_BLANK_RUN)与数字/字母旁边的空格一律保留。
       } else {
         buf += ' '.repeat(n);
       }
@@ -687,7 +785,7 @@ export function parseStandardSkeleton(slug: string, sourceText: string): Standar
       const sec = matchSectionTitle(line);
       const role = matchPartyRoleLine(line);
       if (!sec && !role && !isStructuralTitle(line)) {
-        notice.push(line);
+        notice.push(collapseLayoutSpaces(line));
         continue;
       }
       inNotice = false;
@@ -706,12 +804,54 @@ export function parseStandardSkeleton(slug: string, sourceText: string): Standar
       hasSignature = true;
       // ⚠ 落款是范例里的一整行文字, 必须**原文留存**,
       //   否则这一行既不渲染也不核对 → 成稿缺落款, 且被判成丢内容。
-      signLines.push(line.trim());
+      //   ⚠ 但排版空格(官方 docx 的换行痕迹)要吃掉 —— 官方第 5 页是
+      //   「具状人（签字、盖章）：」「日期：」, 中间没有换行留下的空格。
+      signLines.push(collapseLayoutSpaces(line.trim()));
       closeGroup();
       continue;
     }
     if (/^日期[:：]/.test(line)) {
-      signLines.push(line.trim());
+      signLines.push(collapseLayoutSpaces(line.trim()));
+      continue;
+    }
+
+    // ---- 「对纠纷解决方式的意愿」章节: 专用版式 ----
+    // ⚠⚠⚠ **这一章的左右栏归属和其它章节是相反的**(2026-12-06 官方 PDF 坐标实测):
+    //
+    //   官方填写实例《王越要素式诉状》**第 5 页**实测(反读 PDF 文本项坐标):
+    //     x=90.0  (左栏): 「是否了解调解作为非诉讼纠纷」/「是否了解先行调解解决纠纷的」「好处」/「是否考虑先行调解」
+    //     x=218.3 (右栏): 「☑了解 □不了解」/「1.」「立案后选择先行调解的…」…「☑了解 □不了解」/「□是 ☑否」「□暂不确定…」
+    //   → 「1.~5.」那五段**长段落是右栏内容**, 左栏放的是**短标签**。
+    //
+    //   而通用规则是「N. 开头 = 编号项 = 左栏标题」(诉讼请求/管辖/事实理由三章都这样),
+    //   在这一章**是反的** —— 通用规则会把长段落塞进左栏, 标签反而掉到右栏/通栏。
+    //
+    // ⚠ 判据(结构固定, 63 套里只有 5 种行序形状, 全部同构):
+    //   · 含「□」或以「N. 」开头的行 → **右栏内容**;
+    //   · 其余行 → **左栏标签**(新开一组)。
+    //   例外: 「注释：」开头(海事类范例在落款之后的注释)与落款之后的行 → 走通用逻辑。
+    if (
+      currentSection &&
+      currentSection.key === 'mediation' &&
+      !hasSignature &&
+      !/^注释/.test(line.trim())
+    ) {
+      const isMedContent = line.includes('□') || NUMBERED_RE.test(line);
+      if (isMedContent) {
+        // ---- 右栏内容行 ----
+        if (!currentGroup) {
+          currentGroup = { title: '', titleTokens: [], lines: [] };
+        }
+        currentGroup.lines.push(parseLineToFields(line, `${lineId}g`, true));
+      } else {
+        // ---- 左栏标签行: 新开一组 ----
+        closeGroup();
+        currentGroup = {
+          title: collapseLayoutSpaces(line),
+          titleTokens: tokenizeContent(line, `${lineId}gt`),
+          lines: [],
+        };
+      }
       continue;
     }
 
@@ -761,7 +901,7 @@ export function parseStandardSkeleton(slug: string, sourceText: string): Standar
         closeParty();
         openSection('other', roleHit.role);
         // ⚠ 同上: 章节标题与组标题相同, 去重交给渲染层。
-        currentGroup = { title: roleHit.role, titleTokens: tokenizeContent(roleHit.role, `${lineId}gt`), lines: [] };
+        currentGroup = { title: collapseLayoutSpaces(roleHit.role), titleTokens: tokenizeContent(roleHit.role, `${lineId}gt`), lines: [] };
         i += consumed;
         continue;
       }
@@ -780,7 +920,7 @@ export function parseStandardSkeleton(slug: string, sourceText: string): Standar
       if (!currentSection) openSection('other', '');
       currentGroup = {
         no: num[1],
-        title: num[2].trim(),
+        title: collapseLayoutSpaces(num[2].trim()),
         // ⚠ 标题逐字 token 化 —— 「1. □确认不履行法定职责行为违法」里的框是内容
         titleTokens: tokenizeContent(num[2].trim(), `${lineId}gt`),
         lines: [],
@@ -801,11 +941,17 @@ export function parseStandardSkeleton(slug: string, sourceText: string): Standar
     if (!currentGroup && isStructuralTitle(line) && !looksLikePartyContinuation(line) && !looksLikeSectionIntro(line)) {
       closeGroup();
       closeParty();
-      openSection('other', line);
+      // ⚠ 章节标题是**原文这一行**, 排版空格(官方 docx 的换行痕迹)要吃掉
+      //   (例 ip-1 的「一审裁 判结果」在官方第 3 页是连续的「一审裁判结果」)。
+      openSection('other', collapseLayoutSpaces(line));
       // ⚠ 组标题与章节标题相同 —— 这是**结构标题开新章节**的必然结果。
       //   渲染层负责去重(见 fill.ts 的「同标题不重复输出」规则),
       //   骨架里两份都要留: 章节标题是结构, 组标题是这一行的原文归属。
-      currentGroup = { title: line, titleTokens: tokenizeContent(line, `${lineId}gt`), lines: [] };
+      currentGroup = {
+        title: collapseLayoutSpaces(line),
+        titleTokens: tokenizeContent(line, `${lineId}gt`),
+        lines: [],
+      };
       continue;
     }
 
@@ -894,7 +1040,7 @@ export function parseStandardSkeleton(slug: string, sourceText: string): Standar
       // ⚠ 「章节引言」可以跨好几行(见 looksLikeSectionIntro),
       //   所以这里要放行「以（开头 / 以）结尾」的行, 不能只看长度。
       if (!line.includes('□') && (line.length <= 60 || looksLikeSectionIntro(line)) && currentSection) {
-        currentSection.intro.push(line.trim());
+        currentSection.intro.push(collapseLayoutSpaces(line.trim()));
         continue;
       }
       currentGroup = { title: '', titleTokens: [], lines: [] };

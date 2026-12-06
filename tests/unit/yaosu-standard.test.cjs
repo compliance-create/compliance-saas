@@ -1105,6 +1105,86 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
     return lost;
   }
 
+  /**
+   * PDF 文本层相对成稿**多了多少有效字符**(重复)。
+   * ⚠ 第三十三版新增: 「不丢字」只查少了, 查不出**多出来的** ——
+   *   而 packAtoms 的「短片段同行」分支曾经会把上一个片段**打印两遍**
+   *   (2026-12-06 实测: PDF 里出现「其他其他方式」, 同一份成稿的 Word 通道正常)。
+   *   → PDF 里每个有效字符的出现次数**不得超过**成稿里的次数。
+   */
+  function countDupChars(filled, pages) {
+    const pdfText = pages
+      .map((p) => p.map((it) => String(it.str || '')).join(''))
+      .join('');
+    const want = keyCharCounts(F.blocksToText(filled.blocks));
+    const got = keyCharCounts(pdfText);
+    let dup = 0;
+    for (const [ch, n] of got) {
+      const limit = want.get(ch) || 0;
+      if (n > limit) dup += n - limit;
+    }
+    return dup;
+  }
+
+  /**
+   * 一个文本项里有没有「汉字 + 空格 + 汉字」。
+   * ⚠⚠ 判据: 官方填写实例的 PDF 里**一个这样的空格都没有**
+   *   (官方第 4 页: 「价款支付及标的物交付情况」「合同约定的违约金（定金）」)，
+   *   而我们的范例外壳(从官方 docx 提取)在换行处留了空格
+   *   (「价款支付及标的物交 付情况」「合同约定的违约金 （定金）」) —— 那是**排版痕迹**。
+   * ⚠ 只在**同一个文本项内部**判: 不同项之间的空格是排版间距
+   *   (例「其他」与「    方式」是两个文本项), 不算痕迹。
+   */
+  function hasLayoutSpace(str) {
+    return /[\u4e00-\u9fff][ \u3000]+[\u4e00-\u9fff]/.test(String(str || ''));
+  }
+
+  /**
+   * 一份骨架里有多少处「汉字 + 空格 + 汉字」的排版痕迹。
+   * ⚠⚠ **判据落在 token 层, 不落在 PDF 文本层** ——
+   *   PDF 文本层里**勾选框是矢量**(没有文字), 于是
+   *   「否□    主张返还房屋：」在 PDF 里读成「否 主张返还房屋：」→
+   *   框后面那个**合法**的排版间距会被误判成痕迹(实测误报 35 处)。
+   *   → 判据必须落在**渲染的输入**(token 流)上, 才分得清
+   *     「框后面的合法间距」与「两个汉字之间的换行痕迹」。
+   */
+  function countLayoutSpacesInSkeleton(sk) {
+    let hits = 0;
+    const scanText = (t) => {
+      if (t && hasLayoutSpace(t)) hits++;
+    };
+    const scanTokens = (tokens) => {
+      for (const tk of tokens || []) {
+        if (tk.kind === 'literal') scanText(tk.text);
+      }
+    };
+    for (const n of sk.notice || []) scanText(n);
+    for (const n of sk.signLines || []) scanText(n);
+    for (const p of sk.parties || []) {
+      scanText(p.role);
+      scanText(p.subType);
+      for (const n of p.subTypeLines || []) scanText(n);
+      for (const l of p.lines || []) {
+        for (const f of l.fields || []) scanTokens(f.tokens);
+      }
+    }
+    for (const s of sk.sections || []) {
+      scanText(s.title);
+      for (const n of s.intro || []) scanText(n);
+      for (const g of s.groups || []) {
+        // ⚠⚠ **不扫 group.title 这个原始字符串**:
+        //   它可能是「申请日期        年        月         日」这种
+        //   **带填空位的标题行** —— 那串空格是**可填的档**, 不是排版痕迹。
+        //   真正渲染出去的是 titleTokens(填空位是独立的 blank token) → 扫它 ✓。
+        scanTokens(g.titleTokens);
+        for (const l of g.lines || []) {
+          for (const f of l.fields || []) scanTokens(f.tokens);
+        }
+      }
+    }
+    return hits;
+  }
+
   // ---- 把 PDF 渲染器编译成 ESM 动态 import ----
   // ⚠ @react-pdf/renderer v4 是 ESM only, CommonJS require 不行;
   //   编译产物必须落在仓库的 node_modules/.cache 下, 裸模块名才解析得到。
@@ -1169,6 +1249,8 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
     let lostTotal = 0;
     let a4Total = 0;
     let notA4 = 0;
+    let dupTotal = 0;
+    const dupSamples = [];
     const samples = [];
     for (const { slug, sk } of skeletons) {
       const filled = F.fillStandardDoc({ skeleton: sk, formData: TEST_FORM });
@@ -1208,6 +1290,11 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
       // ④ 不丢字: PDF 文本层的有效字符必须覆盖成稿的全部有效字符
       const lost = countLostChars(filled, pages);
       lostTotal += lost;
+
+      // ⑤ 第三十三版: 不许重复字
+      const dup = countDupChars(filled, pages);
+      dupTotal += dup;
+      if (dup > 0 && dupSamples.length < 5) dupSamples.push(`${slug}: 重复 ${dup} 个`);
 
       if (
         (g.over.length || g.cross.length || g.overlap.length || g.spill.length || lost) &&
@@ -1751,6 +1838,238 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
             ok('反证⑭ 章节标题降级成两栏行 → 判据报红', `${notMerged.length} 个标题掉出合并格`);
           } else {
             bad('反证⑭ 章节标题降级成两栏行 → 判据报红', '判据没反应(恒绿守卫)');
+          }
+        }
+      }
+    }
+
+    // ============================================================
+    // 13 第 33 版版式契约: 排版空格 / 调解章节栏归属 / 文本不重复
+    // ============================================================
+    section('13 第 33 版版式契约: 排版空格 / 调解章节栏归属 / 文本不重复');
+    {
+      const DIVIDER_X = L.DIVIDER_X;
+      const LEFT_X = L.PAGE_MARGIN_X + L.TABLE_BORDER_WIDTH + L.CELL_PADDING;
+      /** 代表性范例(反证⑮ 要用) */
+      const rep = skeletons[0];
+
+      // ---- ① PDF 文本层不许出现重复字(63 套全量) ----
+      // ⚠ 这条是 packAtoms「短片段同行」分支的守卫:
+      //   那个分支曾经把上一个片段 push 两次 → PDF 里出现「其他其他方式」。
+      if (dupTotal === 0) ok('PDF 文本层没有重复字', `63 套全量, 重复 ${dupTotal} 个`);
+      else bad('PDF 文本层没有重复字', `重复 ${dupTotal} 个 ${dupSamples.join(' | ')}`);
+
+      // ---- ② 成稿里不许有「汉字 + 空格 + 汉字」的排版痕迹 ----
+      // ⚠ 官方填写实例第 4 页: 「价款支付及标的物交付情况」「合同约定的违约金（定金）」
+      //   —— 一个空格都没有; 我们的源文本在换行处留了空格(「交 付」), 那是痕迹。
+      {
+        let hits = 0;
+        const detail = [];
+        for (const { slug, sk } of skeletons) {
+          const n = countLayoutSpacesInSkeleton(sk);
+          if (n > 0) {
+            hits += n;
+            if (detail.length < 5) detail.push(`${slug}: ${n} 处`);
+          }
+        }
+        if (hits === 0) {
+          ok('成稿里没有「汉字+空格+汉字」的排版痕迹', `63 套全量, 痕迹 ${hits} 处`);
+        } else {
+          bad('成稿里没有「汉字+空格+汉字」的排版痕迹', `痕迹 ${hits} 处 ${detail.join(' | ')}`);
+        }
+      }
+
+      // ---- ③ 「对纠纷解决方式的意愿」章节: 标签在左栏, 1..N 段落与勾选项在右栏 ----
+      // ⚠⚠ 官方填写实例《王越要素式诉状》**第 5 页**实测(反读 PDF 文本项坐标):
+      //   x=90.0  (左栏): 「是否了解调解作为非诉讼纠纷」/「是否了解先行调解解决纠纷的」「好处」/「是否考虑先行调解」
+      //   x=218.3 (右栏): 「1.」「立案后选择先行调解的…」…「☑了解 □不了解」/「□是 ☑否」
+      //   → 这一章的左右栏归属和其它章节**相反**: 通用规则(「N. 开头 = 左栏标题」)在这里是反的。
+      {
+        const medSkeletons = skeletons.filter((s) =>
+          s.sk.sections.some((sec) => sec.key === 'mediation'),
+        );
+        let medBad = 0;
+        const medDetail = [];
+        let medRightChecked = 0;
+        let medLeftChecked = 0;
+        for (const { slug, sk } of medSkeletons) {
+          const filled = F.fillStandardDoc({ skeleton: sk, formData: TEST_FORM });
+          const buf = await renderStandardPdf({
+            slug,
+            blocks: filled.blocks,
+            dropped: filled.dropped,
+          });
+          const res = await extractTextItems(new Uint8Array(buf));
+          for (const items of res.items || []) {
+            for (const it of items) {
+              const str = String(it.str || '');
+              if (!str.trim()) continue;
+              const x = Number(it.x);
+              // · 左栏标签
+              if (/^(是否了解|是否考虑)/.test(str)) {
+                medLeftChecked++;
+                if (Math.abs(x - LEFT_X) > 1.2) {
+                  medBad++;
+                  if (medDetail.length < 5) {
+                    medDetail.push(`${slug}: 「${str.slice(0, 14)}」x=${x.toFixed(1)}(应≈${LEFT_X.toFixed(1)})`);
+                  }
+                }
+              }
+              // · 右栏的编号段落(这一章的内容都带「调解」二字)
+              if (/^\d\.\s/.test(str) && str.includes('调解')) {
+                medRightChecked++;
+                if (x < DIVIDER_X - 1.2) {
+                  medBad++;
+                  if (medDetail.length < 5) {
+                    medDetail.push(`${slug}: 「${str.slice(0, 14)}」x=${x.toFixed(1)}(应≥${DIVIDER_X.toFixed(1)})`);
+                  }
+                }
+              }
+            }
+          }
+        }
+        if (medBad === 0) {
+          ok('调解章节: 标签在左栏、1..N 段落与勾选项在右栏(官方第 5 页同构)', `核了 ${medSkeletons.length} 套, 左栏 ${medLeftChecked} 处 / 右栏 ${medRightChecked} 处`);
+        } else {
+          bad('调解章节: 标签在左栏、1..N 段落与勾选项在右栏(官方第 5 页同构)', `${medBad} 处不对 ${medDetail.join(' | ')}`);
+        }
+
+        // ---- 反证⑯: 把调解章节的编号段落挪回左栏 → 判据必须报红 ----
+        // ⚠ 变异走**成稿层**(改回填结果再真渲染), 证明这条判据盯的是
+        //   PDF 里客户真正看到的左右栏位置, 不是我们自己的某个函数。
+        {
+          const med = medSkeletons.find((s) =>
+            s.sk.sections.some((sec) => sec.key === 'mediation'),
+          );
+          const blocks = JSON.parse(JSON.stringify(F.fillStandardDoc({ skeleton: med.sk, formData: TEST_FORM }).blocks));
+          let swapped = false;
+          for (const b of blocks) {
+            if (b.kind !== 'table') continue;
+            for (const row of b.rows) {
+              const leftTxt = row.leftTokens
+                ? F.renderTokensToText(row.leftTokens)
+                : String(row.left || '');
+              if (!/^是否了解先行调解/.test(leftTxt)) continue;
+              // 把右栏的第一行(编号段落)塞进左栏, 左栏标签挪到右栏 → 与官方相反
+              const firstLine = row.lines[0];
+              const para = firstLine.tokens
+                .map((t) => (t.kind === 'text' ? t.text : ''))
+                .join('');
+              row.left = para;
+              row.leftTokens = undefined;
+              row.lines = [{ tokens: [{ kind: 'text', text: leftTxt }] }];
+              swapped = true;
+              break;
+            }
+            if (swapped) break;
+          }
+          if (!swapped) {
+            bad('反证⑯ 调解章节左右栏对调 → 判据报红', '找不到可对调的调解行');
+          } else {
+            const buf = await renderStandardPdf({
+              slug: med.slug,
+              blocks,
+              dropped: [],
+            });
+            const res = await extractTextItems(new Uint8Array(buf));
+            let flagged = 0;
+            for (const items of res.items || []) {
+              for (const it of items) {
+                const str = String(it.str || '');
+                if (!str.trim()) continue;
+                const x = Number(it.x);
+                if (/^\d\.\s/.test(str) && str.includes('调解') && x < DIVIDER_X - 1.2) flagged++;
+                if (/^(是否了解|是否考虑)/.test(str) && Math.abs(x - LEFT_X) > 1.2) flagged++;
+              }
+            }
+            if (flagged > 0) {
+              ok('反证⑯ 调解章节左右栏对调 → 判据报红', `报出 ${flagged} 处栏位不对`);
+            } else {
+              bad('反证⑯ 调解章节左右栏对调 → 判据报红', '判据没反应(恒绿守卫)');
+            }
+          }
+        }
+      }
+
+      // ---- 反证⑮: 把 packAtoms 的重复片段改回来 → 「不重复字」判据必须报红 ----
+      // ⚠ 变异点唯一: 「短片段同行」分支里那两行(它曾经把上一个片段 push 两次)。
+      {
+        const brokenDir = path.join(ESM_DIR, 'broken6');
+        fs.mkdirSync(brokenDir, { recursive: true });
+        const src = fs.readFileSync(path.join(ROOT, REL.layout), 'utf8');
+        const broken = src.replace(
+          '        //   → 只 pop + 换行 + i-- , 让 prev 在新行里**被排一次**。\n        i--;',
+          '        //   → 反证⑮: 把重复的 push 改回来\n        cur.push(prev);\n        curW = prevW;\n        i--;',
+        );
+        if (broken === src) {
+          bad('反证⑮ 恢复 packAtoms 的重复片段 → 判据报红', '没找到变异点(keep 分支的 push 被改了)');
+        } else {
+          let out = TSX.transpileModule(broken, {
+            compilerOptions: {
+              module: TSX.ModuleKind.ES2020,
+              target: TSX.ScriptTarget.ES2020,
+              jsx: TSX.JsxEmit.React,
+            },
+            fileName: 'pdf-layout.ts',
+          }).outputText;
+          fs.writeFileSync(path.join(brokenDir, 'pdf-layout.mjs'), out);
+          fs.copyFileSync(path.join(ESM_DIR, 'pdf-font.mjs'), path.join(brokenDir, 'pdf-font.mjs'));
+          fs.copyFileSync(path.join(ESM_DIR, 'render-pdf.mjs'), path.join(brokenDir, 'render-pdf.mjs'));
+          const bmod = await import(
+            pathToFileURL(path.join(brokenDir, 'render-pdf.mjs')).href + '?b=' + Date.now()
+          );
+          const bfilled = F.fillStandardDoc({ skeleton: rep.sk, formData: TEST_FORM });
+          const bbuf = await bmod.renderStandardPdf({
+            slug: rep.slug,
+            blocks: bfilled.blocks,
+            dropped: bfilled.dropped,
+          });
+          const bres = await extractTextItems(new Uint8Array(bbuf));
+          const bdup = countDupChars(bfilled, bres.items || []);
+          if (bdup > 0) {
+            ok('反证⑮ 恢复 packAtoms 的重复片段 → 判据报红', `重复 ${bdup} 个字`);
+          } else {
+            bad('反证⑮ 恢复 packAtoms 的重复片段 → 判据报红', '判据没反应(恒绿守卫)');
+          }
+        }
+      }
+
+      // ---- 反证⑰: 关掉「排版空格」的压缩 → 「没有排版痕迹」判据必须报红 ----
+      // ⚠ 变异走**解析层**: 把 parse.ts 整份复制到临时目录再改,
+      //   用同一个 loadTs 真跑一遍(不能只改我们自己的判据函数)。
+      {
+        const mutDir = path.join(ESM_DIR, 'mut-parse');
+        fs.mkdirSync(mutDir, { recursive: true });
+        const srcDir = path.join(ROOT, 'src', 'lib', 'yaosu-standard');
+        for (const f of fs.readdirSync(srcDir)) {
+          if (!f.endsWith('.ts')) continue;
+          fs.copyFileSync(path.join(srcDir, f), path.join(mutDir, f));
+        }
+        const mutPath = path.join(mutDir, 'parse.ts');
+        const src = fs.readFileSync(mutPath, 'utf8');
+        // ⚠ 变异点有**两处**: token 化那一条 + 纯文本那一条(说明段/引言/落款)
+        const broken1 = src.replace(
+          '      } else if (isLayoutSpaceBetweenCjk(prevCh, nextCh)) {',
+          '      } else if (false && isLayoutSpaceBetweenCjk(prevCh, nextCh)) {',
+        );
+        const broken = broken1.replace(
+          '    if (n < MIN_BLANK_RUN && isLayoutSpaceBetweenCjk(prev, next)) {',
+          '    if (false && n < MIN_BLANK_RUN && isLayoutSpaceBetweenCjk(prev, next)) {',
+        );
+        if (broken === src || broken1 === src) {
+          bad('反证⑰ 关掉排版空格压缩 → 判据报红', '没找到变异点(排版空格的压缩分支改了)');
+        } else {
+          fs.writeFileSync(mutPath, broken);
+          const MP = loadTs(ROOT, path.relative(ROOT, mutPath));
+          let hits = 0;
+          for (const t of srcArr) {
+            const sk2 = MP.parseStandardSkeleton(t.slug, t.sourceText);
+            hits += countLayoutSpacesInSkeleton(sk2);
+          }
+          if (hits > 0) {
+            ok('反证⑰ 关掉排版空格压缩 → 判据报红', `报出 ${hits} 处排版痕迹`);
+          } else {
+            bad('反证⑰ 关掉排版空格压缩 → 判据报红', '判据没反应(恒绿守卫)');
           }
         }
       }
