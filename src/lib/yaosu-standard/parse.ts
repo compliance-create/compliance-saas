@@ -760,6 +760,7 @@ export function parseStandardSkeleton(slug: string, sourceText: string): Standar
         closeGroup();
         closeParty();
         openSection('other', roleHit.role);
+        // ⚠ 同上: 章节标题与组标题相同, 去重交给渲染层。
         currentGroup = { title: roleHit.role, titleTokens: tokenizeContent(roleHit.role, `${lineId}gt`), lines: [] };
         i += consumed;
         continue;
@@ -801,6 +802,9 @@ export function parseStandardSkeleton(slug: string, sourceText: string): Standar
       closeGroup();
       closeParty();
       openSection('other', line);
+      // ⚠ 组标题与章节标题相同 —— 这是**结构标题开新章节**的必然结果。
+      //   渲染层负责去重(见 fill.ts 的「同标题不重复输出」规则),
+      //   骨架里两份都要留: 章节标题是结构, 组标题是这一行的原文归属。
       currentGroup = { title: line, titleTokens: tokenizeContent(line, `${lineId}gt`), lines: [] };
       continue;
     }

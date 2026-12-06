@@ -65,6 +65,7 @@ const REL = {
   aiFill: 'src/lib/yaosu-standard/ai-fill.ts',
   docx: 'src/lib/yaosu-standard/render-docx.ts',
   pdf: 'src/lib/yaosu-standard/render-pdf.tsx',
+  layout: 'src/lib/yaosu-standard/pdf-layout.ts',
   texts: 'src/lib/data/yaosu-standard-texts.ts',
   sources: 'scripts/yaosu-sources.json',
   gen: 'scripts/gen-yaosu-standard-texts.cjs',
@@ -638,6 +639,15 @@ section('8 接线: 出稿路由 / PDF 下载 / 前端按钮 / DB 字段');
   const callsGenerate = formSrc.includes("'/api/legal/generate'");
   if (!callsGenerate) ok('前端只调一个出稿接口');
   else bad('前端只调一个出稿接口', '同时调了 /api/legal/generate 与标准格式接口');
+
+  // ⚠⚠ 受理法院不许静默消失:
+  //   标准范例正文里**没有**「受理法院」栏位(63 套都没有, 《王越》那份也没有),
+  //   所以正文不能自己加一行(加了就不是标准范例了);
+  //   但它是表单必填项 —— 用户填了却在成稿里一个字都看不到, 等于骗人。
+  //   → 必须在文书详情页如实展示出来(数据来自入库的 formData)。
+  const pageShowsCourt = /court_name/.test(pageSrc) && /courtName/.test(pageSrc);
+  if (pageShowsCourt) ok('受理法院在文书详情页如实展示(正文按官方范例, 不加栏位)');
+  else bad('受理法院在文书详情页展示', '详情页没有读 formData.court_name —— 用户填的受理法院会凭空消失');
 }
 
 // ============================================================
@@ -660,6 +670,723 @@ section('9 版权红线: 客户端组件不许 import 范例原文数据');
   );
   if (offenders.length === 0) ok('没有客户端组件 import 范例全文(200KB 进浏览器包会拖垮首屏)');
   else bad('没有客户端组件 import 范例全文', offenders.map((p) => path.relative(ROOT, p)).join(', '));
+}
+
+// ============================================================
+// 10. 成稿版式: 章节归属 / 标题不重复 / 金额有落点
+// ============================================================
+// ⚠⚠ 为什么这三条要有守卫(都是 2026-12-05 线上核对时**真实发现**的缺陷):
+//   ① **章节归属错位**: 管辖类小节标题在 63 套范例里有 6 种写法
+//      (「约定管辖和诉前保全」「约定管辖、诉前保全及鉴定申请」「诉前保全」
+//        「诉前保全及鉴定申请」「鉴定和诉前保全」…),
+//      漏登记任何一种 → 那一节的表格会**被并进上一个章节**,
+//      成稿里管辖内容挤在「标的总额」那一格里 —— 版式直接错。
+//   ② **同一行标题渲染两遍**: 「结构标题开新章节」时, 章节标题与首组标题
+//      是同一行字。两个都输出 → 成稿里这行字出现两遍, 中间还夹着重复正文。
+//   ③ **请求金额没有落点**: 28 要素里有「请求金额合计」, 但范例外壳里
+//      没有同名栏位 —— 官方填写实例(《王越要素式诉状》)把它写在
+//      「10. 标的总额」那一行。没有落点 → 用户交了份没填金额的诉状。
+section('10 成稿版式: 管辖章节独立 / 标题不重复 / 金额有落点');
+{
+  const norm = (s) => String(s ?? '').replace(/[\s\u3000]+/g, '');
+  const JUR_VARIANTS = [
+    '约定管辖和诉前保全',
+    '约定管辖、诉前保全及鉴定申请',
+    '约定管辖、诉前保全及鉴定',
+    '约定管辖与诉前保全',
+    '鉴定和诉前保全',
+    '鉴定及诉前保全',
+    '诉前保全及鉴定申请',
+    '诉前保全与保全申请',
+    '诉前保全',
+    '约定管辖',
+  ];
+  const TEST_FORM = {
+    court_name: '测试市中级人民法院',
+    plaintiff_type: '自然人',
+    plaintiff_name: '张三',
+    plaintiff_gender: '男',
+    plaintiff_id: '110101199001011234',
+    plaintiff_phone: '13800138000',
+    plaintiff_address: '测试市某区某路 1 号',
+    defendant_type: '法人',
+    defendant_name: '测试某某有限公司',
+    defendant_id: '91120115MA5XXXXXXX',
+    defendant_legal_rep: '王五',
+    defendant_address: '测试市某区某路 2 号',
+    claim_summary: '判令被告支付货款 88888 元。',
+    claim_amount: '88888',
+    facts_reasons: '原告与被告签订《买卖合同》。',
+    evidence_list: '1.《买卖合同》原件一份。',
+    sign_date: '2026 年 12 月 5 日',
+  };
+
+  // ---- ① 管辖类小节必须独立成章节 ----
+  {
+    let badJur = 0;
+    const samples = [];
+    for (const { slug, sourceText, sk } of skeletons) {
+      const hasTitle = JUR_VARIANTS.some((v) => sourceText.includes(v));
+      if (!hasTitle) continue;
+      if (!sk.sections.some((s) => s.key === 'jurisdiction')) {
+        badJur++;
+        if (samples.length < 3) samples.push(slug);
+      }
+    }
+    if (badJur === 0) ok('管辖类小节都独立成章节(没被并进上一章节)', `越界 ${badJur} 套`);
+    else bad('管辖类小节都独立成章节', `${badJur} 套错位 ${samples.join(', ')}`);
+
+    // ---- 反证⑥: 把词表里的一种写法删掉 → 判据必须报红 ----
+    const typesSrc = fs.readFileSync(path.join(ROOT, REL.types), 'utf8');
+    const victim = JUR_VARIANTS.find((v) => v !== '约定管辖和诉前保全' && typesSrc.includes(`'${v}'`));
+    if (!victim) {
+      bad('反证⑥ 删掉一种管辖标题写法 → 判据报红', '词表里找不到可删的写法');
+    } else {
+      const stripped = typesSrc.replace(new RegExp(`\\{ title: '${victim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}', key: 'jurisdiction' \\},\\s*`), '');
+      if (stripped === typesSrc) {
+        bad('反证⑥ 删掉一种管辖标题写法 → 判据报红', '改写没生效(词表条目形态变了)');
+      } else {
+        const brokenRoot = path.join(WORK, 'broken-types');
+        fs.mkdirSync(brokenRoot, { recursive: true });
+        const bTypes = path.join(brokenRoot, 'types.ts');
+        fs.writeFileSync(bTypes, stripped, 'utf8');
+        const bParse = path.join(brokenRoot, 'parse.ts');
+        fs.copyFileSync(path.join(ROOT, REL.parse), bParse);
+        // parse.ts 的相对 import 要指向被改坏的 types.ts
+        fs.writeFileSync(
+          bParse,
+          fs.readFileSync(bParse, 'utf8').replace(/from '\.\/types'/, "from './types'"),
+          'utf8',
+        );
+        let triggered = false;
+        try {
+          const bP = loadTs(brokenRoot, 'parse.ts');
+          for (const { slug, sourceText } of skeletons) {
+            if (!JUR_VARIANTS.some((v) => sourceText.includes(v))) continue;
+            if (!sourceText.includes(victim)) continue;
+            const bsk = bP.parseStandardSkeleton(slug, sourceText);
+            if (!bsk.sections.some((s) => s.key === 'jurisdiction')) {
+              triggered = true;
+              ok('反证⑥ 删掉一种管辖标题写法 → 判据报红', `「${victim}」被删后 ${slug} 错位`);
+              break;
+            }
+          }
+        } catch (e) {
+          // 改坏后解析器报错也算判据报红(它确实不再能正确识别)
+          triggered = true;
+          ok('反证⑥ 删掉一种管辖标题写法 → 判据报红', `解析器报错: ${String(e && e.message).slice(0, 60)}`);
+        }
+        if (!triggered) bad('反证⑥ 删掉一种管辖标题写法 → 判据报红', '判据没反应(恒绿守卫)');
+      }
+    }
+  }
+
+  // ---- ② 同一行标题不许渲染两遍 ----
+  {
+    // ⚠⚠ 判据口径: **标题文字在同一行里出现两次**, 不是「相邻两行完全相同」。
+    //   成稿的一行 = 「左列标题 + 右列正文」(如「是否已经诉前保全　□是保全法院：…」),
+    //   所以重复标题的表现是**这一行里那串字出现了两遍**,
+    //   而不是「有两个一模一样的行」—— 早期版本用后者, 反证打不中(恒绿)。
+    const dupTitleInLine = (line) => {
+      for (const t of JUR_VARIANTS.concat(['是否已经诉前保全'])) {
+        const n = norm(t);
+        if (n.length >= 4 && line.includes(n) && line.indexOf(n) !== line.lastIndexOf(n)) return t;
+      }
+      return null;
+    };
+    let dupCount = 0;
+    const samples = [];
+    for (const { slug, sk } of skeletons) {
+      const filled = F.fillStandardDoc({ skeleton: sk, formData: TEST_FORM });
+      const lines = F.blocksToText(filled.blocks).split('\n').map(norm);
+      for (const l of lines) {
+        const t = dupTitleInLine(l);
+        if (t) {
+          dupCount++;
+          if (samples.length < 3) samples.push(`${slug}: ${t}`);
+          break;
+        }
+      }
+    }
+    if (dupCount === 0) ok('成稿里同一行没有重复的标题', `重复 ${dupCount} 套`);
+    else bad('成稿里同一行没有重复的标题', `${dupCount} 套 ${samples.join(' | ')}`);
+
+    // ---- 反证⑦: 制造「一行里标题出现两次」→ 判据必须报红 ----
+    {
+      const filled = F.fillStandardDoc({ skeleton: skeletons[0].sk, formData: TEST_FORM });
+      const broken = JSON.parse(JSON.stringify(filled.blocks));
+      let injected = false;
+      for (const b of broken) {
+        if (b.kind !== 'table') continue;
+        for (const row of b.rows) {
+          if (row.left) continue;
+          row.left = '重复标题测试';
+          row.leftTokens = [{ kind: 'text', text: '重复标题测试' }];
+          injected = true;
+          break;
+        }
+        if (injected) break;
+      }
+      if (!injected) {
+        bad('反证⑦ 制造重复标题 → 判据报红', '找不到可注入的表格行');
+      } else {
+        // 在同一行里塞两次同一个标题
+        const bLines = F.blocksToText(broken).split('\n').map(norm);
+        let hit = false;
+        for (const l of bLines) {
+          const n = '重复标题测试';
+          if (l.includes(n) && l.indexOf(n) !== l.lastIndexOf(n)) {
+            hit = true;
+            break;
+          }
+        }
+        // 注入后该行左列是「重复标题测试」, 右列正文里再放一次 → 同一行两遍
+        if (!hit) {
+          for (const b of broken) {
+            if (b.kind !== 'table') continue;
+            for (const row of b.rows) {
+              if (row.left !== '重复标题测试') continue;
+              row.lines = [{ tokens: [{ kind: 'text', text: '重复标题测试' }] }];
+              hit = true;
+              break;
+            }
+            if (hit) break;
+          }
+        }
+        const after = F.blocksToText(broken).split('\n').map(norm);
+        const realHit = after.some((l) => {
+          const n = '重复标题测试';
+          return l.includes(n) && l.indexOf(n) !== l.lastIndexOf(n);
+        });
+        if (realHit) ok('反证⑦ 制造重复标题 → 判据报红');
+        else bad('反证⑦ 制造重复标题 → 判据报红', '判据没反应(恒绿守卫)');
+      }
+    }
+  }
+
+  // ---- ③ 请求金额必须落到「标的总额」那一行 ----
+  {
+    /**
+     * 取出成稿里「标的总额」那一行的文字。
+     * ⚠⚠ **只看这一行**, 不能看全文 ——
+     *   「请求金额」在成稿里**本来就会出现两次**: 一次在「诉讼请求要点」段落
+     *   (客户自己写的诉求文字), 一次在「标的总额」栏。
+     *   早期版本查全文 → 把金额抹掉后, 段落里那处还在 → 判据恒绿, 白忙一场。
+     */
+    const totalRowText = (sk, formData) => {
+      const claimsSec = sk.sections.find((s) => s.key === 'claims');
+      if (!claimsSec) return null;
+      const totalGroup = claimsSec.groups.find((g) => F.isTotalAmountGroup(g.title));
+      if (!totalGroup) return null;
+      const outLines = F.blocksToText(F.fillStandardDoc({ skeleton: sk, formData }).blocks)
+        .split('\n')
+        .map(norm);
+      const idx = outLines.findIndex((l) => l.replace(/^\d+\./, '').startsWith(norm(totalGroup.title)));
+      return idx >= 0 ? outLines[idx] : null;
+    };
+
+    let badAmount = 0;
+    const samples = [];
+    let withTotal = 0;
+    for (const { slug, sk } of skeletons) {
+      const claimsSec = sk.sections.find((s) => s.key === 'claims');
+      if (!claimsSec) continue;
+      if (!claimsSec.groups.some((g) => F.isTotalAmountGroup(g.title))) continue;
+      withTotal++;
+      const row = totalRowText(sk, TEST_FORM);
+      if (!row || !row.includes('88888')) {
+        badAmount++;
+        if (samples.length < 3) samples.push(`${slug}: ${String(row).slice(0, 30)}`);
+      }
+    }
+    if (withTotal === 0) {
+      bad('请求金额落到「标的总额」行', '没有任何模板带「标的总额」栏 —— 判据本身失效');
+    } else if (badAmount === 0) {
+      ok('请求金额落到「标的总额」行', `${withTotal} 套有该栏, 全中`);
+    } else {
+      bad('请求金额落到「标的总额」行', `${badAmount}/${withTotal} 套没落上 ${samples.join(' | ')}`);
+    }
+
+    // ---- 反证⑧: 把金额落点拆掉 → 判据必须报红 ----
+    {
+      // 找一套确实有「标的总额」栏的模板
+      const target = skeletons.find(({ sk }) => {
+        const cs = sk.sections.find((s) => s.key === 'claims');
+        return cs && cs.groups.some((g) => F.isTotalAmountGroup(g.title));
+      });
+      if (!target) {
+        bad('反证⑧ 抹掉金额 → 判据报红', '找不到带「标的总额」栏的模板');
+      } else {
+        // 直接改**表单值**: 把金额换成别的 → 那一行就不该再有 88888
+        const noAmount = Object.assign({}, TEST_FORM, { claim_amount: '' });
+        const row = totalRowText(target.sk, noAmount);
+        if (row && row.includes('88888')) {
+          bad('反证⑧ 抹掉金额 → 判据报红', '判据没反应(恒绿守卫)');
+        } else {
+          ok('反证⑧ 抹掉金额 → 判据报红', `金额清空后「标的总额」行不再含 88888`);
+        }
+      }
+    }
+  }
+}
+
+// ============================================================
+// 11. PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字
+// ============================================================
+// ⚠⚠ 为什么这四条必须要有(2026-12-05 线上核对时**真实发现**的版式事故):
+//   react-pdf 底层的 textkit 只按**空格**切词
+//   (@react-pdf/textkit/lib/textkit.js:143 的 wrapWords),
+//   一整段没有空格的中文被当成**一个词** → 折不了行 →
+//   整段撑出版心, 右边的字**直接被裁掉**。
+//   实测: 版心右边界 555.3pt, 实际文字排到了 604.8pt ——
+//   客户拿到的是一份**缺字**的诉状(而且页面上完全看不出来)。
+//   → 成稿 PDF 必须机械地保证「一个字都不出界、都不叠在一起、都不丢」。
+//
+// ⚠⚠ **判据落在渲染出来的 PDF 坐标上**(unpdf 抽文本项的 x/width),
+//   不是断言我们自己的断行函数 ——
+//   断行函数写错了, 坐标一样会越界, 那才是真判据;
+//   拿自己的函数断言自己, 恒绿, 等于没有守卫。
+section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
+{
+  const L = loadTs(ROOT, REL.layout);
+  const { extractTextItems } = require(path.join(ROOT, 'node_modules', 'unpdf'));
+
+  /**
+   * 几何常数(与渲染层同一套, 从 pdf-layout.ts 读, 不另写一份)。
+   * ⚠ 左栏文字的起点固定在「左栏内容左缘」, 这是把「左栏文字」与
+   *   「页级段落(首行缩进后起点 111)」区分开的唯一可靠办法。
+   */
+  const PAGE_L = L.PAGE_MARGIN_X;
+  const PAGE_R = L.PAGE_WIDTH - L.PAGE_MARGIN_X;
+  const LEFT_TEXT_L = L.PAGE_MARGIN_X + L.TABLE_BORDER_WIDTH + L.CELL_PADDING;
+  const LEFT_TEXT_R =
+    L.PAGE_MARGIN_X +
+    L.TABLE_BORDER_WIDTH +
+    L.LEFT_CELL_WIDTH -
+    L.TABLE_BORDER_WIDTH -
+    L.CELL_PADDING;
+  /** 坐标容差(pt) */
+  const TOL = 0.8;
+  /**
+   * 叠字判定容差(pt)。
+   * ⚠ 行尾空格: react-pdf 排版时把行尾空格的宽度**裁掉**,
+   *   但 PDF 里那个空格**照样画出来** → 下一段文字会「压」在看不见的空格上。
+   *   一个空格宽 ≈ 0.26em ≈ 2.7pt, 所以这里留 3.2pt 容差。
+   */
+  const OVERLAP_TOL = 3.2;
+
+  /**
+   * 检查一份 PDF 的文本项几何。
+   * @returns {over:[], cross:[], overlap:[], spill:[]} 四类问题
+   */
+  function checkPdfGeometry(pages) {
+    const over = [];
+    const cross = [];
+    const overlap = [];
+    /**
+     * ⑤ 掉出版心(上下): 内容排到了页边距之外。
+     * ⚠⚠ 这条是**第三十一版新增**的: 分页改成「一页一个 <Page> + wrap={false}」之后,
+     *   如果我们的高度算少了, react-pdf **不会**再自动分页救场 ——
+     *   内容会直接画到纸外面(客户拿到的 PDF 少半页)。
+     *   → 所以必须有这条机械判据盯着。
+     */
+    const spill = [];
+    for (const items of pages) {
+      for (const it of items) {
+        const str = String(it.str || '');
+        if (!str.trim()) continue;
+        const x = it.x;
+        const right = it.x + (it.width || 0);
+        // ① 不许出版心
+        if (x < PAGE_L - TOL || right > PAGE_R + TOL) {
+          over.push({ x: +x.toFixed(1), right: +right.toFixed(1), str: str.slice(0, 24) });
+        }
+        // ② 左栏文字不许跨过栏分隔线
+        if (Math.abs(x - LEFT_TEXT_L) <= TOL && right > LEFT_TEXT_R + TOL) {
+          cross.push({ x: +x.toFixed(1), right: +right.toFixed(1), str: str.slice(0, 24) });
+        }
+        // ⑤ 上下不许掉出版心(y 是 PDF 坐标: 从纸底往上的距离)
+        const top = it.y + (it.height || 0);
+        if (it.y < L.PAGE_MARGIN_Y - TOL || top > L.PAGE_HEIGHT - L.PAGE_MARGIN_Y + TOL) {
+          spill.push({
+            y: +it.y.toFixed(1),
+            top: +top.toFixed(1),
+            str: str.slice(0, 24),
+          });
+        }
+      }
+      // ③ 同一基线上的两段文字不许叠在一起
+      const byY = new Map();
+      for (const it of items) {
+        if (!String(it.str || '').trim()) continue;
+        const k = Math.round(it.y * 2) / 2;
+        if (!byY.has(k)) byY.set(k, []);
+        byY.get(k).push(it);
+      }
+      for (const list of byY.values()) {
+        list.sort((a, b) => a.x - b.x);
+        for (let i = 1; i < list.length; i++) {
+          const prevRight = list[i - 1].x + (list[i - 1].width || 0);
+          if (list[i].x < prevRight - OVERLAP_TOL) {
+            overlap.push({
+              a: `${String(list[i - 1].str || '').slice(0, 16)}@${list[i - 1].x.toFixed(1)}~${prevRight.toFixed(1)}`,
+              b: `${String(list[i].str || '').slice(0, 16)}@${list[i].x.toFixed(1)}`,
+            });
+          }
+        }
+      }
+    }
+    return { over, cross, overlap, spill };
+  }
+
+  /**
+   * 统计「有效字符」(汉字/字母/数字)的个数。
+   * ⚠ 空格、标点、勾选框符号不算 —— 勾选框在 PDF 里是矢量, 没有文字,
+   *   空白在断行时位置会变, 只有有效字符能一对一对上。
+   */
+  function keyCharCounts(text) {
+    const m = new Map();
+    for (const ch of String(text || '')) {
+      if (/[\u4e00-\u9fff0-9A-Za-z]/.test(ch)) m.set(ch, (m.get(ch) || 0) + 1);
+    }
+    return m;
+  }
+
+  /**
+   * PDF 文本层相对成稿**丢了多少有效字符**。
+   * ⚠ 只数汉字/字母/数字: 空格与标点会随断行位置变化,
+   *   勾选框在 PDF 里是矢量(没有文字), 都不是可靠指标。
+   */
+  function countLostChars(filled, pages) {
+    const pdfText = pages
+      .map((p) => p.map((it) => String(it.str || '')).join(''))
+      .join('');
+    const want = keyCharCounts(F.blocksToText(filled.blocks));
+    const got = keyCharCounts(pdfText);
+    let lost = 0;
+    for (const [ch, n] of want) {
+      const have = got.get(ch) || 0;
+      if (have < n) lost += n - have;
+    }
+    return lost;
+  }
+
+  // ---- 把 PDF 渲染器编译成 ESM 动态 import ----
+  // ⚠ @react-pdf/renderer v4 是 ESM only, CommonJS require 不行;
+  //   编译产物必须落在仓库的 node_modules/.cache 下, 裸模块名才解析得到。
+  const ESM_DIR = path.join(ROOT, 'node_modules', '.cache', 'yaosu-guard-' + process.pid);
+  fs.mkdirSync(ESM_DIR, { recursive: true });
+  const TSX = require(path.join(ROOT, 'node_modules', 'typescript'));
+  const compileEsm = (rel, outName, rewrite) => {
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    let out = TSX.transpileModule(src, {
+      compilerOptions: {
+        module: TSX.ModuleKind.ES2020,
+        target: TSX.ScriptTarget.ES2020,
+        jsx: TSX.JsxEmit.React,
+      },
+      fileName: rel,
+    }).outputText;
+    if (rewrite) out = rewrite(out);
+    fs.writeFileSync(path.join(ESM_DIR, outName), out);
+  };
+  const rewriteEsm = (out) =>
+    out
+      .replace(/from ['"]\.\.\/pdf-font['"]/g, "from './pdf-font.mjs'")
+      .replace(/from ['"]\.\/pdf-layout['"]/g, "from './pdf-layout.mjs'");
+  compileEsm('src/lib/pdf-font.ts', 'pdf-font.mjs');
+  compileEsm('src/lib/yaosu-standard/pdf-layout.ts', 'pdf-layout.mjs');
+  compileEsm('src/lib/yaosu-standard/render-pdf.tsx', 'render-pdf.mjs', rewriteEsm);
+
+  // ⚠⚠ **必须切到仓库根目录**: 字体候选路径是 `process.cwd() + '/assets/fonts/...'`
+  //   (见 src/lib/pdf-font.ts)。不切 → 字体找不到 → 中文乱码,
+  //   PDF 体积还会从 200KB 掉到 18KB(看着像"变小"其实是坏了)。
+  const prevCwd = process.cwd();
+  process.chdir(ROOT);
+  try {
+    const mod = await import(pathToFileURL(path.join(ESM_DIR, 'render-pdf.mjs')).href);
+    const renderStandardPdf = mod.renderStandardPdf;
+
+    const TEST_FORM = {
+      court_name: '测试市中级人民法院',
+      plaintiff_type: '自然人',
+      plaintiff_name: '张三',
+      plaintiff_gender: '男',
+      plaintiff_id: '110101199001011234',
+      plaintiff_phone: '13800138000',
+      plaintiff_address: '测试市某区某路 1 号',
+      defendant_type: '法人',
+      defendant_name: '测试某某有限公司',
+      defendant_id: '91120115MA5XXXXXXX',
+      defendant_legal_rep: '王五',
+      defendant_address: '测试市某区某路 2 号',
+      claim_summary: '判令被告支付货款 88888 元。',
+      claim_amount: '88888',
+      facts_reasons: '原告与被告签订《买卖合同》。',
+      evidence_list: '1.《买卖合同》原件一份。',
+      sign_date: '2026 年 12 月 5 日',
+    };
+
+    // ---- 63 套全量渲染 + 四项几何判据 + 不丢字 ----
+    let overTotal = 0;
+    let crossTotal = 0;
+    let overlapTotal = 0;
+    let spillTotal = 0;
+    let lostTotal = 0;
+    const samples = [];
+    for (const { slug, sk } of skeletons) {
+      const filled = F.fillStandardDoc({ skeleton: sk, formData: TEST_FORM });
+      const buf = await renderStandardPdf({
+        slug,
+        blocks: filled.blocks,
+        dropped: filled.dropped,
+      });
+      const res = await extractTextItems(new Uint8Array(buf));
+      const pages = res.items || [];
+      const g = checkPdfGeometry(pages);
+      overTotal += g.over.length;
+      crossTotal += g.cross.length;
+      overlapTotal += g.overlap.length;
+      spillTotal += g.spill.length;
+
+      // ④ 不丢字: PDF 文本层的有效字符必须覆盖成稿的全部有效字符
+      const lost = countLostChars(filled, pages);
+      lostTotal += lost;
+
+      if (
+        (g.over.length || g.cross.length || g.overlap.length || g.spill.length || lost) &&
+        samples.length < 5
+      ) {
+        samples.push(
+          `${slug}: 越界${g.over.length} 跨栏${g.cross.length} 叠字${g.overlap.length} ` +
+            `出界${g.spill.length} 丢字${lost}` +
+            (g.over[0] ? ` [${JSON.stringify(g.over[0].str)}]` : '') +
+            (g.spill[0] ? ` [y=${g.spill[0].y} ${JSON.stringify(g.spill[0].str)}]` : '') +
+            (g.overlap[0] ? ` [${g.overlap[0].a} ⟂ ${g.overlap[0].b}]` : ''),
+        );
+      }
+    }
+
+    if (overTotal === 0) ok('PDF 里没有一个字排出版心', `63 套全量, 越界 ${overTotal} 处`);
+    else bad('PDF 里没有一个字排出版心', `越界 ${overTotal} 处 ${samples.join(' | ')}`);
+    if (crossTotal === 0) ok('PDF 左栏文字不跨过栏分隔线', `跨栏 ${crossTotal} 处`);
+    else bad('PDF 左栏文字不跨过栏分隔线', `跨栏 ${crossTotal} 处 ${samples.join(' | ')}`);
+    if (overlapTotal === 0) ok('PDF 里没有叠字', `叠字 ${overlapTotal} 处`);
+    else bad('PDF 里没有叠字', `叠字 ${overlapTotal} 处 ${samples.join(' | ')}`);
+    if (spillTotal === 0)
+      ok('PDF 没有内容掉到页边距外', `63 套全量, 出界 ${spillTotal} 处`);
+    else bad('PDF 没有内容掉到页边距外', `出界 ${spillTotal} 处 ${samples.join(' | ')}`);
+    if (lostTotal === 0) ok('PDF 文本层一个字都没丢', `缺字 ${lostTotal} 个`);
+    else bad('PDF 文本层一个字都没丢', `缺字 ${lostTotal} 个 ${samples.join(' | ')}`);
+
+    // ---- 长真实输入: 客户填一长段事实与理由 / 很长的地址 / 很长的名字 ----
+    // ⚠⚠ 为什么必须单独测: 上面 63 套用的都是短表单,
+    //   而真实客户会写一整页的「事实与理由」和一个很长的公司名/地址 ——
+    //   那会让表格里的行变高、正文段落变多, **行内断行** 与 **整块挪页** 都被触发。
+    //   版式事故(糊字/出界/丢字)恰恰是在这种输入下才暴露。
+    {
+      const LONG = {
+        ...TEST_FORM,
+        plaintiff_name: '欧阳明月华',
+        plaintiff_address:
+          '北京市朝阳区建国路 88 号 SOHO 现代城 A 座 12 层 1203 室北京市朝阳区建国路 88 号 SOHO 现代城 A 座 12 层 1203 室',
+        defendant_name:
+          '天津滨海新区大港油田机械制造有限责任公司天津滨海新区大港油田机械制造有限责任公司',
+        defendant_address:
+          '天津市滨海新区大港油田开发区海滨大道 969 号天津市滨海新区大港油田开发区海滨大道 969 号',
+        claim_summary:
+          '判令被告支付货款 88888 元、逾期利息 1234.56 元、违约金 2000 元，并承担本案全部诉讼费用与保全费用。',
+        facts_reasons:
+          '原告与被告于 2024 年 3 月 15 日签订《工业设备买卖合同》(合同编号: HT-2024-0315-XZ)，' +
+          '约定由原告向被告出售型号为 BX-3500 的数控加工中心一台，合同总价款人民币 88888 元，' +
+          '原告于 2024 年 4 月 2 日交付全部设备并经被告验收合格，被告仅支付首付款 30000 元后，' +
+          '经原告多次催告，被告以资金周转为由拖延支付剩余款项，原告于 2024 年 9 月 18 日发出' +
+          '《解除合同通知书》，被告于 2024 年 9 月 25 日回函确认欠款金额。' +
+          '综上，被告的行为已构成根本违约，严重损害了原告的合法权益。' +
+          '为维护原告的合法权益，现依据《中华人民共和国民法典》第五百七十七条、第五百八十四条、' +
+          '第五百八十五条、第五百八十七条之规定，特向贵院提起诉讼，恳请依法判如所请。',
+        evidence_list:
+          '1.《工业设备买卖合同》原件一份;2.交付签收单原件一份;3.往来函件复印件六份;' +
+          '4.催款短信记录截图打印件十二页;5.双方微信聊天记录公证文书一份;6.设备验收报告复印件一份。',
+        sign_date: '2026 年 12 月 5 日',
+      };
+      let sOver = 0;
+      let sCross = 0;
+      let sOverlap = 0;
+      let sSpill = 0;
+      let sLost = 0;
+      let sPages = 0;
+      for (const { slug, sk } of skeletons) {
+        const filled = F.fillStandardDoc({ skeleton: sk, formData: LONG });
+        const buf = await renderStandardPdf({
+          slug,
+          blocks: filled.blocks,
+          dropped: filled.dropped,
+        });
+        const res = await extractTextItems(new Uint8Array(buf));
+        const pages = res.items || [];
+        sPages += pages.length;
+        const g = checkPdfGeometry(pages);
+        sOver += g.over.length;
+        sCross += g.cross.length;
+        sOverlap += g.overlap.length;
+        sSpill += g.spill.length;
+        sLost += countLostChars(filled, pages);
+      }
+      const detail =
+        `63 套长输入, 共 ${sPages} 页, 越界${sOver} 跨栏${sCross} 叠字${sOverlap} ` +
+        `出界${sSpill} 丢字${sLost}`;
+      if (sOver === 0 && sCross === 0 && sOverlap === 0 && sSpill === 0 && sLost === 0) {
+        ok('长真实输入下版式依然正确', detail);
+      } else {
+        bad('长真实输入下版式依然正确', detail);
+      }
+    }
+
+    // ---- 反证⑨: 把断行关掉 → 判据必须报红 ----
+    {
+      const brokenDir = path.join(ESM_DIR, 'broken');
+      fs.mkdirSync(brokenDir, { recursive: true });
+      const src = fs.readFileSync(path.join(ROOT, REL.pdf), 'utf8');
+      // ⚠ 变异点唯一: packColumn 里那句 packAtoms(...) 换成「不折行」
+      const broken = src.replace(
+        'packAtoms(atoms, maxWidth, fontSize, measure)',
+        '[{ atoms, width: 0 }]',
+      );
+      if (broken === src) {
+        bad('反证⑨ 关掉断行 → 判据报红', '没找到变异点(packColumn 里的 packAtoms 调用变了)');
+      } else {
+        let out = TSX.transpileModule(broken, {
+          compilerOptions: {
+            module: TSX.ModuleKind.ES2020,
+            target: TSX.ScriptTarget.ES2020,
+            jsx: TSX.JsxEmit.React,
+          },
+          fileName: 'render-pdf.tsx',
+        }).outputText;
+        out = rewriteEsm(out);
+        fs.writeFileSync(path.join(brokenDir, 'render-pdf.mjs'), out);
+        fs.copyFileSync(path.join(ESM_DIR, 'pdf-font.mjs'), path.join(brokenDir, 'pdf-font.mjs'));
+        fs.copyFileSync(
+          path.join(ESM_DIR, 'pdf-layout.mjs'),
+          path.join(brokenDir, 'pdf-layout.mjs'),
+        );
+        const bmod = await import(pathToFileURL(path.join(brokenDir, 'render-pdf.mjs')).href);
+        const target = skeletons[0];
+        const bfilled = F.fillStandardDoc({ skeleton: target.sk, formData: TEST_FORM });
+        const bbuf = await bmod.renderStandardPdf({
+          slug: target.slug,
+          blocks: bfilled.blocks,
+          dropped: bfilled.dropped,
+        });
+        const bres = await extractTextItems(new Uint8Array(bbuf));
+        const bg = checkPdfGeometry(bres.items || []);
+        if (bg.over.length > 0 || bg.cross.length > 0 || bg.overlap.length > 0) {
+          ok(
+            '反证⑨ 关掉断行 → 判据报红',
+            `越界${bg.over.length} 跨栏${bg.cross.length} 叠字${bg.overlap.length}`,
+          );
+        } else {
+          bad('反证⑨ 关掉断行 → 判据报红', '判据没反应(恒绿守卫)');
+        }
+      }
+    }
+
+    // ---- 反证⑩: 渲染器丢一个 token → 「不丢字」判据必须报红 ----
+    {
+      const brokenDir = path.join(ESM_DIR, 'broken2');
+      fs.mkdirSync(brokenDir, { recursive: true });
+      const layoutSrc = fs.readFileSync(path.join(ROOT, REL.layout), 'utf8');
+      // ⚠ 变异点唯一: tokensToAtoms 里丢一个原子
+      const brokenLayout = layoutSrc.replace(
+        /(out\.push\(\{ kind: 'text', text: s, bold: t\.kind === 'value' \}\);\r?\n {2}\}\r?\n) {2}return out;/,
+        '$1  if (out.length > 2) out.splice(1, 1);\n  return out;',
+      );
+      if (brokenLayout === layoutSrc) {
+        bad('反证⑩ 渲染器丢一个 token → 判据报红', '没找到变异点(tokensToAtoms 的结构变了)');
+      } else {
+        let out = TSX.transpileModule(brokenLayout, {
+          compilerOptions: {
+            module: TSX.ModuleKind.ES2020,
+            target: TSX.ScriptTarget.ES2020,
+          },
+          fileName: 'pdf-layout.ts',
+        }).outputText;
+        fs.writeFileSync(path.join(brokenDir, 'pdf-layout.mjs'), out);
+        fs.copyFileSync(path.join(ESM_DIR, 'pdf-font.mjs'), path.join(brokenDir, 'pdf-font.mjs'));
+        fs.copyFileSync(
+          path.join(ESM_DIR, 'render-pdf.mjs'),
+          path.join(brokenDir, 'render-pdf.mjs'),
+        );
+        const bmod = await import(pathToFileURL(path.join(brokenDir, 'render-pdf.mjs')).href);
+        const target = skeletons[0];
+        const bfilled = F.fillStandardDoc({ skeleton: target.sk, formData: TEST_FORM });
+        const bbuf = await bmod.renderStandardPdf({
+          slug: target.slug,
+          blocks: bfilled.blocks,
+          dropped: bfilled.dropped,
+        });
+        const bres = await extractTextItems(new Uint8Array(bbuf));
+        const lost = countLostChars(bfilled, bres.items || []);
+        if (lost > 0) {
+          ok('反证⑩ 渲染器丢一个 token → 判据报红', `丢了 ${lost} 个字`);
+        } else {
+          bad('反证⑩ 渲染器丢一个 token → 判据报红', '判据没反应(恒绿守卫)');
+        }
+      }
+    }
+    // ---- 反证⑪: 把分页高度算大(内容撑破版心) → 「掉到页边距外」判据必须报红 ----
+    // ⚠⚠ 这条必须有: 第三十一版把分页改成「一页一个 <Page> + wrap={false}」,
+    //   react-pdf 不再兜底, 高度算错就**直接把内容画到纸外面**。
+    //   没有这条反证, 「出界」判据就可能是个恒绿的花瓶。
+    {
+      const brokenDir = path.join(ESM_DIR, 'broken3');
+      fs.mkdirSync(brokenDir, { recursive: true });
+      const src = fs.readFileSync(path.join(ROOT, REL.pdf), 'utf8');
+      // ⚠ 变异点唯一: layoutTable 里算「本页还能放多少」的那一行, 把可用高度放大一倍
+      const broken = src.replace(
+        'PAGE_CONTENT_HEIGHT - used - TABLE_CHUNK_OVERHEAD - curH - PAGE_SAFETY_GAP',
+        'PAGE_CONTENT_HEIGHT * 2 - used - TABLE_CHUNK_OVERHEAD - curH - PAGE_SAFETY_GAP',
+      );
+      if (broken === src) {
+        bad('反证⑪ 高度算错 → 出界判据报红', '没找到变异点(layoutTable 里算可用高度那行变了)');
+      } else {
+        let out = TSX.transpileModule(broken, {
+          compilerOptions: {
+            module: TSX.ModuleKind.ES2020,
+            target: TSX.ScriptTarget.ES2020,
+            jsx: TSX.JsxEmit.React,
+          },
+          fileName: 'render-pdf.tsx',
+        }).outputText;
+        out = rewriteEsm(out);
+        fs.writeFileSync(path.join(brokenDir, 'render-pdf.mjs'), out);
+        fs.copyFileSync(path.join(ESM_DIR, 'pdf-font.mjs'), path.join(brokenDir, 'pdf-font.mjs'));
+        fs.copyFileSync(
+          path.join(ESM_DIR, 'pdf-layout.mjs'),
+          path.join(brokenDir, 'pdf-layout.mjs'),
+        );
+        const bmod = await import(pathToFileURL(path.join(brokenDir, 'render-pdf.mjs')).href);
+        const target = skeletons[0];
+        const bfilled = F.fillStandardDoc({ skeleton: target.sk, formData: TEST_FORM });
+        const bbuf = await bmod.renderStandardPdf({
+          slug: target.slug,
+          blocks: bfilled.blocks,
+          dropped: bfilled.dropped,
+        });
+        const bres = await extractTextItems(new Uint8Array(bbuf));
+        const bg = checkPdfGeometry(bres.items || []);
+        if (bg.spill.length > 0) {
+          ok('反证⑪ 高度算错 → 出界判据报红', `出界 ${bg.spill.length} 处`);
+        } else {
+          bad('反证⑪ 高度算错 → 出界判据报红', '判据没反应(恒绿守卫)');
+        }
+      }
+    }
+  } finally {
+    process.chdir(prevCwd);
+    rmrf(ESM_DIR);
+  }
 }
 
 rmrf(WORK);

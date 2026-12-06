@@ -73,6 +73,23 @@ export default async function LegalDocumentDetailPage({
     }
   }
 
+  // ⚠⚠ 2026-12-05(第二十九版): 「受理法院」在正文里**没有栏位** ——
+  //   最高人民法院《要素式诉状》标准范例(63 套)的正文里没有「此致 XX 人民法院」那一行,
+  //   《王越要素式诉状》那份填写实例也没有(管辖法院是立案时确定的)。
+  //   → 成稿正文**严格按官方范例排版**, 不能自己加一行(加了就不是标准范例了)。
+  //   但用户填的受理法院是必填项, 不能让他以为自己填的东西凭空消失 ——
+  //   所以在文书详情页如实展示出来(数据来自入库的 formData, 一个字都没改)。
+  let courtName = '';
+  if (doc.docType === 'yaosu' && doc.formData) {
+    try {
+      const fd = JSON.parse(doc.formData) as Record<string, unknown>;
+      const v = fd['court_name'];
+      if (typeof v === 'string' && v.trim()) courtName = v.trim();
+    } catch {
+      courtName = '';
+    }
+  }
+
   return (
     <div className="p-6 md:p-8 space-y-6 max-w-4xl mx-auto">
       <div>
@@ -91,6 +108,13 @@ export default async function LegalDocumentDetailPage({
                 <>
                   {' · '}
                   {doc.template.subCategory || doc.template.name}
+                </>
+              )}
+              {/* ⚠ 受理法院: 标准范例正文里没有这个栏位, 但用户填了就要看得见 */}
+              {courtName && (
+                <>
+                  {' · 受理法院：'}
+                  {courtName}
                 </>
               )}
             </p>

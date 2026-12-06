@@ -288,11 +288,30 @@ export type FilledStandardDoc = {
  *
  * ⚠ 顺序有讲究: 「诉讼请求和依据」必须排在「诉讼请求」前面 ——
  *   否则「诉讼请求和依据」会先被「诉讼请求」的前缀匹配吃掉。
+ *
+ * ⚠⚠ 「管辖/保全/鉴定」这一节, 63 套范例里有 **5 种写法**:
+ *   「约定管辖和诉前保全」(civil-0 等 40+ 套)
+ *   「约定管辖、诉前保全及鉴定申请」(civil-5)
+ *   「诉前保全及鉴定申请」(civil-8)
+ *   「诉前保全」(civil-4 / civil-11 / ip-4 / ip-8)
+ *   以及只写「约定管辖」的变体。
+ *   漏登记任何一种, 那一节就会**被当成上一章节的最后一个组** ——
+ *   版式直接错位(管辖内容会挤在「标的总额」那一格里, 见 probe-diagnose 缺陷①)。
+ *   → 这里逐个登记, 一个都不能少。
  */
 export const SECTION_KEYS: { title: string; key: string }[] = [
   { title: '当事人信息', key: 'parties' },
   { title: '诉讼请求和依据', key: 'claims' },
   { title: '约定管辖和诉前保全', key: 'jurisdiction' },
+  { title: '约定管辖、诉前保全及鉴定申请', key: 'jurisdiction' },
+  { title: '约定管辖、诉前保全及鉴定', key: 'jurisdiction' },
+  { title: '约定管辖与诉前保全', key: 'jurisdiction' },
+  { title: '鉴定和诉前保全', key: 'jurisdiction' },
+  { title: '鉴定及诉前保全', key: 'jurisdiction' },
+  { title: '诉前保全及鉴定申请', key: 'jurisdiction' },
+  { title: '诉前保全与保全申请', key: 'jurisdiction' },
+  { title: '诉前保全', key: 'jurisdiction' },
+  { title: '约定管辖', key: 'jurisdiction' },
   { title: '对纠纷解决方式的意愿', key: 'mediation' },
   { title: '原告证据清单', key: 'evidence' },
   { title: '原告证据目录', key: 'evidence' },

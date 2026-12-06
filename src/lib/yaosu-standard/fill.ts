@@ -94,6 +94,29 @@ export const SECTION_CONTENT_MAP: Record<string, string> = {
 };
 
 /**
+ * 「标的总额」这类**合计栏** ← 请求金额。
+ *
+ * ⚠⚠ 为什么必须有这张表:
+ *   28 要素里有「请求金额合计(元)」, 但范例外壳里**没有一个叫「请求金额」的栏位** ——
+ *   官方填写实例(《王越要素式诉状》)把金额写在「10. 标的总额」那一行。
+ *   没有这张表, 用户填的金额就只出现在「诉讼请求要点」那一段话里,
+ *   而**成稿的表格里金额栏是空的** —— 用户交了份没填金额的诉状。
+ *
+ * ⚠ 判据: 章节 = claims 且组标题含「标的总额」/「标的金额」/「诉讼标的额」。
+ *   ⚠ 只认这些**含「标的」二字**的标题 —— 不能拿「给付价款」这种分项去填总额,
+ *     那是另一个数(分项之和才等于总额)。
+ */
+const TOTAL_AMOUNT_GROUP_TITLES = ['标的总额', '标的金额', '诉讼标的额', '诉讼标的总额'];
+
+/**
+ * 是不是「标的总额」这类合计栏。
+ */
+export function isTotalAmountGroup(groupTitle: string): boolean {
+  const t = String(groupTitle ?? '').replace(/\s+/g, '');
+  return TOTAL_AMOUNT_GROUP_TITLES.some((k) => t.includes(k));
+}
+
+/**
  * 回填的输入。
  */
 export type FillInput = {
@@ -384,7 +407,36 @@ export function fillStandardDoc(input: FillInput): {
         }
         // blank: 标题里不该有填空位, 真有也不渲染(渲染成空等于什么都不写)
       }
-      rows.push({ left, leftTokens: leftTokens.length ? leftTokens : undefined, lines: lines.length ? lines : [{ tokens: [] }] });
+      // ⚠⚠⚠ **同标题不重复输出**:
+      //   「结构标题开新章节」时, 章节标题与首组标题是**同一行文字**
+      //   (例「是否已经诉前保全」)。两个都渲染 → 成稿里这行字出现**两遍**,
+      //   中间还夹着重复的正文 —— 用户交材料时被法院看出来的低级错误。
+      //   → 首组标题与章节标题相同时, 左列不再重复输出这行字。
+      //   ⚠ 判据是**归一化后相等**, 不能用「包含」——
+      //   「诉讼请求」是「诉讼请求和依据」的子串, 用包含会误伤正常章节。
+      const dupTitle =
+        !group.no &&
+        !!section.title &&
+        group.title.replace(/\s+/g, '') === section.title.replace(/\s+/g, '');
+      const effLeftTokens = dupTitle ? [] : leftTokens;
+      const effLeft = dupTitle ? '' : left;
+      // ⚠⚠ **合计栏(标的总额)的金额落点**:
+      //   官方填写实例把请求金额写在「10. 标的总额」那一行。
+      //   范例外壳里那一行往往只有一个空格填空位(有的连空格都没有, 只剩空行),
+      //   所以这里直接把 formData.claim_amount 落到该组的**右列**。
+      //   ⚠ 只填这一格, 不动其它行 —— 金额必须等于客户自己填的那个数,
+      //     绝不由代码推算(推算 = 编造 = 事故)。
+      if (section.key === 'claims' && isTotalAmountGroup(group.title)) {
+        const amount = String(formData['claim_amount'] ?? '').trim();
+        if (amount) {
+          lines.push({ tokens: [{ kind: 'value', text: amount }] });
+        }
+      }
+      rows.push({
+        left: effLeft,
+        leftTokens: effLeftTokens.length ? effLeftTokens : undefined,
+        lines: lines.length ? lines : [{ tokens: [] }],
+      });
     }
     if (rows.length) blocks.push({ kind: 'table', rows });
   });
