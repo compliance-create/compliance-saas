@@ -618,12 +618,25 @@ const WIRING = [
   },
   {
     file: 'src/components/modules/NewAuditForm.tsx',
-    // ⚠ 2026-11-27 第十四版: normalizeIndustryCode 被统一的 resolveIndustryCode 取代
-    //   (query → cookie → 用户资料 三级回落, 见 AGENTS.md 第 100 条)。
-    //   readIndustryCookie 是 cookie 兜底 —— 未登录跳转会把 ?industry= 整个丢掉,
-    //   没有它, 6 个行业点进去看到的是同一份 79 项清单。
-    must: ["get('industry')", 'resolveIndustryCode', 'readIndustryCookie'],
-    why: '行业落地页带过来的 ?industry= 要能预填表单; cookie 兜底跨登录跳转不丢',
+    // ⚠⚠⚠ 2026-12-07 第三十五版: 行业上下文的解析责任搬了家。
+    //   原来表单自己在 useEffect 里读 URL/cookie 预填行业 —— 现在改成
+    //   **服务端模块页**统一解析(query → cookie → 资料)后下发, 客户端容器持有 state,
+    //   表单是**受控**的。
+    //   → 原因: 表单自己解析 = 模块页与表单两个「行业」真相各说各话,
+    //     线上「选不同行业、专属审核点数字不变」的故障就是这么来的。
+    //   ⚠ 判据跟着搬, 但强度不许降低: 仍要钉住「行业一路传到底 + 提交带行业」。
+    must: ['onIndustryChange', 'value={industryCode}', 'industryCode'],
+    why: '表单的行业必须受控(由父组件下发), 且提交时要带上行业',
+  },
+  {
+    file: 'src/components/modules/IndustryConsole.tsx',
+    must: ['statsForIndustry', 'setIndustryCode(code)', 'writeIndustryCookie'],
+    why: '客户端容器要持有行业 state, 换行业时数字要跟着变, 并记住选择',
+  },
+  {
+    file: 'src/app/(dashboard)/dashboard/modules/[slug]/page.tsx',
+    must: ['resolveIndustryCode', 'buildIndustryStats', 'initialIndustryCode'],
+    why: '模块页要统一解析行业, 一次算好所有行业的统计并下发',
   },
   {
     file: 'src/app/(marketing)/industries/[slug]/page.tsx',

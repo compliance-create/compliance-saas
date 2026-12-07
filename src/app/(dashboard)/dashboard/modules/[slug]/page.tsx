@@ -4,12 +4,12 @@ import Link from 'next/link';
 import { Sparkles, Calculator } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { requireUser, hasModuleAccess } from '@/lib/auth-helpers';
-import { NewAuditForm } from '@/components/modules/NewAuditForm';
 import { TaxCalculator } from '@/components/modules/TaxCalculator';
 import { TrackPageView } from '@/components/track/TrackPageView';
-import { getIndustryLabel, resolveIndustryCode } from '@/lib/industry-codes';
+import { IndustryConsole } from '@/components/modules/IndustryConsole';
+import { resolveIndustryCode } from '@/lib/industry-codes';
 import { INDUSTRY_COOKIE_NAME } from '@/lib/industry-cookie';
-import { industryItemWhere, partitionBySection, sortAuditItems } from '@/lib/industry-scope';
+import { buildIndustryStats } from '@/lib/industry-stats';
 import { decodeRouteParam } from '@/lib/route-param';
 
 export default async function ModuleDetailPage({
@@ -52,9 +52,15 @@ export default async function ModuleDetailPage({
     profile: user.industryCode,
   });
 
+  // ⚠⚠⚠ 2026-12-07 第三十五版: 这里查**全量**清单, 不只查「当前行业」那一份。
+  //   原因: 顶部统计卡片要能跟着页面上的「所属行业」下拉框**就地联动**
+  //   (线上投诉: 选不同行业时「专属审核点」数字不变)。
+  //   → 服务端一次把**所有行业**的统计都算好传下去, 客户端切换时直接换数字,
+  //     不必刷新页面, 也不会出现「卡片一个行业、提交另一个行业」两个真相。
+  //   ⚠ 全量 = 79 通用 + 54 行业专属 = 133 行, 量很小。
   const [items, recentReports] = await Promise.all([
     prisma.checklistItem.findMany({
-      where: { moduleId: module.id, ...industryItemWhere(industryCode) },
+      where: { moduleId: module.id },
       orderBy: [{ chapter: 'asc' }, { orderIndex: 'asc' }],
     }),
     prisma.report.findMany({
@@ -63,11 +69,7 @@ export default async function ModuleDetailPage({
       take: 5,
     }),
   ]);
-  const { industry: industryItems, general: generalItems } = partitionBySection(sortAuditItems(items));
-  const high = items.filter((i) => i.riskLevel === 'HIGH').length;
-  const mid = items.filter((i) => i.riskLevel === 'MID').length;
-  const low = items.filter((i) => i.riskLevel === 'LOW').length;
-  const industryLabel = getIndustryLabel(industryCode);
+  const statsByIndustry = buildIndustryStats(items);
 
   return (
     <div className="p-6 md:p-8 space-y-6">
@@ -83,33 +85,13 @@ export default async function ModuleDetailPage({
         </div>
       </div>
 
-      {/* ⚠ 统计口径: 有行业专属项时拆成「通用 + 本行业」两个数字,
-          别合成一个总数 —— 用户要能一眼看出这个模块给自己多算了什么。 */}
-      {industryItems.length > 0 ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <Stat label="通用审核点" value={generalItems.length} />
-          <Stat label={`${industryLabel}专属`} value={industryItems.length} tone="accent" />
-          <Stat label="高风险" value={high} tone="high" />
-          <Stat label="中风险" value={mid} tone="mid" />
-          <Stat label="低风险" value={low} tone="low" />
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-          <Stat label="总审核点" value={items.length} />
-          <Stat label="高风险" value={high} tone="high" />
-          <Stat label="中风险" value={mid} tone="mid" />
-          <Stat label="低风险" value={low} tone="low" />
-        </div>
-      )}
-
-      {industryItems.length > 0 && (
-        <p className="-mt-2 text-xs text-slate-500">
-          清单已按【{industryLabel}】行业加载: 通用 {generalItems.length} 项一条不少,
-          另加本行业专属 {industryItems.length} 项(在审核页与报告里分区呈现)。
-        </p>
-      )}
-
-      <NewAuditForm moduleSlug={slug} />
+      {/* ⚠ 统计卡片 + 「启动一次新审核」表单: 由 IndustryConsole 统一持有「所选行业」,
+          两者永远是同一个行业(卡片显示什么, 提交的就是什么)。 */}
+      <IndustryConsole
+        moduleSlug={slug}
+        statsByIndustry={statsByIndustry}
+        initialIndustryCode={industryCode}
+      />
 
       {slug === 'contract' && (
         <>
@@ -182,33 +164,6 @@ export default async function ModuleDetailPage({
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: number;
-  tone?: 'high' | 'mid' | 'low' | 'accent';
-}) {
-  const toneClass =
-    tone === 'high'
-      ? 'text-risk-high'
-      : tone === 'mid'
-        ? 'text-amber-600'
-        : tone === 'low'
-          ? 'text-emerald-600'
-          : tone === 'accent'
-            ? 'text-brand-700'
-            : '';
-  return (
-    <div className="card p-4">
-      <div className="text-xs text-slate-500">{label}</div>
-      <div className={`mt-1 text-2xl font-bold ${toneClass}`}>{value}</div>
     </div>
   );
 }

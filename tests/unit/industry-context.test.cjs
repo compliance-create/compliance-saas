@@ -353,6 +353,7 @@ console.log('▶ 5 接线守卫: 消费点真的接上了');
 const FILES_SRC = {
   modulesPage: 'src/app/(dashboard)/dashboard/modules/[slug]/page.tsx',
   form: 'src/components/modules/NewAuditForm.tsx',
+  console: 'src/components/modules/IndustryConsole.tsx',
   cta: 'src/components/marketing/IndustryModuleCta.tsx',
   landing: 'src/app/(marketing)/industries/[slug]/page.tsx',
   cookieLib: 'src/lib/industry-cookie.ts',
@@ -361,6 +362,15 @@ const FILES_SRC = {
 /**
  * 接线检查 —— 返回问题清单(空 = 全部接上)
  * ⚠ 抽成函数, 是为了能做反证: 对「改坏的副本」必须能报出问题。
+ *
+ * ⚠⚠⚠ 2026-12-07 第三十五版: 「读 cookie / 解析行业」的责任点搬了家。
+ *   以前是**审核表单**自己在 useEffect 里读 cookie + 解析行业,
+ *   现在改成: **模块页(服务端)** 统一解析(query → cookie → 资料)后下发,
+ *   客户端容器(IndustryConsole)持有 state, 表单是**受控**的。
+ *   → 原因: 表单自己解析 = 「模块页」与「表单」两个行业真相各说各话,
+ *     线上就是这么出了「选不同行业、专属审核点数字不变」的故障。
+ *   ⚠ 所以这里的判据也必须跟着搬 —— 但**判据的强度不许降低**:
+ *     仍然要求「行业从 query/cookie 一路传到底」这件事被机械地钉住。
  */
 function wiringProblems(src) {
   const problems = [];
@@ -368,8 +378,11 @@ function wiringProblems(src) {
     ['modulesPage', 'resolveIndustryCode', '模块页要用统一的回落函数'],
     ['modulesPage', 'INDUSTRY_COOKIE_NAME', '模块页要读行业 cookie'],
     ['modulesPage', 'cookies(', '模块页要从 next/headers 取 cookie'],
-    ['form', 'resolveIndustryCode', '审核表单要用统一的回落函数'],
-    ['form', 'readIndustryCookie', '审核表单要读行业 cookie'],
+    // ⚠ 行业上下文的传递链: 服务端算好 → 客户端容器持有 → 表单受控
+    ['modulesPage', 'initialIndustryCode', '服务端算出的行业要下发到客户端容器'],
+    ['console', 'initialIndustryCode', '客户端容器要接住服务端下发的行业'],
+    ['console', 'writeIndustryCookie', '换行业时要写行业 cookie(下次进来还记得)'],
+    ['form', 'onIndustryChange', '表单要把行业变更上报父组件(行业只有一份真相)'],
     ['cta', 'writeIndustryCookie', '落地页 CTA 点击时要写行业 cookie'],
     ['landing', 'IndustryModuleCta', '落地页要用会写 cookie 的 CTA 组件'],
   ];
@@ -391,6 +404,13 @@ function wiringProblems(src) {
   if (src.landing && !/industry=\$\{|industry=\$/.test(src.landing)) {
     problems.push('落地页的 moduleHref 必须继续带 ?industry=(cookie 只是兜底, 正路不能拆)');
   }
+  // ⚠⚠⚠ 2026-12-07 第三十五版: 表单**不许**自己再解析一次行业。
+  //   表单自己读 cookie/URL = 模块页与表单两个「行业」真相 →
+  //   线上「选不同行业、专属审核点数字不变」的故障就是这么来的。
+  //   → 这里钉死: 解析只能发生在服务端模块页一处。
+  if (src.form && /(readIndustryCookie|resolveIndustryCode)/.test(src.form)) {
+    problems.push('审核表单不得自己解析行业(必须由父组件下发, 否则出现两个真相)');
+  }
   return problems;
 }
 
@@ -400,7 +420,7 @@ try {
   for (const [key, rel] of Object.entries(FILES_SRC)) {
     realSrc[key] = readSrc(rel);
   }
-  ok('读取 5 个消费点源码');
+  ok('读取 6 个消费点源码');
 } catch (e) {
   readErr = e;
   bad('读取源码失败', (e && e.message ? e.message : String(e)).slice(0, 200));
@@ -409,22 +429,45 @@ try {
 if (!readErr) {
   const problems = wiringProblems(realSrc);
   if (problems.length === 0) {
-    ok('5 个消费点全部接上(模块页/表单/CTA/落地页/cookie 工具)');
+    ok('6 个消费点全部接上(模块页/客户端容器/表单/CTA/落地页/cookie 工具)');
   } else {
     bad('接线有问题', problems.join('; '));
   }
 
   // 反证④: 把接线改坏, 检查必须报出问题
+  // ⚠⚠⚠ 2026-12-07 第三十五版: 变异锚点跟着新的责任点改了。
+  //   原来改的是表单里的 readIndustryCookie —— 现在表单不再自己解析行业,
+  //   那个 token 已经不在表单里, 变异会变成空操作(反证会假绿)。
+  //   → 现在改三处真实存在的连线:
+  //     · 服务端不下发行业(initialIndustryCode)
+  //     · 客户端容器不写 cookie(writeIndustryCookie)
+  //     · 表单不再上报变更(onIndustryChange)
   const broken = { ...realSrc };
   broken.modulesPage = realSrc.modulesPage
     .replace(/INDUSTRY_COOKIE_NAME/g, 'SOME_OTHER_NAME')
-    .replace(/cookies\(/g, 'nothing(');
-  broken.form = realSrc.form.replace(/readIndustryCookie/g, 'nothingAtAll');
+    .replace(/cookies\(/g, 'nothing(')
+    .replace(/initialIndustryCode/g, 'noIndustryAtAll');
+  broken.console = realSrc.console
+    .replace(/writeIndustryCookie/g, 'nothingAtAll')
+    .replace(/initialIndustryCode/g, 'noIndustryAtAll');
+  broken.form = realSrc.form.replace(/onIndustryChange/g, 'nothingAtAll');
   const brokenProblems = wiringProblems(broken);
-  if (brokenProblems.length >= 3) {
+  if (brokenProblems.length >= 3 && brokenProblems.some((p) => p.includes('onIndustryChange'))) {
     ok('反证④ 改坏接线后必须报出问题', brokenProblems.length + ' 条: ' + brokenProblems[0]);
   } else {
     bad('反证④ 改坏接线居然没报红', '只报了 ' + brokenProblems.length + ' 条 → 这条接线守卫是恒绿的');
+  }
+
+  // 反证④b: 表单又自己解析行业 → 必须被拦下(两个真相的根源)
+  {
+    const twoTruths = { ...realSrc };
+    twoTruths.form = realSrc.form + '\nconst _again = readIndustryCookie();\n';
+    const p = wiringProblems(twoTruths);
+    if (p.some((x) => x.includes('表单不得自己解析行业'))) {
+      ok('反证④b 表单自己再解析行业 → 必须被拦下');
+    } else {
+      bad('反证④b 失效', '表单另存一份行业后没被拦下 → 这条守卫恒绿');
+    }
   }
 
   // 反证⑤: cookie 工具 import next/headers 必须被拦下

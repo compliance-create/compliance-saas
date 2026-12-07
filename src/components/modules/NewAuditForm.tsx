@@ -1,36 +1,42 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { INDUSTRY_CODES, INDUSTRY_LABELS, resolveIndustryCode } from '@/lib/industry-codes';
-import { readIndustryCookie } from '@/lib/industry-cookie';
+import { INDUSTRY_CODES, INDUSTRY_LABELS } from '@/lib/industry-codes';
 
-export function NewAuditForm({ moduleSlug }: { moduleSlug: string }) {
+/**
+ * 「启动一次新审核」表单。
+ *
+ * ⚠⚠⚠ **所属行业是受控的**(2026-12-07 第三十五版):
+ *   以前这个组件自己管 `industryCode` 的 state, 还用 useEffect 从 URL/cookie 预填;
+ *   而模块页顶部的统计卡片是**服务端**按另一套来源(query→cookie→资料)算的
+ *   → 用户在下拉框换行业, 卡片数字**不动**(线上真实投诉)。
+ *   现在行业由**父组件**(IndustryConsole)持有, 本表单只负责:
+ *     ① 显示父组件给的值;
+ *     ② 用户改了就上报给父组件(卡片与提交内容永远是同一个行业)。
+ *
+ * ⚠ 初始值由**服务端**传下来(已经按 query → cookie → 用户资料 算好),
+ *   所以不再需要 useEffect 预填 —— SSR 首帧与客户端首帧天然一致,
+ *   也不会出现「服务端渲染 general、客户端首帧 catering」的水合不一致。
+ */
+export function NewAuditForm({
+  moduleSlug,
+  industryCode,
+  onIndustryChange,
+}: {
+  moduleSlug: string;
+  industryCode: string;
+  onIndustryChange: (code: string) => void;
+}) {
   const router = useRouter();
   const [form, setForm] = useState({
     revenueCents: 50000000, // 50 万
     grossMargin: 0.4,
     headcount: 10,
     avgSalaryCents: 800000, // 8000
-    industryCode: 'general',
     companyName: '',
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // ⚠ 从行业落地页进来时预填所属行业 (?industry=catering)
-  //   用 useEffect 而不是 useState 的初始值: 后者会让 SSR 渲染的是 'general'、
-  //   客户端首帧是真实行业 → hydration 不一致警告。
-  //
-  // ⚠⚠⚠ 2026-11-27 加 cookie 兜底: 未登录跳转会把 ?industry= **整个丢掉**
-  //   (requireUser() 里 `redirect('/login')` 不带原路径) → 用户登录后从侧边栏进模块,
-  //   URL 里没有行业 → 表单退回 'general' → 6 个行业看到的是同一份 79 项清单。
-  //   cookie 记的是「最近看过的行业」, 跨登录跳转不丢。
-  //   回落顺序(query → cookie)统一走 resolveIndustryCode, 别在这儿自己写。
-  useEffect(() => {
-    const raw = new URLSearchParams(window.location.search).get('industry');
-    const code = resolveIndustryCode({ query: raw, cookie: readIndustryCookie() });
-    if (code !== 'general') setForm((f) => ({ ...f, industryCode: code }));
-  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,7 +45,7 @@ export function NewAuditForm({ moduleSlug }: { moduleSlug: string }) {
     const res = await fetch('/api/audit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ moduleSlug, ...form }),
+      body: JSON.stringify({ moduleSlug, ...form, industryCode }),
     });
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
@@ -70,8 +76,8 @@ export function NewAuditForm({ moduleSlug }: { moduleSlug: string }) {
           <label className="label">所属行业</label>
           <select
             className="input"
-            value={form.industryCode}
-            onChange={(e) => setForm({ ...form, industryCode: e.target.value })}
+            value={industryCode}
+            onChange={(e) => onIndustryChange(e.target.value)}
           >
             {/* ⚠ 选项从 industry-codes.ts 单一数据源来。
                 之前这里是写死的 5 个, 和落地页的 6 个行业对不上
@@ -83,7 +89,8 @@ export function NewAuditForm({ moduleSlug }: { moduleSlug: string }) {
             ))}
           </select>
           <p className="mt-1 text-xs text-slate-500">
-            选了行业, 审核清单会额外带上该行业的专属风险项(通用项一条不少)。
+            选了行业, 审核清单会额外带上该行业的专属风险项(通用项一条不少);
+            上面的统计卡片会<strong>跟着这个选择一起变</strong>。
           </p>
         </div>
         <div>
