@@ -3,6 +3,9 @@ import { ArrowLeft, Download, FileDown, FileText, Gavel, AlertTriangle, Lightbul
 import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth-helpers';
 import { notFound } from 'next/navigation';
+import YaosuPreview from '@/components/legal/YaosuPreview';
+import { buildYaosuPreviewBlocks } from '@/lib/yaosu-standard/preview';
+import type { RenderBlock } from '@/lib/yaosu-standard/types';
 
 type SimilarCase = {
   name: string;
@@ -53,7 +56,7 @@ export default async function LegalDocumentDetailPage({
   const doc = await prisma.legalDocument.findFirst({
     where: { id, userId: user.id },
     include: {
-      template: { select: { name: true, category: true, subCategory: true } },
+      template: { select: { name: true, category: true, subCategory: true, slug: true } },
     },
   });
   if (!doc) notFound();
@@ -87,6 +90,25 @@ export default async function LegalDocumentDetailPage({
       if (typeof v === 'string' && v.trim()) courtName = v.trim();
     } catch {
       courtName = '';
+    }
+  }
+
+  // ⚠⚠ **网页预览 = 与成稿同构的那张表**(2026-12-07 第三十四版)
+  //   以前这里只显示 `generatedText` 一段纯文本 —— 页面上看不到框线、左右两栏、
+  //   章节标题的通栏合并格, 客户看到的和下载下来的 Word/PDF 不是一回事。
+  //   → 现在把**同一份渲染块**渲染成 HTML 表格(见 components/legal/YaosuPreview)。
+  //
+  // ⚠ 只对**标准格式出稿**的文书走这条: 判断依据是 `pdfStorageKey` 有值
+  //   (只有 /api/legal/yaosu/standard 会同时产出 PDF 与 Word;
+  //    老路径 /api/legal/generate 是 AI 散文式, 正文就是一段话)。
+  //   装配失败 → 回退到纯文本预览(不许白屏)。
+  let previewBlocks: RenderBlock[] | null = null;
+  if (doc.docType === 'yaosu' && doc.pdfStorageKey && doc.formData && doc.template?.slug) {
+    try {
+      const fd = JSON.parse(doc.formData) as Record<string, unknown>;
+      previewBlocks = buildYaosuPreviewBlocks(doc.template.slug, fd);
+    } catch {
+      previewBlocks = null;
     }
   }
 
@@ -146,6 +168,8 @@ export default async function LegalDocumentDetailPage({
 
       {doc.docType === 'case_analysis' && caseResult ? (
         <CaseAnalysisView result={caseResult} />
+      ) : previewBlocks ? (
+        <YaosuPreview blocks={previewBlocks} />
       ) : (
         <YaosuView text={doc.generatedText || ''} />
       )}

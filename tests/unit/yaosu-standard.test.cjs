@@ -74,6 +74,8 @@ const REL = {
   form: 'src/components/legal/YaosuForm.tsx',
   docPage: 'src/app/(dashboard)/dashboard/legal/documents/[id]/page.tsx',
   schema: 'prisma/schema.prisma',
+  preview: 'src/lib/yaosu-standard/preview.ts',
+  previewComp: 'src/components/legal/YaosuPreview.tsx',
 };
 
 // ============================================================
@@ -98,6 +100,13 @@ function loadTs(root, rel) {
   m.filename = abs;
   m.paths = Module._nodeModulePaths(path.join(root, 'src', 'lib'));
   const localRequire = (req) => {
+    // ⚠ tsconfig 的 paths: {"@/*": ["./src/*"]} —— 这里补上别名解析,
+    //   否则 preview.ts 里的 `@/lib/...` 导入在守卫里加载不出来。
+    if (req.startsWith('@/')) {
+      let p = path.join(root, 'src', req.slice(2));
+      if (!p.endsWith('.ts') && !p.endsWith('.tsx')) p += '.ts';
+      return loadTs(root, path.relative(root, p));
+    }
     if (req.startsWith('.')) {
       let p = path.resolve(path.dirname(abs), req);
       if (!p.endsWith('.ts')) p += '.ts';
@@ -2073,6 +2082,354 @@ section('11 PDF 版式: 版心内 / 不跨栏 / 不叠字 / 不丢字');
           }
         }
       }
+    }
+  // ============================================================
+    // 14 第 34 版网页预览契约: 网页预览 = 成稿(同一份块, 同一套版式)
+    // ============================================================
+    // ⚠⚠ **为什么必须有**(用户原话:「在这个页面(预览)也要达成最后调整好的效果」):
+    //   文书详情页以前只显示一段纯文本 `generatedText` ——
+    //   页面上**没有框、没有左右两栏、章节标题不在通栏合并格里**,
+    //   客户看到的和下载下来的 Word/PDF 根本不是同一个东西。
+    //   → 网页预览必须**渲染同一份 RenderBlock[]**,
+    //     版式(整篇一张连续带框表格 / 通栏合并行 / 两栏数据行 /
+    //     章节标题居中 / 勾选框 / 回填值加粗)必须与成稿逐项一致。
+    //
+    // ⚠⚠ 判据落在**渲染出来的 HTML**上(不是断言我们自己的函数),
+    //   而且每条都配反证(把东西改坏 → 判据必须报红)。
+    section('14 第 34 版网页预览契约: 网页预览与成稿同构');
+    {
+      const React = require(path.join(ROOT, 'node_modules', 'react'));
+      const ReactDOMServer = require(path.join(ROOT, 'node_modules', 'react-dom', 'server'));
+      const PV = loadTs(ROOT, REL.preview);
+      // ⚠ 编译产物必须落在仓库的 node_modules/.cache 下, 裸模块名(react/jsx-runtime)才解析得到。
+      const CJS_DIR = path.join(ROOT, 'node_modules', '.cache', 'yaosu-preview-' + process.pid);
+      fs.mkdirSync(CJS_DIR, { recursive: true });
+
+      /**
+       * 把预览组件编译成 CJS 并 require 进来(可传变异源码做反证)。
+       * ⚠ jsx 必须是 ReactJSX(自动运行时)—— 组件只 import 类型, 没 import React 值,
+       *   用经典运行时(React.JsxEmit.React)会报「React is not defined」。
+       */
+      const loadPreviewComp = (srcText, outName) => {
+        const out = TSX.transpileModule(srcText, {
+          compilerOptions: {
+            module: TSX.ModuleKind.CommonJS,
+            target: TSX.ScriptTarget.ES2020,
+            jsx: TSX.JsxEmit.ReactJSX,
+          },
+          fileName: 'YaosuPreview.tsx',
+        }).outputText;
+        const file = path.join(CJS_DIR, outName);
+        fs.writeFileSync(file, out);
+        return require(file).default;
+      };
+
+      const PreviewComp = loadPreviewComp(
+        fs.readFileSync(path.join(ROOT, REL.previewComp), 'utf8'),
+        'YaosuPreview.cjs',
+      );
+
+      /** HTML 实体解码(React 会把引号转成 &#x27; —— 里面含数字, 不解码会算成「多字」) */
+      const decodeEnt = (s) =>
+        String(s)
+          .replace(/&#x27;/g, "'")
+          .replace(/&quot;/g, '"')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&nbsp;/g, ' ')
+          .replace(/&amp;/g, '&');
+
+      /** 去掉标签(连同 style 属性一起去掉 —— 里面的字体名是中文, 不去掉会算成「多字」) */
+      const plainText = (html) => decodeEnt(String(html).replace(/<[^>]*>/g, ''));
+
+      /** 解析预览 HTML 里的表格行 → 每行的单元格 */
+      function parsePreviewRows(html) {
+        const rows = [];
+        const re = /<tr\b[^>]*>([\s\S]*?)<\/tr>/g;
+        let m;
+        while ((m = re.exec(html))) {
+          const cells = [];
+          const cre = /<td\b([^>]*)>([\s\S]*?)<\/td>/g;
+          let c;
+          while ((c = cre.exec(m[1]))) cells.push({ attrs: c[1], inner: c[2] });
+          rows.push(cells);
+        }
+        return rows;
+      }
+
+      /** 成稿块里的勾选框个数 */
+      function countBoxTokens(blocks) {
+        let n = 0;
+        for (const b of blocks) {
+          if (b.kind !== 'table') continue;
+          for (const row of b.rows) {
+            for (const t of row.leftTokens || []) if (t.kind === 'box') n++;
+            for (const l of row.lines || []) for (const t of l.tokens || []) if (t.kind === 'box') n++;
+          }
+        }
+        return n;
+      }
+
+      /**
+       * 判据: 预览 HTML 必须与成稿块**同构**。
+       * ⚠ 返回的是**逐项计数**, 每项都要为 0 —— 哪一项不为 0 就说明哪一处不一致。
+       */
+      function judgePreview(html, blocks) {
+        const out = {
+          tableCount: 0,
+          noBorder: 0,
+          rowMismatch: 0,
+          titleBad: 0,
+          lost: 0,
+          dup: 0,
+          boxDiff: 0,
+          detail: '',
+        };
+        // ① 只有一张表(整篇一张连续带框表格)
+        out.tableCount = (html.match(/<table\b/g) || []).length;
+        // ② 每个单元格都有边框
+        const cellTags = html.match(/<td\b[^>]*>/g) || [];
+        out.noBorder = cellTags.filter((t) => !/border:\s*1px solid/.test(t)).length;
+        // ③ 行结构: 通栏行 → 合并格; 数据行 → 两格
+        const rows = parsePreviewRows(html);
+        const wantRows = [];
+        for (const b of blocks) if (b.kind === 'table') wantRows.push(...b.rows);
+        if (rows.length !== wantRows.length) {
+          out.rowMismatch += Math.abs(rows.length - wantRows.length);
+          if (!out.detail) out.detail = `行数 ${rows.length} ≠ 成稿 ${wantRows.length}`;
+        }
+        for (let i = 0; i < Math.min(rows.length, wantRows.length); i++) {
+          const want = wantRows[i];
+          const role = want.role ?? 'data';
+          const wantMerged = want.fullWidth === true || role !== 'data';
+          const cells = rows[i];
+          const gotMerged = cells.length === 1 && /colSpan="2"/.test(cells[0].attrs);
+          if (wantMerged !== gotMerged) {
+            out.rowMismatch++;
+            if (!out.detail) {
+              out.detail = `第 ${i + 1} 行(role=${role}) 要${wantMerged ? '合并格' : '两格'}, 实得 ${cells.length} 格`;
+            }
+          }
+          // 章节标题: 必须在合并格里且水平居中(官方实测 297.64 = 纸宽一半)
+          // ⚠⚠ 这条判据**必须独立于行结构判据**:
+          //   如果它只在「这一行已经是合并格」时才检查, 那么把 colSpan 改坏之后
+          //   它会被跳过 → 反证⑱ 就证伪不了它 → 这条判据就成了摆设。
+          //
+          // ⚠⚠ **必须按行序定位, 不能用「文本包含」满页找**:
+          //   章节标题的用词可能与正文重合 ——
+          //   实测 execution-7 套的章节标题「被执行人」这四个字,
+          //   在前面的「说明：」通栏段里也出现过 →
+          //   「找一个包含该文本的合并格」会找到说明段那个(左对齐) → 误判。
+          //   → 按**行序**对齐(成稿第 i 行 ↔ HTML 第 i 行), 一一对应。
+          if (role === 'section') {
+            const titleText = (want.lines[0] ? want.lines[0].tokens : [])
+              .map((t) => t.text || '')
+              .join('')
+              .trim();
+            if (!titleText) continue;
+            const own = cells[0];
+            if (!own || !/colSpan="2"/.test(own.attrs)) {
+              out.titleBad++;
+              if (!out.detail) out.detail = `章节标题「${titleText}」所在行不是合并格`;
+            } else if (!plainText(own.inner).includes(titleText)) {
+              out.titleBad++;
+              if (!out.detail) out.detail = `章节标题「${titleText}」不在本行的合并格里`;
+            } else if (!/text-align:\s*center/.test(own.attrs)) {
+              out.titleBad++;
+              if (!out.detail) out.detail = `章节标题「${titleText}」没有居中`;
+            }
+          }
+        }
+        // ④ 有效字符不许丢, 也不许多(相对成稿)
+        const want = keyCharCounts(F.blocksToText(blocks));
+        const got = keyCharCounts(plainText(html));
+        for (const [ch, n] of want) {
+          const have = got.get(ch) || 0;
+          if (have < n) out.lost += n - have;
+        }
+        for (const [ch, n] of got) {
+          const limit = want.get(ch) || 0;
+          if (n > limit) out.dup += n - limit;
+        }
+        // ⑤ 勾选框: 必须渲染成 ☑/□, 且个数与成稿一致
+        const htmlBoxes = (plainText(html).match(/[☑□]/g) || []).length;
+        const tokenBoxes = countBoxTokens(blocks);
+        if (htmlBoxes !== tokenBoxes) out.boxDiff = Math.abs(htmlBoxes - tokenBoxes);
+        return out;
+      }
+
+      const judgeOk = (j) =>
+        j.tableCount === 1 &&
+        j.noBorder === 0 &&
+        j.rowMismatch === 0 &&
+        j.titleBad === 0 &&
+        j.lost === 0 &&
+        j.dup === 0 &&
+        j.boxDiff === 0;
+
+      // ---- 63 套全量 ----
+      let badSets = 0;
+      let firstBad = '';
+      let tableBad = 0;
+      let borderBad = 0;
+      let rowBad = 0;
+      let titleBad = 0;
+      let lostTotal = 0;
+      let dupTotal = 0;
+      let boxBad = 0;
+      for (const { slug, sk } of skeletons) {
+        const previewBlocks = PV.buildYaosuPreviewBlocks(slug, TEST_FORM);
+        const filled = F.fillStandardDoc({ skeleton: sk, formData: TEST_FORM });
+        if (!previewBlocks) {
+          badSets++;
+          if (!firstBad) firstBad = `${slug}: 预览装配返回 null`;
+          continue;
+        }
+        const html = ReactDOMServer.renderToStaticMarkup(
+          React.createElement(PreviewComp, { blocks: previewBlocks }),
+        );
+        const j = judgePreview(html, previewBlocks);
+        if (!judgeOk(j)) {
+          badSets++;
+          if (!firstBad) firstBad = `${slug}: ${j.detail}`;
+        }
+        if (j.tableCount !== 1) tableBad++;
+        borderBad += j.noBorder;
+        rowBad += j.rowMismatch;
+        titleBad += j.titleBad;
+        lostTotal += j.lost;
+        dupTotal += j.dup;
+        boxBad += j.boxDiff;
+      }
+
+      if (tableBad === 0) ok('网页预览只有一张连续带框表格', '63 套全量');
+      else bad('网页预览只有一张连续带框表格', `${tableBad} 套不是 1 张表`);
+
+      if (borderBad === 0) ok('网页预览每个单元格都有边框', '63 套全量, 缺边框 0 处');
+      else bad('网页预览每个单元格都有边框', `缺边框 ${borderBad} 处`);
+
+      if (rowBad === 0) {
+        ok('网页预览的行结构与成稿一致(通栏=合并格 / 数据行=两格)', '63 套全量');
+      } else {
+        bad('网页预览的行结构与成稿一致(通栏=合并格 / 数据行=两格)', `${rowBad} 处对不上 ${firstBad}`);
+      }
+
+      if (titleBad === 0) {
+        ok('网页预览的章节标题在合并格里且水平居中', '63 套全量');
+      } else {
+        bad('网页预览的章节标题在合并格里且水平居中', `${titleBad} 处不对`);
+      }
+
+      if (lostTotal === 0) ok('网页预览不丢字', '63 套全量, 丢 0 个有效字符');
+      else bad('网页预览不丢字', `丢 ${lostTotal} 个有效字符`);
+
+      if (dupTotal === 0) ok('网页预览不多字', '63 套全量, 多 0 个有效字符');
+      else bad('网页预览不多字', `多 ${dupTotal} 个有效字符`);
+
+      if (boxBad === 0) ok('网页预览的勾选框渲染成 ☑/□ 且个数与成稿一致', '63 套全量');
+      else bad('网页预览的勾选框渲染成 ☑/□ 且个数与成稿一致', `差 ${boxBad} 个`);
+
+      // ---- ⑦ 接线 + 同源 + 不碰数据库 ----
+      {
+        const pageSrc = fs.readFileSync(path.join(ROOT, REL.docPage), 'utf8');
+        const prevSrc = fs.readFileSync(path.join(ROOT, REL.preview), 'utf8');
+        const problems = [];
+        if (!pageSrc.includes("from '@/components/legal/YaosuPreview'")) {
+          problems.push('详情页没 import 预览组件');
+        }
+        if (!pageSrc.includes('buildYaosuPreviewBlocks')) {
+          problems.push('详情页没调用 buildYaosuPreviewBlocks');
+        }
+        if (!pageSrc.includes('pdfStorageKey')) {
+          problems.push('详情页没按 pdfStorageKey 判定「标准格式出稿」');
+        }
+        if (!pageSrc.includes("doc.docType === 'yaosu'")) {
+          problems.push('详情页没按 docType 判定');
+        }
+        if (!/<YaosuPreview\s+blocks=\{previewBlocks\}/.test(pageSrc)) {
+          problems.push('详情页没渲染 <YaosuPreview blocks={previewBlocks} />');
+        }
+        if (!/YaosuView\s+text=\{/.test(pageSrc)) {
+          problems.push('详情页没有纯文本回退(会白屏)');
+        }
+        if (!prevSrc.includes('getYaosuStandardText')) problems.push('预览没读标准范例原文');
+        if (!prevSrc.includes('parseStandardSkeleton')) problems.push('预览没走解析器');
+        if (!prevSrc.includes('fillStandardDoc')) problems.push('预览没走回填(与成稿不同源)');
+        if (/prisma/i.test(prevSrc)) problems.push('预览碰了数据库(必须是纯函数装配)');
+        if (problems.length === 0) {
+          ok('接线: 详情页走预览组件 + 按标准格式判定 + 纯函数装配(不碰数据库)');
+        } else {
+          bad('接线: 详情页走预览组件 + 按标准格式判定 + 纯函数装配(不碰数据库)', problems.join(' | '));
+        }
+      }
+
+      // ---- ⑧ 预览装配必须与成稿装配**逐块相同**(同一份 RenderBlock[]) ----
+      {
+        let diff = 0;
+        const samples = [];
+        for (const { slug, sk } of skeletons) {
+          const previewBlocks = PV.buildYaosuPreviewBlocks(slug, TEST_FORM);
+          const filled = F.fillStandardDoc({ skeleton: sk, formData: TEST_FORM });
+          if (JSON.stringify(previewBlocks) !== JSON.stringify(filled.blocks)) {
+            diff++;
+            if (samples.length < 3) samples.push(slug);
+          }
+        }
+        if (diff === 0) ok('网页预览的装配与成稿装配逐块相同(同一份 RenderBlock[])', '63 套全量');
+        else bad('网页预览的装配与成稿装配逐块相同(同一份 RenderBlock[])', `${diff} 套不一致 ${samples.join(' ')}`);
+      }
+
+      // ---- 反证⑱: 把合并格降级成普通格 → 「行结构」判据必须报红 ----
+      // ⚠ 变异走**预览组件源码**(改源码, 不改判据函数):
+      //   把 `colSpan={2}` 改成 `colSpan={1}` —— 章节标题就掉出合并格,
+      //   与第 32 版「章节标题降级成两栏行」是同一类事故。
+      {
+        const src = fs.readFileSync(path.join(ROOT, REL.previewComp), 'utf8');
+        const broken = src.replace('colSpan={2}', 'colSpan={1}');
+        if (broken === src) {
+          bad('反证⑱ 预览的合并格降级 → 判据报红', '没找到变异点(colSpan={2} 变了)');
+        } else {
+          const BrokenComp = loadPreviewComp(broken, 'YaosuPreview.broken.cjs');
+          const filled = F.fillStandardDoc({ skeleton: skeletons[0].sk, formData: TEST_FORM });
+          const html = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(BrokenComp, { blocks: filled.blocks }),
+          );
+          const j = judgePreview(html, filled.blocks);
+          if (!judgeOk(j)) {
+            ok('反证⑱ 预览的合并格降级 → 判据报红', `行结构错 ${j.rowMismatch} 处 / 标题错 ${j.titleBad} 处`);
+          } else {
+            bad('反证⑱ 预览的合并格降级 → 判据报红', '判据没反应(恒绿守卫)');
+          }
+        }
+      }
+
+      // ---- 反证⑲: 把章节标题的居中改成左对齐 → 「标题居中」判据必须报红 ----
+      // ⚠ 变异走**预览组件源码**; 与反证⑱ 独立 ——
+      //   ⑱ 证伪的是「标题在合并格里」, ⑲ 证伪的是「标题水平居中」。
+      {
+        const src = fs.readFileSync(path.join(ROOT, REL.previewComp), 'utf8');
+        const broken = src.replace(
+          "textAlign: role === 'section' ? 'center' : 'left',",
+          "textAlign: 'left',",
+        );
+        if (broken === src) {
+          bad('反证⑲ 预览的章节标题不居中 → 判据报红', '没找到变异点(章节标题的 textAlign 变了)');
+        } else {
+          const BrokenComp = loadPreviewComp(broken, 'YaosuPreview.broken2.cjs');
+          const filled = F.fillStandardDoc({ skeleton: skeletons[0].sk, formData: TEST_FORM });
+          const html = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(BrokenComp, { blocks: filled.blocks }),
+          );
+          const j = judgePreview(html, filled.blocks);
+          if (j.titleBad > 0) {
+            ok('反证⑲ 预览的章节标题不居中 → 判据报红', `标题错 ${j.titleBad} 处`);
+          } else {
+            bad('反证⑲ 预览的章节标题不居中 → 判据报红', '判据没反应(恒绿守卫)');
+          }
+        }
+      }
+
+      rmrf(CJS_DIR);
     }
   } finally {
     process.chdir(prevCwd);
