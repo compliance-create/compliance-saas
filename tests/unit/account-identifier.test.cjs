@@ -632,6 +632,18 @@ function loadTs(rel) {
     } else {
       bad('隐私政策的未成年人声明不见了');
     }
+    // ⚠ 不得**超范围承诺**: 年龄只能靠身份证号核验, 手机号注册核不了。
+    //   政策页若写成「所有注册都会校验年龄」, 就是一句做不到的承诺。
+    if (/使用居民身份证号注册时[^。]*校验/.test(privacy)) {
+      ok('隐私政策把年龄校验**限定在身份证注册**(手机号注册核不了年龄)');
+    } else {
+      bad('隐私政策的年龄校验口径没限定到身份证注册 —— 属超范围承诺');
+    }
+    if (/使用手机号注册时[^。]*无法[^。]*核验/.test(privacy)) {
+      ok('隐私政策如实说明手机号注册核不了年龄');
+    } else {
+      bad('隐私政策没有如实说明手机号注册核不了年龄');
+    }
 
     // 7.5 埋点 PII 名单: 信用代码要拦
     const trackSrc = readSrc('src/lib/track-format.ts');
@@ -657,6 +669,13 @@ function loadTs(rel) {
       ok('设置页把 phone/idCard/unifiedCreditCode 传给了表单');
     } else {
       bad('设置页没传全标识字段(注销确认码会取不到)', missing.join(' | '));
+    }
+    // 7.8 设置页的标识**必须脱敏** —— 页面上不出现完整标识
+    const settingsForm = readSrc('src/components/modules/SettingsForm.tsx');
+    if (/maskEmail\(/.test(settingsForm) && !/邮箱:\s*\{user\.email\}/.test(settingsForm)) {
+      ok('设置页的邮箱也是脱敏显示(不摆完整邮箱)');
+    } else {
+      bad('设置页还在显示完整邮箱');
     }
   }
 

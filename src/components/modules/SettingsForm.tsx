@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Download, Trash2 } from 'lucide-react';
 import { INDUSTRY_CODES, INDUSTRY_LABELS, normalizeIndustryCode } from '@/lib/industry-codes';
-import { accountConfirmSuffix, accountDisplayMask } from '@/lib/account-identifier';
+import { accountConfirmSuffix, accountDisplayMask, maskEmail } from '@/lib/account-identifier';
 
 export function SettingsForm({
   user,
@@ -134,7 +134,13 @@ export function SettingsForm({
       <form onSubmit={onSubmit} className="card p-6 space-y-4">
         <div className="text-sm text-slate-500">
           登录账号: {identifierMask || '未设置'}
-          {user.email ? <span className="ml-2 text-xs text-slate-400">邮箱: {user.email}</span> : null}
+          {/* ⚠ 2026-12-08 · 第三十六版: 邮箱也**脱敏**显示 ——
+              注销区写着「完整标识不会显示在页面上」, 顶上却摆着完整邮箱,
+              自相矛盾; 而且这里就是"页面上不出现完整标识"那条纪律的落点。
+              (用户仍能在「导出我的全部数据」里拿到自己的完整邮箱) */}
+          {user.email ? (
+            <span className="ml-2 text-xs text-slate-400">邮箱: {maskEmail(user.email)}</span>
+          ) : null}
         </div>
         <div>
           <label className="label">姓名</label>
