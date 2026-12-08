@@ -15,6 +15,7 @@
 // =====================================================
 import { useMemo } from 'react';
 import { encodeQr } from '@/lib/qr';
+import { getContactText } from '@/lib/site-config';
 
 export function PaymentQrCode({
   text,
@@ -50,7 +51,8 @@ export function PaymentQrCode({
   if ('error' in result) {
     return (
       <div className="text-xs text-risk-high">
-        二维码生成失败({result.error})。请改用手动方式购买: 微信 zqzxfsbd / 电话 15502254830
+        {/* ⚠ 2026-12-08 第三十七版: 联系方式不再写死, 统一走 site-config */}
+        二维码生成失败({result.error})。请改用手动方式购买: {getContactText().bothLabel}
       </div>
     );
   }

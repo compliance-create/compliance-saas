@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { SubscribeButton } from '@/components/modules/SubscribeButton';
 import { getPlan, listSaleablePlans } from '@/lib/plans';
 import { PLAN_DISPLAY_NAMES } from '@/components/layout/plan-names';
+import { getContactText } from '@/lib/site-config';
 
 export default async function BillingPage() {
   const user = await requireUser();
@@ -169,8 +170,27 @@ export default async function BillingPage() {
       </div>
 
       <p className="text-xs text-slate-400">
-        付款后本页会自动刷新, 稍等几秒即可看到订阅状态。支付遇到问题请联系客服微信 zqzxfsbd 或电话 15502254830。
+        {/* ⚠ 2026-12-08 第三十七版: 联系方式不再写死, 统一走 site-config */}
+        付款后本页会自动刷新, 稍等几秒即可看到订阅状态。支付遇到问题请联系{getContactText().bothLabel}。
       </p>
+
+      {/* 退款说明 (2026-12-08 第三十七版) */}
+      {/* ⚠ 为什么以前没有这一段:
+          退款只能人工去微信商户平台操作, 但**用户根本不知道**这件事的存在 ——
+          账单页一个字都没提。用户发现付了钱用不了, 只能自己猜要不要找客服。
+          现在把退款路径写出来, 符合《服务条款》「订阅与付费」一节的口径(非法定情形外不予退款),
+          也让「付款了没开通」这类异常有明确的下一步。
+          ⚠ 引用条款时用**小节标题**而不是「第X条」: 那是本站协议自己的编号,
+            不是法条条号, 也不跟站内「条号一律用阿拉伯数字」的体例打架。 */}
+      <div className="card p-6 bg-slate-50 border-dashed">
+        <div className="text-sm font-medium text-slate-700">付款后没开通怎么办?</div>
+        <ul className="mt-2 space-y-1 text-xs text-slate-500">
+          <li>· 支付完成后系统会自动开通, 通常几秒内本页就会刷新。</li>
+          <li>· 若已扣款但状态仍是「待支付」, 请先刷新本页; 我们每 10 分钟自动与支付渠道核对一次。</li>
+          <li>· 仍未开通或需要退款, 请联系{getContactText().bothLabel}, 我们会核实后处理。</li>
+          <li>· 依据《服务条款》「订阅与付费」一节, 已支付的费用在法定情形外不予退款。</li>
+        </ul>
+      </div>
     </div>
   );
 }

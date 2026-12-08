@@ -254,6 +254,14 @@ verify_path "/api/billing/status" 401
 # 证明路由存在(404 就说明回调根本没建起来, 用户付了钱收不到通知)。
 verify_path "/api/wechat/pay/notify" 405
 
+# --- 管理员退款接口(2026-12-08 第三十七版新增) ---
+# ⚠ 必须登记: 漏登记的后果是「接口 500/404 了, 部署却报成功」。
+# 只导出了 POST → GET 探 405, 证明路由建起来了(不是 404)。
+verify_path "/api/admin/billing/refund" 405
+# 未登录 POST → 403(鉴权在查库/退钱之前就拦住了)。
+# ⚠ 这条探针**不会**真的退钱: 鉴权在最前面, 请求到不了微信支付接口。
+verify_post "/api/admin/billing/refund" 403 '{"orderNo":"deploy-probe","reason":"deploy-probe"}'
+
 # --- 埋点接收端 ---
 # 用一个**不在白名单里**的事件名探针: 接口会返回 204 但**不写库**,
 # 所以这个探针不会污染漏斗数据(白名单里的事件名会真的落库, 不能用)。

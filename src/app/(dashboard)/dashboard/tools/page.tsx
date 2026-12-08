@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Wrench, ArrowLeft, Clock, FileSpreadsheet, Calculator, Languages } from 'lucide-react';
+import { getContactText } from '@/lib/site-config';
 
 // =====================================================
 // 「工作软件」候选工具页
@@ -73,8 +74,8 @@ export default function ToolsHubPage() {
           <div className="flex-1">
             <h3 className="font-medium">想要其他工具?</h3>
             <p className="mt-1 text-sm text-slate-500">
-              告诉我们你最常遇到的工作场景, 我们会优先开发。请联系客服微信 zqzxfsbd,
-              或致电 15502254830。
+              {/* ⚠ 2026-12-08 第三十七版: 联系方式不再写死, 统一走 site-config */}
+              告诉我们你最常遇到的工作场景, 我们会优先开发。请联系{getContactText().bothLabel}。
             </p>
           </div>
         </div>

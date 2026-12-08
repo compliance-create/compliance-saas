@@ -949,6 +949,36 @@ if ! command -v pg_dump >/dev/null 2>&1; then
   warn "系统没有 pg_dump, 备份任务会失败 —— 请执行: sudo apt-get install -y postgresql-client"
 fi
 
+# =====================================================
+# 7.9b 支付对账定时任务 (2026-12-08 第三十七版)
+# =====================================================
+# 为什么加这一段:
+#   微信的支付回调不是 100% 送达的(nginx 抖动 / 服务器正好在重启 / 微信重试耗尽)。
+#   之前只有用户**主动打开账单页**时才会查一次单 —— 用户不打开, 那笔钱就永远对不上账;
+#   而用户不打开账单页往往正是因为「付了钱没开通」, 他等的是开通不是账单。
+#   所以必须有个**自己会跑**的对账任务。
+#
+# ⚠ 通道没开通时这个任务是**安静的**:
+#   scripts/payment-reconcile.cjs 检测到通道没就绪就直接退出(不是错误)。
+#   装了也不会刷屏, 通道一开通就自动开始工作。
+info "7.9b/9 配置支付对账定时任务..."
+RECONCILE_CRON_LINE="*/10 * * * * cd $APP_DIR && /usr/bin/env node scripts/payment-reconcile.cjs >> $APP_DIR/logs/payment-reconcile.log 2>&1"
+# ⚠ 变量名必须独立(OLD_CRON_RECONCILE), 不能复用 OLD_CRON / OLD_CRON_BACKUP ——
+#   tests/deploy/crontab.test.sh 按变量名精确抽取片段, 复用会让抽出来的东西对不上。
+#   同样的坑(awk 过滤 vs grep -v): crontab 可能一个条目都没有, 旧内容取不出来就当空。
+OLD_CRON_RECONCILE=$(crontab -l 2>/dev/null || true)
+{ printf '%s\n' "$OLD_CRON_RECONCILE" | awk 'NF && !/compliance-saas-reconcile/'; echo "$RECONCILE_CRON_LINE # compliance-saas-reconcile"; } | crontab -
+RECONCILE_CRON_COUNT=$(crontab -l 2>/dev/null | grep -c 'compliance-saas-reconcile' || true)
+if [ "${RECONCILE_CRON_COUNT:-0}" -lt 1 ]; then
+  err "支付对账 cron 配置失败(回读不到条目), 请手动检查: crontab -l"
+else
+  log "crontab 已配置: 每 10 分钟支付对账一次 (日志: $APP_DIR/logs/payment-reconcile.log)"
+fi
+# 脚本本身必须在包里 —— 少文件的话 cron 每 10 分钟都会失败一次, 刷满日志
+if [ ! -f "$APP_DIR/scripts/payment-reconcile.cjs" ]; then
+  err "包里缺少 scripts/payment-reconcile.cjs —— 支付对账任务装上也是空转, 拒绝部署"
+fi
+
 # ============================================================
 # 7.10 导出 PDF 的中文字体 (2026-11-21)
 # ============================================================

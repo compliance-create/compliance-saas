@@ -10,9 +10,17 @@ import { ALL_PLAN_CODES, calcExpiresAt, getPlan } from '@/lib/plans';
 import { quoteUpgradeCredit } from '@/lib/credit';
 import { activateSubscriptionRecord } from '@/lib/subscription-activate';
 import { guardWrite } from '@/lib/api-guard';
+import { getContactText } from '@/lib/site-config';
 
 const bodySchema = z.object({
-  openid: z.string().min(1, 'openid_required'),
+  // ⚠ 2026-12-08 第三十七版: 只写 .min(1, …) 不够 ——
+  //   字段**缺失**(undefined)时 zod 报的是 required_error, 用的是默认英文
+  //   "Required"(2026-12-08 线上实测: {"fieldErrors":{"openid":["Required"]}})。
+  //   中文站点出现英文报错, 必须把 required/invalid_type 也覆盖掉。
+  //   (第三十六版注册接口已经踩过同一个坑, 这里补齐)
+  openid: z
+    .string({ required_error: '缺少 openid', invalid_type_error: 'openid 格式不正确' })
+    .min(1, '缺少 openid'),
   planCode: z.enum(ALL_PLAN_CODES as [string, ...string[]]).default('ANNUAL_3000'),
 });
 
@@ -84,7 +92,8 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error: 'payment_not_configured',
-        message: '微信支付通道尚未开通, 暂时无法在线付款。请联系客服微信 zqzxfsbd 开通后购买。',
+        // ⚠ 2026-12-08 第三十七版: 联系方式不再写死, 统一走 site-config
+        message: `微信支付通道尚未开通, 暂时无法在线付款。请${getContactText().bothLabel}了解开通进展。`,
       },
       { status: 503 },
     );

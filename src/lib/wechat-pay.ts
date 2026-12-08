@@ -23,6 +23,12 @@ import path from 'node:path';
 import { mockAllowed } from './mock-gate';
 import { verifyNotifySignature } from './wechat-notify';
 import { mapWechatOrderQuery } from './payment-reconcile';
+import {
+  evaluatePaymentCapability,
+  platformCertPresent,
+  privateKeyPresent,
+  resolveCertPaths,
+} from './payment-capability';
 
 export type CreateOrderInput = {
   orderNo: string;
@@ -65,32 +71,30 @@ export function isMockMode(): boolean {
   return mockAllowed();
 }
 
-/** 生产环境是否已完成微信支付配置 */
+/**
+ * 生产环境是否已完成微信支付配置
+ *
+ * ⚠ 2026-12-08 第三十七版: 判据**搬到了** src/lib/payment-capability.ts 的
+ *   evaluatePaymentCapability() —— 以前这里自己写了一套判据, 定价页那边
+ *   又写了另一套, 两边迟早漂移(页说能付、接口说不能付就是这种漂移的后果)。
+ *   现在两边共用同一个纯函数, 守卫会交叉校验。
+ */
 export function isPaymentConfigured(): boolean {
-  if (
-    !process.env.WECHAT_PAY_MCH_ID ||
-    process.env.WECHAT_PAY_MCH_ID === 'mock-mch-id' ||
-    process.env.WECHAT_PAY_MCH_ID === 'your-merchant-id' ||
-    !process.env.WECHAT_PAY_API_V3_KEY ||
-    process.env.WECHAT_PAY_API_V3_KEY === 'your-32-char-api-v3-key' ||
-    !process.env.WECHAT_MP_APP_ID
-  ) {
-    return false;
-  }
-  // 证书序列号也必须有: 请求签名头里少了 serial_no, 微信会直接拒掉下单请求。
-  // (序列号在商户平台申请 API 证书后给出, 40 位十六进制)
-  if (!/^[0-9A-Fa-f]{40}$/.test(process.env.WECHAT_PAY_CERT_SERIAL ?? '')) {
-    return false;
-  }
-  // 证书文件也得在, 否则 loadPrivateKey() 会抛栈, 用户看到的是 500 而不是可读提示
-  const keyPath = path.resolve(
-    process.cwd(),
-    process.env.WECHAT_PAY_KEY_PATH ?? './certs/apiclient_key.pem',
-  );
   // ⚠ 平台证书也必须在, 原因很实在:
   //   少了它 → 用户能下单、能付钱, 但回调验签过不了 → **付了钱订阅不开通**。
   //   所以在**下单前**就挡住, 比收了钱再出问题强得多。
-  return existsSync(keyPath) && platformCertExists();
+  //   (证书判据与 loadPlatformCerts() 一致: 文件里真有 PEM 头才算数)
+  const paths = resolveCertPaths();
+  return (
+    evaluatePaymentCapability({
+      mchId: process.env.WECHAT_PAY_MCH_ID,
+      apiV3Key: process.env.WECHAT_PAY_API_V3_KEY,
+      mpAppId: process.env.WECHAT_MP_APP_ID,
+      certSerial: process.env.WECHAT_PAY_CERT_SERIAL,
+      privateKeyExists: privateKeyPresent(paths),
+      platformCertExists: platformCertPresent(paths),
+    }).capability === 'ready'
+  );
 }
 
 /**
@@ -188,7 +192,9 @@ function platformCertLocations(): string[] {
 
 /** 平台证书文件在不在(下单前检查用) */
 export function platformCertExists(): boolean {
-  return loadPlatformCerts().length > 0;
+  // ⚠ 2026-12-08 第三十七版: 与 payment-capability.ts 共用同一判据,
+  //   免得「页面说通了、接口说没通」这种口径漂移。
+  return platformCertPresent(resolveCertPaths());
 }
 
 // =====================================================
@@ -434,7 +440,7 @@ export async function refundWechatOrder(opts: {
   reason: string;
   amountCents: number;
   totalCents: number;
-}) {
+}): Promise<{ refundId: string }> {
   if (isMockMode()) {
     return { refundId: `mock_refund_${opts.outRefundNo}` };
   }
@@ -460,9 +466,14 @@ export async function refundWechatOrder(opts: {
     body: JSON.stringify(body),
   });
   if (!resp.ok) {
-    throw new Error(`wechat refund error: ${resp.status}`);
+    const detail = await resp.text().catch(() => '');
+    throw new Error(`wechat refund error: ${resp.status} ${detail.slice(0, 300)}`);
   }
-  return resp.json() as Promise<{ refund_id: string }>;
+  // ⚠ 微信返回的是**下划线**字段名 refund_id, 这里显式映射成驼峰 refundId ——
+  //   跟 queryWechatOrder 里的 mapWechatOrderQuery 是同一条规矩:
+  //   外部 JSON 一律显式映射, 不用 `as` 断言(那是编译期的, 运行时字段名一个都不会变)。
+  const raw = (await resp.json()) as { refund_id?: string };
+  return { refundId: raw.refund_id ?? '' };
 }
 
 // =====================================================

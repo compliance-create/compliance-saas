@@ -4,6 +4,7 @@ import { getPlan, listPlans, PLAN_DISPLAY_ORDER, type Plan } from '@/lib/plans';
 import { planFeatures } from '@/lib/pricing-features';
 import { AI_DAILY_QUOTA, AI_QUOTA_WEIGHTS } from '@/lib/ai-quota-limits';
 import { SITE_CONFIG } from '@/lib/site-config';
+import { readPaymentCapability } from '@/lib/payment-capability';
 import { TrackPageView } from '@/components/track/TrackPageView';
 import { TrackedLink } from '@/components/track/TrackedLink';
 
@@ -11,6 +12,14 @@ export default function PricingPage() {
   const all = listPlans();
   const byCode = Object.fromEntries(all.map((p) => [p.code, p])) as Record<string, Plan>;
   const ordered = PLAN_DISPLAY_ORDER.map((c) => byCode[c]).filter(Boolean);
+
+  // ⚠ 2026-12-08 第三十七版: 支付通道的真实状态。
+  //   以前这一行写死打勾, 与实际配置不符(通道根本没开通)。
+  //   现在读真实配置 —— 判定逻辑的单一事实源在 src/lib/payment-capability.ts,
+  //   下单接口用的是同一个纯函数, 不会出现「页面说能付、接口说不能付」。
+  //   ⚠ 根 layout 是 force-dynamic, 所以每次请求都会重新读 env/证书,
+  //     通道配好并重启后这一行会**自动**变成打勾, 不需要改代码。
+  const payReady = readPaymentCapability().capability === 'ready';
 
   return (
     <main>
@@ -127,10 +136,28 @@ export default function PricingPage() {
                   test={(p) => p.prioritySupport}
                   highlight
                 />
-                {/* 2026-10-25: 去掉「电子发票」—— 该功能代码里完全没实现
+                {/* ⚠ 2026-10-25: 去掉「电子发票」—— 该功能代码里完全没实现
                     (src 下 *invoice* 零匹配), 写了就是虚假宣传。
-                    微信支付本身待商户认证后即可用, 届时本行自动变成真的。 */}
-                <Row label="微信支付" plans={ordered} test={() => true} />
+
+                    ⚠ 2026-12-08 第三十七版: 「微信支付」这一行以前写死
+                    `test={() => true}` —— 给所有档位打勾, 但通道其实**没开通**,
+                    用户点进去必然撞 503「支付通道尚未开通」。
+                    那是**对外承诺与事实不符**(虚假宣传风险), 必须改。
+                    现在按**真实配置**渲染: 通了打勾, 没通标「即将上线」。
+                    于是通道一开通, 这一行自动变成真的 —— 注释里承诺了三年
+                    那句话从今天起才真的成立, 而不是靠人记得回来改代码。 */}
+                <Row
+                  label={payReady ? '微信支付' : '微信支付(即将上线)'}
+                  plans={ordered}
+                  test={() => (payReady ? true : 'soon')}
+                />
+                {!payReady && (
+                  <tr className="border-b-slate-100">
+                    <td className="py-3 px-4 text-xs text-slate-400" colSpan={ordered.length}>
+                      在线支付通道尚未开通, 当前可先免费试用; 需要立即开通请联系客服微信 {SITE_CONFIG.wechat}。
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -178,7 +205,14 @@ function PlanCard({ plan }: { plan: Plan }) {
   const features = planFeatures(plan.code);
 
   const cta = plan.code === 'TRIAL' ? '立即注册' : '立即订阅';
-  const href = plan.code === 'TRIAL' ? '/register' : '/login';
+  // ⚠ 2026-12-08 第三十七版: 付费档以前指到 `/login` —— 用户点「立即订阅」
+  //   落到登录页, 登录完回到**仪表盘**, 还得自己再找一遍「订阅与账单」。
+  //   断链。现在带 callbackUrl 直达账单页: 登录后直接落在付款按钮上。
+  //   (login-form.tsx 已经支持读 callbackUrl, 这里只是把它用起来)
+  const href =
+    plan.code === 'TRIAL'
+      ? '/register'
+      : `/login?callbackUrl=${encodeURIComponent('/dashboard/billing')}`;
 
   return (
     <div

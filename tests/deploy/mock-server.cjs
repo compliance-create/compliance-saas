@@ -136,6 +136,9 @@ const ROUTES = {
   // --- 支付相关接口(未登录 401 / 只导出 POST → GET 405) ---
   'GET /api/billing/status': { status: 401, body: 'unauthorized' },
   'GET /api/wechat/pay/notify': { status: 405, headers: { allow: 'POST' } },
+  // --- 管理员退款接口(只导出 POST → GET 405 / 未登录 POST → 403) ---
+  'GET /api/admin/billing/refund': { status: 405, headers: { allow: 'POST' } },
+  'POST /api/admin/billing/refund': { status: 403, body: 'forbidden' },
   // --- 埋点接收端(白名单外事件名 → 204 且不写库) ---
   'POST /api/track': { status: 204 },
 };

@@ -9,6 +9,7 @@ import { quoteUpgradeCredit } from '@/lib/credit';
 import { activateSubscriptionRecord } from '@/lib/subscription-activate';
 import { trackEvent } from '@/lib/track-server';
 import { guardWrite } from '@/lib/api-guard';
+import { getContactText } from '@/lib/site-config';
 
 const bodySchema = z.object({
   planCode: z.enum(ALL_PLAN_CODES as [string, ...string[]]).default('ANNUAL_3000'),
@@ -106,8 +107,9 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error: 'payment_not_configured',
-        message:
-          '微信支付通道尚未开通, 暂时无法在线付款。请联系客服微信 zqzxfsbd 开通后购买, 或直接电话 15502254830。',
+        // ⚠ 2026-12-08 第三十七版: 联系方式不再写死, 统一走 site-config
+        //   (原来这里是硬编码字面量, 改客服号要改多个文件, 漏一处就对外留旧号)
+        message: `微信支付通道尚未开通, 暂时无法在线付款。请${getContactText().bothLabel}了解开通进展。`,
       },
       { status: 503 },
     );

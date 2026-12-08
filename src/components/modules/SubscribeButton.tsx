@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { track } from '@/lib/track-client';
 import { PaymentQrCode } from './PaymentQrCode';
+import { getContactText } from '@/lib/site-config';
 
 export function SubscribeButton({
   amountCents,
@@ -64,7 +65,10 @@ export function SubscribeButton({
         /* 网络抖动忽略, 下一轮再试 */
       }
       if (tries >= MAX_TRIES) {
-        setPollTip('还没收到支付完成通知。如果确认已付款, 请稍后刷新页面; 或联系客服微信 zqzxfsbd 核实。');
+        // ⚠ 2026-12-08 第三十七版: 联系方式不再写死, 统一走 site-config
+        setPollTip(
+          `还没收到支付完成通知。如果确认已付款, 请稍后刷新页面; 或${getContactText().bothLabel}核实。`,
+        );
         return;
       }
       timerRef.current = setTimeout(tick, 3000);
