@@ -92,7 +92,8 @@ async function docxText(buf) {
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       csrfToken: token,
-      email: 'demo@example.com',
+      // ⚠ 2026-12-08 · 第三十六版: 登录字段是 identifier(账号标识), 邮箱也算一种。
+      identifier: 'demo@example.com',
       password: PW,
       callbackUrl: BASE + '/dashboard',
       json: 'true',

@@ -61,7 +61,9 @@ console.log('目标:', BASE, ' buildId 探测中...');
 
   const form = new URLSearchParams({
     csrfToken: csrfToken || '',
-    email: 'demo@example.com',
+    // ⚠ 2026-12-08 · 第三十六版: 登录字段改成 identifier(手机号/身份证/信用代码/邮箱任一)。
+    //   这里用 demo 的邮箱当标识 —— 老账号照样能登, 这正是要验的。
+    identifier: 'demo@example.com',
     password: PW,
     callbackUrl: BASE + '/dashboard',
     json: 'true',
@@ -117,7 +119,13 @@ console.log('目标:', BASE, ' buildId 探测中...');
   const reg = await jreq('/api/auth/register', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'e2e-check@example.com', password: 'Abcd1234!xyz' }),
+    // ⚠ 2026-12-08 · 第三十六版: 注册参数换成「档位 + 标识」, 邮箱不再是必填。
+    //   这里故意**不带验证码**, 验的是验证码闸门。
+    body: JSON.stringify({
+      accountType: 'personal',
+      identifier: '13812345678',
+      password: 'Abcd1234!xyz',
+    }),
   });
   if (reg.status === 400 && /验证码/.test(reg.text)) {
     ok('注册不带验证码 → 400 且提示含「验证码」');

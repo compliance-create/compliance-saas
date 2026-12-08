@@ -14,6 +14,9 @@ export default async function SettingsPage() {
         user={{
           name: user.name,
           email: user.email,
+          phone: user.phone,
+          idCard: user.idCard,
+          unifiedCreditCode: user.unifiedCreditCode,
           companyName: user.companyName,
           industryCode: user.industryCode,
         }}

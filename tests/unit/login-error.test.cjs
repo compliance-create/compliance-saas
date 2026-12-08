@@ -67,16 +67,21 @@ ok(
   '不足一分钟按秒提示',
 );
 ok(
-  describeLoginError('credentials') === '登录失败: 邮箱或密码错误',
-  '非限流时仍是密码错提示',
+  describeLoginError('credentials') === '登录失败: 账号或密码错误',
+  '非限流时仍是密码错提示(措辞已从「邮箱」改成「账号」)',
 );
 ok(
-  describeLoginError(null) === '登录失败: 邮箱或密码错误',
+  describeLoginError(null) === '登录失败: 账号或密码错误',
   '没有 code 时仍是密码错提示',
 );
 ok(
-  describeLoginError(undefined) === '登录失败: 邮箱或密码错误',
+  describeLoginError(undefined) === '登录失败: 账号或密码错误',
   'code 是 undefined 时仍是密码错提示',
+);
+ok(
+  !describeLoginError('credentials').includes('邮箱'),
+  '错误文案不再说「邮箱」—— 登录标识已经包含手机号/身份证号/统一社会信用代码',
+  describeLoginError('credentials'),
 );
 ok(
   describeLoginError('rate_limited_300').length > 0 &&

@@ -27,11 +27,15 @@ export async function GET() {
       name: true,
       companyName: true,
       role: true,
+      // ⚠ 2026-12-08 · 第三十六版: 账号类型(个人/律师/法人) —— 后台要区分,
+      //   但**仍然不返回**手机号/身份证号/统一社会信用代码本身(敏感信息)。
+      accountType: true,
       createdAt: true,
       updatedAt: true,
       // 订阅数 / 审核次数
       _count: { select: { subscriptions: true, auditRuns: true } },
-      // 刻意不返回: password / phone / wechatOpenid / wechatUnionid / miniOpenid
+      // 刻意不返回: password / phone / idCard / unifiedCreditCode /
+      //   wechatOpenid / wechatUnionid / miniOpenid
       //   —— 这些与「后台看一眼用户列表」无关, 属于凭据与个人敏感信息
     },
   });

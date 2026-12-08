@@ -3,12 +3,21 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Download, Trash2 } from 'lucide-react';
 import { INDUSTRY_CODES, INDUSTRY_LABELS, normalizeIndustryCode } from '@/lib/industry-codes';
+import { accountConfirmSuffix, accountDisplayMask } from '@/lib/account-identifier';
 
 export function SettingsForm({
   user,
   assumption,
 }: {
-  user: { name: string | null; email: string; companyName: string | null; industryCode: string | null };
+  user: {
+    name: string | null;
+    email: string | null;
+    phone: string | null;
+    idCard: string | null;
+    unifiedCreditCode: string | null;
+    companyName: string | null;
+    industryCode: string | null;
+  };
   assumption: {
     revenueCents: number;
     grossMargin: number;
@@ -47,8 +56,16 @@ export function SettingsForm({
 
   // ---- 注销账号 ----
   const [showDelete, setShowDelete] = useState(false);
-  const [confirmEmail, setConfirmEmail] = useState('');
+  // ⚠ 2026-12-08 · 第三十六版: 确认码从「整个邮箱」改成「账号标识末 4 位」。
+  //   账号标识可能是 18 位身份证号 —— 要用户逐字敲一遍既折磨,
+  //   又逼着页面把完整身份证号显示出来。末 4 位足够防手滑。
+  const [confirmCode, setConfirmCode] = useState('');
   const [deleting, setDeleting] = useState(false);
+
+  // 账号标识的脱敏展示(手机号/身份证号/信用代码/邮箱, 取第一个有的)
+  const identifierMask = accountDisplayMask(user);
+  // 注销确认码: 末 4 位(服务端算好后下发, 不含完整标识)
+  const confirmSuffix = accountConfirmSuffix(user);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -95,7 +112,7 @@ export function SettingsForm({
       const res = await fetch('/api/users/me/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirmEmail }),
+        body: JSON.stringify({ confirmCode }),
       });
       const j = await res.json();
       if (!res.ok) {
@@ -115,7 +132,10 @@ export function SettingsForm({
   return (
     <div className="space-y-6 max-w-2xl">
       <form onSubmit={onSubmit} className="card p-6 space-y-4">
-        <div className="text-sm text-slate-500">登录邮箱: {user.email}</div>
+        <div className="text-sm text-slate-500">
+          登录账号: {identifierMask || '未设置'}
+          {user.email ? <span className="ml-2 text-xs text-slate-400">邮箱: {user.email}</span> : null}
+        </div>
         <div>
           <label className="label">姓名</label>
           <input
@@ -244,20 +264,23 @@ export function SettingsForm({
         ) : (
           <div className="mt-4 space-y-3">
             <div className="text-sm text-slate-700">
-              请输入 <strong>{user.email}</strong> 以确认注销。
+              请输入账号标识末 4 位 <strong>{confirmSuffix || '—'}</strong> 以确认注销。
             </div>
+            <p className="text-xs text-slate-500">
+              账号标识: {identifierMask || '未设置'} · 完整标识不会显示在页面上, 也无需完整输入。
+            </p>
             <input
               className="input"
-              type="email"
-              placeholder={user.email}
-              value={confirmEmail}
-              onChange={(e) => setConfirmEmail(e.target.value)}
+              type="text"
+              placeholder={confirmSuffix}
+              value={confirmCode}
+              onChange={(e) => setConfirmCode(e.target.value)}
             />
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={onDelete}
-                disabled={deleting || confirmEmail.trim().toLowerCase() !== user.email.toLowerCase()}
+                disabled={deleting || !confirmSuffix || confirmCode.trim().toUpperCase() !== confirmSuffix}
                 className="btn-primary inline-flex items-center gap-2"
               >
                 <Trash2 className="h-4 w-4" />
@@ -267,7 +290,7 @@ export function SettingsForm({
                 type="button"
                 onClick={() => {
                   setShowDelete(false);
-                  setConfirmEmail('');
+                  setConfirmCode('');
                 }}
                 className="btn-secondary"
               >

@@ -98,7 +98,8 @@ console.log('下载 xlsx 到:', XLSX_OUT || '(不落地)');
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       csrfToken: csrfToken || '',
-      email: 'demo@example.com',
+      // ⚠ 2026-12-08 · 第三十六版: 登录字段是 identifier(账号标识), 邮箱也算一种。
+      identifier: 'demo@example.com',
       password: PW,
       callbackUrl: BASE + '/dashboard',
       json: 'true',

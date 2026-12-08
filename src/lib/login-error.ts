@@ -58,5 +58,8 @@ export function describeLoginError(code: string | null | undefined): string {
   if (retryAfter !== null) {
     return `登录失败次数过多, 请 ${formatRetryAfter(retryAfter)}后再试。`;
   }
-  return '登录失败: 邮箱或密码错误';
+  // ⚠ 2026-12-08 · 第三十六版: 「邮箱或密码错误」→「账号或密码错误」。
+  //   登录标识已经不止邮箱(还有手机号 / 居民身份证号 / 统一社会信用代码),
+  //   再说「邮箱」会把用户引到错误的思路上(他明明输的是手机号)。
+  return '登录失败: 账号或密码错误';
 }

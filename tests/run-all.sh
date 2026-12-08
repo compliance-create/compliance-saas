@@ -68,8 +68,9 @@
 #  4zk. 路由动态段解码守卫 (Next 14 把交给**页面**的动态段再 encodeURIComponent 一次 → 中文 slug 查不到模板 → 404; 所有 [slug] 页面必须先 decodeRouteParam; 解码工具必须写明这个坑, 7 项含 3 条反证)
 #  4zl. 要素式诉状标准格式成稿守卫 (63 套范例原文一行不许丢/勾选框一个不许少/骨架不许多出原文没有的字/成稿反读回来再核一遍/PDF 勾选框必须矢量画/范例数据不许漂移/出稿与下载路由不许断, 46 项含 9 条反证)
 #  4zm. 行业统计联动守卫 (选不同行业专属审核点数字必须变: 统计口径与审核页实际加载数逐个相等/真渲染 HTML 数字必须变/真跑组件模拟选中行业/5 条反证, 27 项)
+#  4zn. 账号标识守卫 (手机号/身份证/统一社会信用代码: 校验位向量/分档校验/归一一致/脱敏与注销确认码/年龄闸门/接线判据/7 条反证, 75 项)
 #
-# 合计 80 步
+# 合计 81 步
 #
 # 不含公网 E2 (需要 demo 密码, 单独跑):
 #   node tests/e2e/verify-online.cjs <demo密码>
@@ -417,6 +418,16 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
     pass "行业统计联动守卫"
   else
     fail "行业统计联动守卫"
+  fi
+
+  echo ""
+  echo "▶ 4zn/81 账号标识守卫 (手机号/身份证/统一社会信用代码: 校验位向量/分档校验/归一一致/脱敏/年龄闸门/接线, 75 项含 7 条反证)"
+  # ⚠ 不复制到 $OUT: 它自己会把 src/lib/account-identifier.ts 转译到临时目录再 require,
+  #   还会**改坏真实源码**跑反证(改完立刻还原) —— 留在仓库里跑最可靠。
+  if node "$BASE/unit/account-identifier.test.cjs" "$ROOT"; then
+    pass "账号标识守卫"
+  else
+    fail "账号标识守卫"
   fi
 
   echo ""

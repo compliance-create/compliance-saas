@@ -18,6 +18,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         user={{
           name: user.name,
           email: user.email,
+          phone: user.phone,
+          idCard: user.idCard,
+          unifiedCreditCode: user.unifiedCreditCode,
           companyName: user.companyName,
           role: user.role,
           planLabel: sub ? PLAN_DISPLAY_NAMES[sub.planCode] ?? sub.planCode : undefined,

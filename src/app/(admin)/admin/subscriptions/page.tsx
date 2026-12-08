@@ -26,7 +26,8 @@ export default async function AdminSubscriptions() {
               <tr key={s.id} className="border-b border-slate-100">
                 <td className="py-2">
                   <div>{s.user.name}</div>
-                  <div className="text-xs text-slate-500">{s.user.email}</div>
+                  {/* ⚠ 2026-12-08 · 第三十六版: 新账号没有邮箱(email 可空) */}
+                  <div className="text-xs text-slate-500">{s.user.email ?? '—'}</div>
                 </td>
                 <td className="py-2">{s.planCode}</td>
                 <td className="py-2">

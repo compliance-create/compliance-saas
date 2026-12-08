@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { SignOutButton } from './SignOutButton';
 import { AiChatWidget } from './AiChatWidget';
+import { accountDisplayName } from '@/lib/account-identifier';
 
 interface NavChild {
   /**
@@ -82,6 +83,9 @@ const NAV: NavItem[] = [
 interface UserInfo {
   name?: string | null;
   email?: string | null;
+  phone?: string | null;
+  idCard?: string | null;
+  unifiedCreditCode?: string | null;
   companyName?: string | null;
   role: string;
   planLabel?: string;
@@ -229,7 +233,7 @@ export function DashboardSidebar({ user }: { user: UserInfo }) {
 
       <div className="p-3 border-t border-slate-200">
         <div className="px-3 py-2 text-xs text-slate-500">
-          <div className="font-medium text-slate-700">{user.name ?? user.email}</div>
+          <div className="font-medium text-slate-700">{accountDisplayName(user)}</div>
           <div className="mt-1">{user.companyName ?? '未设置公司'}</div>
           {user.planLabel && (
             <div className="mt-2 inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">

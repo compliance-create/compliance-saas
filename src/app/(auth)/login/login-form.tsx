@@ -19,7 +19,9 @@ export default function LoginForm({ trialDays }: { trialDays: number }) {
   const router = useRouter();
   const search = useSearchParams();
   const callbackUrl = search.get('callbackUrl') ?? '/dashboard';
-  const [email, setEmail] = useState('');
+  // ⚠ 2026-12-08 · 第三十六版: 不再只收邮箱 —— 手机号 / 居民身份证号 /
+  //   统一社会信用代码 / 邮箱, 任一都能登(与注册页同一套标识口径)。
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +31,7 @@ export default function LoginForm({ trialDays }: { trialDays: number }) {
     setLoading(true);
     setError(null);
     const res = await signIn('credentials', {
-      email,
+      identifier,
       password,
       redirect: false,
     });
@@ -37,7 +39,7 @@ export default function LoginForm({ trialDays }: { trialDays: number }) {
     if (res?.error) {
       // code 区分「被限流」和「密码错」:
       //   rate_limited_<秒> → "登录失败次数过多, 请 N 分钟后再试"
-      //   其他 / 无 code     → "登录失败: 邮箱或密码错误"
+      //   其他 / 无 code     → "登录失败: 账号或密码错误"
       setError(describeLoginError(res.code));
     } else {
       router.push(callbackUrl);
@@ -55,14 +57,19 @@ export default function LoginForm({ trialDays }: { trialDays: number }) {
       </p>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <div>
-          <label className="label">邮箱</label>
+          <label className="label">账号</label>
           <input
             className="input"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            type="text"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            placeholder="手机号 / 身份证号 / 统一社会信用代码 / 邮箱"
+            autoComplete="username"
             required
           />
+          <p className="mt-1 text-xs text-slate-400">
+            注册时填的号码、证件号或信用代码, 都可以用来登录
+          </p>
         </div>
         <div>
           <label className="label">密码</label>

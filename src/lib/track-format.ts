@@ -83,6 +83,11 @@ const PII_PROP_KEY_RE = new RegExp(
       '|email|mail' +
       '|phone|mobile|tel|telephone' +
       '|id_?card|id_?no|id_?number|identity|cert|certificate' +
+      // ⚠ 2026-12-08 · 第三十六版: 统一社会信用代码也要拦 ——
+      //   键名可能是 unifiedCreditCode / credit_code / creditCode / uscc,
+      //   normalizePropKey 会把它们拆成 unified_credit_code / credit_code / credit_code,
+      //   所以这里要把 credit 与 uscc 两种写法都写进去。
+      '|credit_?code|uscc|unified_?social_?credit' +
       '|bank_?card|bank|account|acct' +
       '|address|addr|domicile|residence' +
       '|contact_?person|contact|legal_?rep' +
@@ -91,7 +96,7 @@ const PII_PROP_KEY_RE = new RegExp(
       '|user_?name|user_?id' +
       ')(?:$|[_\\-])',
     // 中文键名
-    '(邮箱|电话|手机|证件|身份证|银行|账号|住址|住所|地址|姓名|名字|公司|企业|联系人|密码|令牌)',
+    '(邮箱|电话|手机|证件|身份证|银行|账号|住址|住所|地址|姓名|名字|公司|企业|联系人|密码|令牌|信用代码|社会信用)',
   ].join('|'),
   'i',
 );
@@ -101,6 +106,9 @@ const PII_PROP_VALUE_RES: RegExp[] = [
   /\b[\w.+-]+@[\w-]+\.[\w.-]{2,}\b/, // 邮箱
   /\b1[3-9]\d{9}\b/, // 手机号
   /\b\d{17}[\dXx]\b/, // 身份证 18 位
+  // ⚠ 2026-12-08 · 第三十六版: 统一社会信用代码(18 位, 字母数字混合, 含 I/O/S/V/Z 之外的大写字母)
+  //   上面那条 18 位数字身份证正则**盖不住**它(字母混在里面) → 补一条独立的形态。
+  /\b[0-9A-HJ-NP-RTUW-Y]{2}\d{6}[0-9A-HJ-NP-RTUW-Y]{10}\b/,
 ];
 
 /** 这个 prop 键是不是 PII 字段 */

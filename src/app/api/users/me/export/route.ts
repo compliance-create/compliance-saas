@@ -77,6 +77,12 @@ export async function GET() {
       name: user.name,
       email: user.email,
       phone: user.phone,
+      // ⚠ 2026-12-08 · 第三十六版: 新增的登录标识字段也要导出 ——
+      //   《个人信息保护法》的查阅权是"平台保存的与你有关的**全部**个人数据",
+      //   少导一项就是漏, 用户拿不到就等于平台没给。
+      idCard: user.idCard,
+      unifiedCreditCode: user.unifiedCreditCode,
+      accountType: user.accountType,
       companyName: user.companyName,
       industryCode: user.industryCode,
       role: user.role,

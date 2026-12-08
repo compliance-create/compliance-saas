@@ -16,11 +16,25 @@ datasource db {
 model User {
   id            String    @id @default(cuid())
   name          String?
-  email         String    @unique
+  // ⚠ 2026-12-08 · 第三十六版: email 改为**可空**。
+  //   原因: 注册改成「手机号 / 居民身份证号 / 统一社会信用代码 + 密码」,
+  //   用户不一定愿意留邮箱 —— 强制要邮箱正是「注册过于复杂」的根源之一。
+  //   存量账号的 email 全部保留(改可空是放宽, 不丢数据);
+  //   新账号 email 可以为 NULL(存量账号仍可用邮箱登录)。
+  //   ⚠ Postgres 的 unique 索引允许多行 NULL, 所以"多个用户都没有邮箱"不会撞唯一键。
+  email         String?   @unique
   emailVerified DateTime?
   image         String?
-  password      String? // 邮箱密码登录 (NextAuth Credentials)
+  password      String? // 密码登录 (NextAuth Credentials)
   phone         String?   @unique
+  // ⚠ 2026-12-08 · 第三十六版: 三类账号标识(按注册 Tab 分档, 各自独立唯一)
+  //   idCard             居民身份证号 (个人 / 律师用户)
+  //   unifiedCreditCode  统一社会信用代码 (法人用户)
+  //   accountType        账号档位: personal | lawyer | corporate
+  //   ⚠ 这三个都是**可空**的: 一个账号只带自己那一档的标识, 其余留空。
+  idCard             String?   @unique
+  unifiedCreditCode  String?   @unique
+  accountType        String? // personal | lawyer | corporate
   wechatOpenid  String?   @unique // 微信开放平台 openid (扫码登录)
   wechatUnionid String?   @unique
   miniOpenid    String?   @unique // 微信小程序 openid

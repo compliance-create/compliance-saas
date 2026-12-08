@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/auth-helpers';
 import { prisma } from '@/lib/prisma';
 import { ArrowRight, FileSignature, Users, AlertTriangle } from 'lucide-react';
 import { formatCents, pct } from '@/lib/utils';
+import { accountDisplayName } from '@/lib/account-identifier';
 import { TrackPageView } from '@/components/track/TrackPageView';
 
 export default async function DashboardOverview() {
@@ -36,7 +37,7 @@ export default async function DashboardOverview() {
       {/* 转化漏斗: 进入工作台 */}
       <TrackPageView event="dashboard_view" />
       <div>
-        <h1 className="text-2xl font-semibold">欢迎回来, {user.name ?? user.email}</h1>
+        <h1 className="text-2xl font-semibold">欢迎回来, {accountDisplayName(user)}</h1>
         <p className="mt-1 text-sm text-slate-600">
           {user.companyName ?? '请先在「设置」里填写公司信息, 量化引擎需要这些数据。'}
         </p>

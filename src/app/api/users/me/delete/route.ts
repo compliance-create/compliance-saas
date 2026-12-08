@@ -28,10 +28,19 @@ import { requireUser } from '@/lib/auth-helpers';
 import { signOut } from '@/lib/auth';
 import { deleteUserStoredFiles } from '@/lib/file-storage';
 import { guardWrite } from '@/lib/api-guard';
+import { accountConfirmSuffix } from '@/lib/account-identifier';
 
 const deleteSchema = z.object({
-  /** 必须回填账号邮箱, 防止误点就把账号删了 */
-  confirmEmail: z.string().trim().min(1),
+  /**
+   * 必须回填账号标识的**末 4 位**以确认注销。
+   *
+   * ⚠ 2026-12-08 · 第三十六版: 原来是「回填邮箱」。
+   *   但 email 现在**可空** —— 新账号根本没有邮箱, 老写法会把
+   *   `user.email.toLowerCase()` 变成 null 上调用(运行时直接崩),
+   *   而且语义也错了: 账号的登录标识已经是手机号/身份证号/统一社会信用代码。
+   *   末 4 位足够防手滑, 又不必把完整身份证号摆到页面上。
+   */
+  confirmCode: z.string().trim().min(1),
 });
 
 export async function POST(req: Request) {
@@ -63,18 +72,28 @@ export async function POST(req: Request) {
   const parsed = deleteSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'confirm_required', message: '请先回填账号邮箱以确认注销。' },
+      { error: 'confirm_required', message: '请先回填账号标识末 4 位以确认注销。' },
       { status: 400 },
     );
   }
-  if (parsed.data.confirmEmail.toLowerCase() !== user.email.toLowerCase()) {
+  // ⚠ 确认码由服务端现算(不入库、不下发原文标识)
+  const expected = accountConfirmSuffix(user);
+  if (!expected) {
     return NextResponse.json(
-      { error: 'confirm_mismatch', message: '邮箱与当前账号不一致, 未执行注销。' },
+      { error: 'confirm_unavailable', message: '该账号没有可用的标识, 无法确认注销, 请联系客服处理。' },
+      { status: 400 },
+    );
+  }
+  if (parsed.data.confirmCode.toUpperCase() !== expected) {
+    return NextResponse.json(
+      { error: 'confirm_mismatch', message: '与账号标识末 4 位不一致, 未执行注销。' },
       { status: 400 },
     );
   }
 
   const uid = user.id;
+  // ⚠ email 现在可空 —— VerificationToken 的 identifier 是邮箱,
+  //   没有邮箱的账号没有对应的验证码记录, 不能拿 null 去查。
   const email = user.email;
 
   // 1. 先删数据库(级联覆盖大部分表)
@@ -83,7 +102,9 @@ export async function POST(req: Request) {
     where: { userId: uid },
     data: { userId: null, visitorId: null },
   });
-  await prisma.verificationToken.deleteMany({ where: { identifier: email } });
+  if (email) {
+    await prisma.verificationToken.deleteMany({ where: { identifier: email } });
+  }
   await prisma.user.delete({ where: { id: uid } });
 
   // 2. 再删文件(失败不阻塞注销结论, 残留文件会被保留期清理任务收走)

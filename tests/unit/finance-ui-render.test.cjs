@@ -371,7 +371,15 @@ try {
   const LoginPage = load('app/(auth)/login/page.js').default;
   const loginHtml = renderToStaticMarkup(React.createElement(LoginPage));
   ok(loginHtml.includes('登录'), '登录页渲染出来了');
-  ok(loginHtml.includes('type="email"'), '邮箱输入在');
+  // ⚠ 2026-12-08 · 第三十六版: 登录页的输入框不再是「邮箱」——
+  //   账号标识可以是 手机号 / 居民身份证号 / 统一社会信用代码 / 邮箱 任一,
+  //   所以 input 的 type 必须是 text(用 email 会让浏览器只接受邮箱格式,
+  //   手机号根本填不进去)。判据跟着改成「type=text + 提示文案」。
+  ok(loginHtml.includes('type="text"'), '账号输入框在(type=text, 不是 email)');
+  ok(!loginHtml.includes('type="email"'), '登录页不再有 type="email" 的邮箱输入框');
+  ok(loginHtml.includes('手机号'), '登录页提示里列出了手机号');
+  ok(loginHtml.includes('身份证号'), '登录页提示里列出了身份证号');
+  ok(loginHtml.includes('统一社会信用代码'), '登录页提示里列出了统一社会信用代码');
   ok(loginHtml.includes('type="password"'), '密码输入在');
   ok(loginHtml.includes('免费试用'), '注册入口在');
   const { describeLoginError } = load('lib/login-error.js');
@@ -386,8 +394,8 @@ try {
     describeLoginError('rate_limited_300'),
   );
   ok(
-    describeLoginError('credentials') === '登录失败: 邮箱或密码错误',
-    '密码错还是原来那句',
+    describeLoginError('credentials') === '登录失败: 账号或密码错误',
+    '密码错还是原来那句(措辞改成「账号」)',
     describeLoginError('credentials'),
   );
 
