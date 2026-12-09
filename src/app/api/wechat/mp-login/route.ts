@@ -57,14 +57,14 @@ export async function POST(req: Request) {
             planCode: 'TRIAL',
             status: 'ACTIVE',
             startedAt: new Date(),
-            // 试用天数取自 plans.ts 的 TRIAL 档 (对外口径 3 天, env TRIAL_DAYS 可覆盖)。
+            // 试用天数取自 plans.ts 的 TRIAL 档 (对外口径 7 天, env TRIAL_DAYS 可覆盖)。
             // 2026-11-19 · 报告 #15: 原来这里写死 7 天, 与 plans.ts 的口径对不上,
             // 对外承诺不一致 —— 现在不再出现任何硬编码天数。
             expiresAt: calcExpiresAt('TRIAL'),
             paidAmountCents: 0,
-            // 模块列表同样取自 plans.ts 的 TRIAL 档, 不在这里另抄一份
-            // (原来写死 ['labour','contract'], 少了 tax / finance)
-            includedModulesJson: JSON.stringify(getPlan('TRIAL').modules),
+            // 开放范围同样取自 plans.ts 的 TRIAL 档, 不在这里另抄一份
+            // ⚠ 2026-12-09 第三十八版: 字段名 modules → access
+            includedModulesJson: JSON.stringify(getPlan('TRIAL').access),
           },
         },
       },

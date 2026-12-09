@@ -176,11 +176,22 @@ npm start
    npx tsx prisma/seed.ts  # 自动写入
    ```
 
-5. **老用户升级**: 由于订阅 `includedModulesJson` 是数组, 给老用户追加即可:
+5. **老用户升级**: ⚠ 2026-12-09 第三十八版起, 订阅的 `includedModulesJson`
+   **不再是权限依据** —— 权限一律按 `planCode → getPlan(code).access` 判定
+   (见 `src/lib/auth-helpers.ts` 的 `hasModuleAccess`)。
+   该字段现在只是**报表口径的快照**, 存量行不全(有的缺 finance、有的缺 legal),
+   所以**不要**用 `json_insert` 给所有 ACTIVE 订阅无脑追加 —— 那会让低档位
+   的用户凭空多出高档能力(与对外承诺不符)。
+   正确做法: 按 planCode 幂等重算(不 deleteMany):
    ```sql
-   UPDATE Subscription SET includedModulesJson = json_insert(includedModulesJson, '$[#]', 'tax')
-   WHERE status = 'ACTIVE';
+   UPDATE "Subscription" SET "includedModulesJson" = '["labour"]'
+    WHERE "planCode" = 'TRIAL' AND status = 'ACTIVE';
+   UPDATE "Subscription" SET "includedModulesJson" = '["labour","contract","tax"]'
+    WHERE "planCode" = 'TRIAL_99' AND status = 'ACTIVE';
+   UPDATE "Subscription" SET "includedModulesJson" = '["labour","contract","tax","finance","legal"]'
+    WHERE "planCode" IN ('ANNUAL_3000','ANNUAL_5000') AND status = 'ACTIVE';
    ```
+   档位表改了, 这几条 SQL 也要跟着改 —— 事实源在 `src/lib/plans.ts`。
 
 ## 📊 行业方法论落地说明
 

@@ -205,7 +205,7 @@ async function activate(prisma, sub, transactionId, paidCents) {
  *   两边漂移了就报红。
  */
 const DURATION_DAYS = {
-  TRIAL: 3,
+  TRIAL: 7,
   TRIAL_99: 30,
   ANNUAL_3000: 365,
   ANNUAL_5000: 365,

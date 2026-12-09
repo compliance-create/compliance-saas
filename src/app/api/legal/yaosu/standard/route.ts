@@ -38,9 +38,10 @@ export async function POST(req: Request) {
   }
   const limited = await guardWrite(req, 'legal', user.id, API_AI_WRITE_RULE);
   if (limited) return limited;
-  // ⚠ 与 /api/legal/generate 一致: **不传 moduleSlug** ——
-  //   Module 表里没有 'legal' 这条记录, 传进去会把付费用户全挡在门外。
-  const denied = await checkPaidAccess(user.id);
+  // ⚠ 2026-12-09 第三十八版: 传 'legal' —— 要素式诉状自 2980 档起开放,
+  //   试用/399 档不含。以前不传 slug(理由「Module 表里没有 legal 这条记录」)
+  //   等于「有订阅就能出诉状」, 分档开放后必须按 access 清单判定。
+  const denied = await checkPaidAccess(user.id, 'legal');
   if (denied) return NextResponse.json(denied.body, { status: denied.status });
 
   // ---- 2. 参数 ----

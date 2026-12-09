@@ -19,11 +19,15 @@ import {
  *   其中 ¥498 那个套餐**早已下线**, 现行是 399 体验包 / 3000 标准年包 /
  *   5000 专业年包 —— 条款里列着一个不存在的套餐, 用户按协议理解付费就会对不上。
  *   现在价格与天数直接取套餐配置(单一数据源), 能力描述用下面这张表补。
+ *
+ * ⚠ 2026-12-09 第三十八版: 档位重设计后三档的能力描述**全部重写** ——
+ *   399 档不再是「全部模块」(只开劳动+合同+税务), 要素式诉状下移到 2980 档。
+ *   协议里的能力描述必须与实际开通范围一致, 否则就是条款与履行不符。
  */
 const PLAN_TERM_DESC: Record<string, string> = {
-  TRIAL_99: '体验包, 全部模块',
-  ANNUAL_3000: '标准年包, 全部模块 + 合规审核 + 要素式诉状',
-  ANNUAL_5000: '专业年包, 标准年包全部能力 + 行业方法论量化 + AI 案件分析',
+  TRIAL_99: '深度体验包, 劳动用工 + 合同 + 税务合规审核',
+  ANNUAL_3000: '标准年包, 全模块合规审核 + 财务模型 + 要素式诉状',
+  ANNUAL_5000: '专业年包, 标准年包全部能力 + 行业方法论量化 + AI 案件分析 + 优先客服',
 };
 
 export const metadata = { title: '用户协议 · 众泉咨询法商宝典' };
@@ -53,7 +57,7 @@ export default function TermsPage() {
         <div className="text-sm tracking-widest text-accent-700">TERMS OF SERVICE</div>
         <h1 className="mt-2 font-serif text-4xl font-bold tracking-tight text-brand-900">用户协议</h1>
         <div className="divider-accent" />
-        <p className="mt-4 text-sm text-brand-600">最后更新: 2026 年 11 月 19 日</p>
+        <p className="mt-4 text-sm text-brand-600">最后更新: 2026 年 12 月 9 日</p>
 
         <div className="quote-legal mt-8">
           本协议是您与「众泉咨询服务(天津)有限公司」之间就使用「众泉咨询法商宝典」平台服务所订立的具有法律约束力的协议。

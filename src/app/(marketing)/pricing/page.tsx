@@ -1,6 +1,13 @@
 import Link from 'next/link';
 import { Check, Minus, Sparkles } from 'lucide-react';
-import { getPlan, listPlans, PLAN_DISPLAY_ORDER, type Plan } from '@/lib/plans';
+import {
+  getPlan,
+  listPlans,
+  planAllowsAccess,
+  PLAN_DISPLAY_ORDER,
+  ACCESS_SLUG_LABELS,
+  type Plan,
+} from '@/lib/plans';
 import { planFeatures } from '@/lib/pricing-features';
 import { AI_DAILY_QUOTA, AI_QUOTA_WEIGHTS } from '@/lib/ai-quota-limits';
 import { SITE_CONFIG } from '@/lib/site-config';
@@ -12,6 +19,24 @@ export default function PricingPage() {
   const all = listPlans();
   const byCode = Object.fromEntries(all.map((p) => [p.code, p])) as Record<string, Plan>;
   const ordered = PLAN_DISPLAY_ORDER.map((c) => byCode[c]).filter(Boolean);
+
+  // ⚠ 2026-12-09 第三十八版: 顶部阶梯文案**从档位配置推导**, 不再写死 399 / 3000 / 5000。
+  //   以前这一行是硬编码的价格串 —— 改价必须改两处, 忘一处就是对外承诺与实际不符。
+  const priceLine = ordered
+    .map((p) =>
+      p.amountCents === 0
+        ? `${p.durationDays} 天免费试用`
+        : `¥${(p.amountCents / 100).toLocaleString()} ${p.durationDays === 365 ? '全年' : `${p.durationDays} 天`}`,
+    )
+    .join(' → ');
+
+  // 每一档开放什么, 也从 access 清单推导(单一事实源)
+  const scopeLine = ordered
+    .map((p) => `${p.name}:${p.access.map((s) => ACCESS_SLUG_LABELS[s] ?? s).join(' + ')}`)
+    .join(' → ');
+
+  const std = getPlan('ANNUAL_3000');
+  const pro = getPlan('ANNUAL_5000');
 
   // ⚠ 2026-12-08 第三十七版: 支付通道的真实状态。
   //   以前这一行写死打勾, 与实际配置不符(通道根本没开通)。
@@ -39,9 +64,8 @@ export default function PricingPage() {
 
       <section className="container-narrow py-16">
         <h1 className="text-center text-3xl font-bold">简单透明的定价</h1>
-        <p className="mt-3 text-center text-slate-600">
-          {getPlan('TRIAL').durationDays} 天免费试用 → 399 元深度体验 → 3000 元全年合规 → 5000 元全年量化决策
-        </p>
+        <p className="mt-3 text-center text-slate-600">{priceLine}</p>
+        <p className="mt-2 text-center text-sm text-slate-500">{scopeLine}</p>
 
         <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
           {ordered.map((plan) => (
@@ -53,7 +77,8 @@ export default function PricingPage() {
         <div className="mt-16">
           <h2 className="text-center text-xl font-semibold">档位差异对照</h2>
           <p className="mt-2 text-center text-sm text-slate-500">
-            核心差异:¥3000 档提供合规审核与要素式诉状;¥5000 档额外提供行业方法论量化(把风险折算成营收和利润)
+            核心差异:{std.name}(¥{(std.amountCents / 100).toLocaleString()})提供全模块合规审核与要素式诉状;
+            {pro.name}(¥{(pro.amountCents / 100).toLocaleString()})额外提供行业方法论量化(把风险折算成营收和利润)、AI 案件分析与优先客服
           </p>
 
           <div className="mt-8 overflow-x-auto">
@@ -73,31 +98,55 @@ export default function PricingPage() {
                 </tr>
               </thead>
               <tbody>
+                {/* ⚠ 2026-12-09 第三十八版: 每行的打勾/横杠**一律由 access 清单推导**
+                    (planAllowsAccess), 不再写死 —— 以前「合规审核清单」那一行是
+                    `test={(p) => p.code !== 'TRIAL' || true}`, 恒真, 恒绿。
+                    现在 data-feature / data-plan / data-state 三个属性把
+                    「哪一行 / 哪一档 / 什么状态」印在渲染产物上,
+                    守卫 tests/unit/plan-tiering.test.cjs 直接对着 HTML 判定,
+                    页面与实际权限分叉即报红。 */}
                 <Row
-                  label="合规审核清单(劳动79项通用+54项行业专属 + 合同100+项 + 税务20项)"
+                  feature="labour"
+                  label="劳动用工合规审核(劳动79项通用+54项行业专属)"
                   plans={ordered}
-                  test={(p) => p.code !== 'TRIAL' || true}
+                  test={bySlug('labour')}
                 />
                 <Row
-                  label="自动生成 docx 底稿 / 高管摘要"
+                  feature="contract"
+                  label="合同合规审核(风险标注 + 修改建议 + 批注版下载)"
                   plans={ordered}
-                  test={() => true}
+                  test={bySlug('contract')}
                 />
-                {/* ⚠ 2026-12-01: 原来这一行是「要素式诉状 + 文书起草」, 对所有档位
-                    打勾。实际是两个东西:
-                    · 要素式诉状 = **已上线**(7 大类 63 套模板 → 填空 →
-                      /api/legal/yaosu/standard 按最高人民法院《要素式诉状》标准范例
-                      出 docx + pdf), 全套餐可用(hasModuleAccess: 任一 ACTIVE 订阅 = 全模块)。
-                    · 文书起草 = **未上线**(/dashboard/legal/draft 还是「即将上线」占位页;
-                      /dashboard/legal 里那张卡片链向 case-analysis?preset=loan,
-                      而那个页面根本不读 preset 参数 —— 是条死链)。
-                    捆在一起打勾 = 对未上线的功能做了承诺。所以拆成两行, 未上线的
-                    如实标「即将上线」。 */}
                 <Row
+                  feature="tax"
+                  label="税务合规审核(风险识别与量化)"
+                  plans={ordered}
+                  test={bySlug('tax')}
+                />
+                <Row
+                  feature="finance"
+                  label="财务模型(Excel 导入 → 经营状况看板 + 三年推演)"
+                  plans={ordered}
+                  test={bySlug('finance')}
+                />
+                <Row
+                  feature="legal"
                   label="要素式诉状(按最高人民法院标准范例填空, 出 Word / PDF 成稿)"
                   plans={ordered}
-                  test={() => true}
+                  test={bySlug('legal')}
                 />
+                <Row
+                  feature="labour"
+                  label="自动生成 docx 底稿 / 高管摘要"
+                  plans={ordered}
+                  test={bySlug('labour')}
+                />
+                {/* ⚠ 2026-12-01: 「要素式诉状」与「文书起草」是两个东西:
+                    · 要素式诉状 = **已上线**(7 大类 63 套模板 → 填空 →
+                      /api/legal/yaosu/standard 按最高人民法院《要素式诉状》标准范例
+                      出 docx + pdf), 按档位开放(见上表)。
+                    · 文书起草 = **未上线**(/dashboard/legal/draft 还是「即将上线」占位页)。
+                    所以「文书起草」单独一行, 如实标「即将上线」, 不打勾。 */}
                 <Row
                   label="文书起草(自由描述生成合同 / 函件 / 协议等任意类型文书)"
                   plans={ordered}
@@ -109,28 +158,27 @@ export default function PricingPage() {
                   value={(p) => `${AI_DAILY_QUOTA[p.code]} 点`}
                 />
                 <Row
+                  feature="contract"
                   label="AI 合同审阅(上传 docx/pdf, 出批注版 Word)"
                   plans={ordered}
-                  test={() => true}
+                  test={bySlug('contract')}
                 />
                 <Row
-                  label="财务模型(Excel 导入 或 手动录入数字 → 经营状况看板 + 三年推演)"
-                  plans={ordered}
-                  test={() => true}
-                />
-                <Row
+                  feature="methodology"
                   label="行业方法论量化(风险 → 营收/利润占比)"
                   plans={ordered}
                   test={(p) => p.methodology}
                   highlight
                 />
                 <Row
+                  feature="aiCaseAnalysis"
                   label="AI 案件分析(参考案例 + 策略建议)"
                   plans={ordered}
                   test={(p) => p.aiCaseAnalysis}
                   highlight
                 />
                 <Row
+                  feature="prioritySupport"
                   label="优先客服(7×24 响应)"
                   plans={ordered}
                   test={(p) => p.prioritySupport}
@@ -193,6 +241,11 @@ export default function PricingPage() {
       </section>
     </main>
   );
+}
+
+/** 某一行的打勾与否, 由该档位的 access 清单决定 */
+function bySlug(slug: string) {
+  return (p: Plan) => planAllowsAccess(p, slug);
 }
 
 function PlanCard({ plan }: { plan: Plan }) {
@@ -280,27 +333,41 @@ function PlanCard({ plan }: { plan: Plan }) {
  * ⚠ 'soon' 是 2026-12-01 加的第三态: 未上线的功能不能打勾(虚假宣传),
  *   也不该用横杠装作"没这回事"(用户在 dashboard 里能看见「即将上线」徽标),
  *   如实标出来最省事。
+ *
+ * ⚠ 2026-12-09 第三十八版: 渲染产物上带三个属性 ——
+ *   data-feature(这一行说的是哪个能力) / data-plan(这一格属于哪一档) /
+ *   data-state(这一格是 on / off / soon)。
+ *   守卫直接读渲染出来的 HTML 来判定「页面印的对勾」与「实际权限」是否一致,
+ *   不去 grep 源码字符串 —— 页面改了没改, 一眼就能看出来。
  */
 function Row({
   label,
   plans,
   test,
   highlight,
+  feature,
 }: {
   label: string;
   plans: Plan[];
   test: (p: Plan) => boolean | 'soon';
   highlight?: boolean;
+  feature?: string;
 }) {
   return (
-    <tr className="border-b border-slate-100">
+    <tr className="border-b border-slate-100" data-feature={feature}>
       <td className={`py-3 px-4 ${highlight ? 'font-medium text-slate-700' : 'text-slate-600'}`}>
         {label}
       </td>
       {plans.map((p) => {
         const state = test(p);
+        const stateAttr = state === 'soon' ? 'soon' : state ? 'on' : 'off';
         return (
-          <td key={p.code} className="py-3 px-4 text-center">
+          <td
+            key={p.code}
+            data-plan={p.code}
+            data-state={stateAttr}
+            className="py-3 px-4 text-center"
+          >
             {state === 'soon' ? (
               <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
                 即将上线

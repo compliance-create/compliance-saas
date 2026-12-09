@@ -18,7 +18,7 @@ import {
  *
  * ⚠ 为什么拆出来(2026-11-19 · 报告 #15 口径统一):
  *   试用天数要显示**实际生效**的天数, 唯一数据源是 src/lib/plans.ts
- *   (读 env TRIAL_DAYS, 默认 3)。客户端组件里非 NEXT_PUBLIC_ 的
+ *   (读 env TRIAL_DAYS, 默认 7)。客户端组件里非 NEXT_PUBLIC_ 的
  *   process.env **不会被打进包** —— 在这里直接 getPlan('TRIAL') 会拿到
  *   默认值, 与服务端渲染出来的天数不一致 → hydration mismatch。
  *   所以: 天数由服务端组件 (app/(auth)/register/page.tsx) 读出来, 当 props 传进来。

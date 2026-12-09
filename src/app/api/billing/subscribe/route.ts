@@ -74,7 +74,7 @@ export async function POST(req: Request) {
       paidAmountCents: amount,
       creditCents: credit.creditCents,
       fromSubId: credit.fromSubId,
-      includedModulesJson: JSON.stringify(plan.modules),
+      includedModulesJson: JSON.stringify(plan.access),
     },
   });
 

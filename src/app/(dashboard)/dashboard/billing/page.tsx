@@ -1,7 +1,7 @@
 import { requireUser, getActiveSubscription } from '@/lib/auth-helpers';
 import { prisma } from '@/lib/prisma';
 import { SubscribeButton } from '@/components/modules/SubscribeButton';
-import { getPlan, listSaleablePlans } from '@/lib/plans';
+import { getPlan, listSaleablePlans, ACCESS_SLUG_LABELS } from '@/lib/plans';
 import { PLAN_DISPLAY_NAMES } from '@/components/layout/plan-names';
 import { getContactText } from '@/lib/site-config';
 
@@ -15,13 +15,18 @@ export default async function BillingPage() {
   });
 
   const saleable = listSaleablePlans();
+  // ⚠ 2026-12-09 第三十八版: 顶部文案从档位配置推导, 不再写死 3000 / 5000。
+  const std = getPlan('ANNUAL_3000');
+  const pro = getPlan('ANNUAL_5000');
+  const yuan = (cents: number) => `¥${(cents / 100).toLocaleString()}`;
 
   return (
     <div className="p-6 md:p-8 space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">订阅与账单</h1>
         <p className="mt-1 text-sm text-slate-600">
-          ¥3000 标准年包提供合规审核与要素式诉状;¥5000 专业年包额外提供行业方法论量化与AI 案件分析
+          {yuan(std.amountCents)} {std.name}提供合规审核与要素式诉状;{yuan(pro.amountCents)}{' '}
+          {pro.name}额外提供行业方法论量化与AI 案件分析
         </p>
       </div>
 
@@ -48,16 +53,28 @@ export default async function BillingPage() {
                     </span>
                   )}
                 </div>
-                {/* 升级提示 */}
-                {sub.planCode === 'TRIAL' || sub.planCode === 'TRIAL_99' ? (
+                {/* 升级提示
+                    ⚠ 2026-12-09 第三十八版: 以前按 planCode 写死两句话,
+                    而且只提「行业方法论量化」—— 分档重设计后, 试用档缺的是
+                    合同/税务/财务模型/要素式诉状, 只提量化等于没提示重点。
+                    现在**从档位配置推导**: 列出升到专业年包后**该档真的还没有**的能力。 */}
+                {sub && sub.planCode !== 'ANNUAL_5000' && (
                   <div className="mt-2 text-xs text-brand-600">
-                    当前套餐不含行业方法论量化,升级专业年包可解锁「风险 → 营收 / 利润」量化
+                    升级专业年包可解锁:{' '}
+                    {(() => {
+                      const cur = getPlan(sub.planCode);
+                      const gains = [
+                        ...pro.access
+                          .filter((s) => !cur.access.includes(s))
+                          .map((s) => ACCESS_SLUG_LABELS[s] ?? s),
+                        ...(cur.methodology ? [] : ['行业方法论量化']),
+                        ...(cur.aiCaseAnalysis ? [] : ['AI 案件分析']),
+                        ...(cur.prioritySupport ? [] : ['优先客服']),
+                      ];
+                      return gains.length ? gains.join('、') : '全部专业年包能力';
+                    })()}
                   </div>
-                ) : sub.planCode === 'ANNUAL_3000' ? (
-                  <div className="mt-2 text-xs text-brand-600">
-                    当前标准年包不含行业方法论量化,升级专业年包可解锁
-                  </div>
-                ) : null}
+                )}
               </>
             ) : (
               <div className="mt-1 text-xl font-semibold text-slate-700">未订阅</div>
@@ -99,7 +116,10 @@ export default async function BillingPage() {
                 </div>
                 <div className="mt-1 text-xs text-slate-500">
                   {plan.durationDays === 365 ? '全年' : `${plan.durationDays} 天`} ·{' '}
-                  {plan.modules.length} 个模块
+                  {/* ⚠ 2026-12-09 第三十八版: 以前印「{plan.modules.length} 个模块」——
+                      那个数字虚高(清单里混着 Module 表的行和文书中心),
+                      而且用户看不懂。这里直接列出该档**真的开放**的能力名。 */}
+                  {plan.access.map((s) => ACCESS_SLUG_LABELS[s] ?? s).join(' + ')}
                 </div>
                 <div className="mt-2 text-xs text-slate-600">{plan.tagline}</div>
                 <ul className="mt-3 space-y-1 text-xs text-slate-500">

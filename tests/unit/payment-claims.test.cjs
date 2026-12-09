@@ -521,10 +521,12 @@ console.log('▶ 6 死变量: 旧价格口径必须清干净');
     '套餐价格口径正确',
     `TRIAL=${amounts.TRIAL} TRIAL_99=${amounts.TRIAL_99} ANNUAL_3000=${amounts.ANNUAL_3000} ANNUAL_5000=${amounts.ANNUAL_5000}`,
   );
-  if (amounts.TRIAL_99 !== 39900 || amounts.ANNUAL_3000 !== 300000 || amounts.ANNUAL_5000 !== 500000) {
+  // ⚠ 2026-12-09 第三十八版: 标准年包 3000 → 2980, 专业年包 5000 → 4980。
+  //   env 变量名 / planCode 沿用旧名(与存量数据、支付对账脚本兼容), 但**值**是实价。
+  if (amounts.TRIAL_99 !== 39900 || amounts.ANNUAL_3000 !== 298000 || amounts.ANNUAL_5000 !== 498000) {
     bad('套餐价格与定价页文案对不上');
   } else {
-    ok('399 / 3000 / 5000 三档与对外文案一致');
+    ok('399 / 2980 / 4980 三档与对外文案一致');
   }
 }
 

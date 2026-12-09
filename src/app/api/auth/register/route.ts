@@ -149,10 +149,12 @@ export async function POST(req: Request) {
   //      存量账号的 email 全部保留 —— 改可空是放宽, 不动老数据。
   const hash = await bcrypt.hash(password, 10);
   // 试用: 自动创建一个试用订阅
-  // 天数与模块列表一律取自 plans.ts 的 TRIAL 档 (单一数据源):
-  //   - 天数: calcExpiresAt('TRIAL') → 对外口径 3 天 (env TRIAL_DAYS 可覆盖)
-  //   - 模块: getPlan('TRIAL').modules → 与付费开通走的同一份定义
-  //     (以前这里手写 ['labour','contract','tax'], 少了 finance, 试用用户能不能用财务模型全看运气)
+  // 天数与开放范围一律取自 plans.ts 的 TRIAL 档 (单一数据源):
+  //   - 天数: calcExpiresAt('TRIAL') → 对外口径 7 天 (env TRIAL_DAYS 可覆盖)
+  //   - 开放范围: getPlan('TRIAL').access → 与付费开通走的同一份定义
+  // ⚠ 2026-12-09 第三十八版: 字段名 modules → access (语义从「Module 表的行」
+  //   扩到「按档位开关的功能 slug」, 含文书中心 legal)。
+  //   试用档现在只开 labour (劳动审核 + 实务库问答), 见 plans.ts 的分档表。
   const trialPlan = getPlan('TRIAL');
   const expiresAt = calcExpiresAt('TRIAL');
   const user = await prisma.user.create({
@@ -174,7 +176,7 @@ export async function POST(req: Request) {
           startedAt: new Date(),
           expiresAt,
           paidAmountCents: 0,
-          includedModulesJson: JSON.stringify(trialPlan.modules),
+          includedModulesJson: JSON.stringify(trialPlan.access),
         },
       },
     },

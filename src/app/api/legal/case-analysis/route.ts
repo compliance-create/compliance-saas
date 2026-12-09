@@ -19,8 +19,9 @@ export async function POST(req: Request) {
   const limited = await guardWrite(req, 'legal', user.id, API_AI_WRITE_RULE);
   if (limited) return limited;
   // 权限门: AI 案件分析是专业年包 (ANNUAL_5000) 专属
-  // 缺这道校验时, 任何登录用户(含 3 天免费试用)都能直接调本接口烧 LLM 额度,
-  // 与价格页「¥5000 档才含 AI 案件分析」的承诺不符 (2026-10-15 修复)
+  // 缺这道校验时, 任何登录用户(含免费试用)都能直接调本接口烧 LLM 额度,
+  // 与价格页「专业年包才含 AI 案件分析」的承诺不符 (2026-10-15 修复)
+  // ⚠ 2026-12-09 第三十八版: 试用天数 3 → 7 天, 所以「3 天免费试用」的说法也一并改掉。
   const denied = await checkAiCaseAnalysisAccess(user.id);
   if (denied) return NextResponse.json(denied.body, { status: denied.status });
 

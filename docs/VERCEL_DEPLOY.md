@@ -113,10 +113,10 @@ Vercel 项目页 → **Settings** → **Environment Variables** → 逐条添加
 | `GLM_MODEL` | `glm-4-flash` | |
 | `GLM_BASE_URL` | `https://open.bigmodel.cn/api/paas/v4` | |
 | `LLM_PROVIDER` | `glm` | |
-| `PRICE_TRIAL_99_CNY` | `39900` | 399 元体验包价格 (分) |
-| `PRICE_ANNUAL_3000_CNY` | `300000` | 3000 元标准年包价格 (分) |
-| `PRICE_ANNUAL_5000_CNY` | `500000` | 5000 元专业年包价格 (分) |
-| `TRIAL_DAYS` | `3` | 试用天数 |
+| `PRICE_TRIAL_99_CNY` | `39900` | 399 元深度体验包价格 (分) |
+| `PRICE_ANNUAL_3000_CNY` | `298000` | 2980 元标准年包价格 (分) |
+| `PRICE_ANNUAL_5000_CNY` | `498000` | 4980 元专业年包价格 (分) |
+| `TRIAL_DAYS` | `7` | 试用天数 |
 | `PRICE_CURRENCY` | `CNY` | |
 
 > **微信支付**相关变量 (`WECHAT_PAY_*`) 先不填, 留到正式接入支付时再配。

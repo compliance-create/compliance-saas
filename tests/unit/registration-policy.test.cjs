@@ -6,10 +6,11 @@
 //        - 源码里不能再有「该邮箱已注册」这类可枚举文案
 //        - 不能再用 409 之类"只有已注册才有"的状态码
 //        - "邮箱已存在"与"注册成功"必须返回**同一个**响应体(共用一个常量)
-//   #15 试用天数与模块列表只有一个数据源 (src/lib/plans.ts 的 TRIAL 档):
+//   #15 试用天数与开放范围只有一个数据源 (src/lib/plans.ts 的 TRIAL 档):
 //        - 微信登录路由里不许再出现硬编码的天数(7 天那个)
-//        - 两个注册入口的试用订阅模块列表都取自 getPlan('TRIAL').modules
-//        - plans.ts 的 TRIAL 档对外口径仍是 3 天, 且模块含 finance
+//        - 两个注册入口的试用订阅开放范围都取自 getPlan('TRIAL').access
+//        - ⚠ 2026-12-09 第三十八版: 对外口径改为 **7 天**; TRIAL 档只开 labour
+//          (旧口径是 3 天 + labour/contract/tax/finance 全开), 字段名 .modules → .access
 //   #19 口令策略必须在服务端强制执行
 //   另: 注册既有行为(验证码 / 试用订阅 / 埋点)不能被改坏
 //
@@ -210,9 +211,14 @@ ok(wechatViolations2.length > 0, '反证: 放回写死的 7 天后检查器报�
 ok(wechatViolations2.some((x) => x.includes('硬编码的试用天数')), '反证: 明确点名"硬编码的试用天数"');
 
 // ------------------------------------------------------------
-// 3. 真跑 plans.ts: 试用天数与模块列表的实际取值
+// 3. 真跑 plans.ts: 试用天数与开放范围的实际取值
 // ------------------------------------------------------------
-console.log('\n▶ plans.ts 真跑: TRIAL 档的天数与模块');
+// ⚠ 2026-12-09 第三十八版(分档重设计): 这里原来是
+//   「TRIAL 3 天 + 模块 = labour/contract/tax/finance + 其它套餐与 TRIAL 一致」。
+//   新档位下试用只开 labour(7 天), 399 档开 labour+contract+tax ——
+//   「其它套餐口径与 TRIAL 一致」这条断言**不再成立**, 必须改成逐档断言。
+//   字段名也从 .modules 改成 .access(语义含文书中心 legal)。
+console.log('\n▶ plans.ts 真跑: TRIAL 档的天数与开放范围');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reg-policy-'));
 const compiled = ts.transpileModule(plansSrc, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -223,23 +229,30 @@ fs.writeFileSync(compiledFile, compiled.outputText, 'utf8');
 const plans = require(compiledFile);
 
 const trial = plans.getPlan('TRIAL');
-ok(trial.durationDays === 3, 'TRIAL 档试用天数 = 3 天(对外口径)', '实际=' + trial.durationDays);
+ok(trial.durationDays === 7, 'TRIAL 档试用天数 = 7 天(对外口径)', '实际=' + trial.durationDays);
 ok(
-  JSON.stringify(trial.modules) === JSON.stringify(['labour', 'contract', 'tax', 'finance']),
-  'TRIAL 档模块 = labour/contract/tax/finance',
-  JSON.stringify(trial.modules),
+  JSON.stringify(trial.access) === JSON.stringify(['labour']),
+  'TRIAL 档开放范围 = labour(劳动审核 + 实务库问答)',
+  JSON.stringify(trial.access),
 );
-ok(trial.modules.includes('finance'), 'TRIAL 档含 finance 模块(试用用户能用财务模型)');
+ok(!trial.access.includes('finance'), 'TRIAL 档**不含** finance(试用只开劳动, 别再按旧口径断言含财务模型)');
+ok(!trial.access.includes('legal'), 'TRIAL 档**不含** legal(要素式诉状在 2980 档起)');
 const expires = plans.calcExpiresAt('TRIAL');
 const days = Math.round((expires.getTime() - Date.now()) / (24 * 3600 * 1000));
-ok(days === 3, 'calcExpiresAt(\'TRIAL\') ≈ 今天 + 3 天', '实际=' + days);
-ok(plans.getPlan('TRIAL_99').modules.length === trial.modules.length, '其它套餐的模块口径与 TRIAL 一致(都含 finance)');
-// 源码里的默认值也必须是 3(防止有人只改 env 口径)
+ok(days === 7, 'calcExpiresAt(\'TRIAL\') ≈ 今天 + 7 天', '实际=' + days);
+const t99 = plans.getPlan('TRIAL_99');
+ok(
+  JSON.stringify(t99.access) === JSON.stringify(['labour', 'contract', 'tax']),
+  'TRIAL_99 档开放范围 = labour/contract/tax(与试用连续, 能力不倒退)',
+  JSON.stringify(t99.access),
+);
+ok(!t99.access.includes('finance'), 'TRIAL_99 档也不含 finance');
+// 源码里的默认值也必须是 7(防止有人只改 env 口径)
 const defaultDays = plansSrc.match(/Number\.isFinite\(v\) && v > 0 \? Math\.floor\(v\) : (\d+);/);
-ok(!!defaultDays && defaultDays[1] === '3', 'plans.ts 里 trialDays() 的兜底天数仍是 3', defaultDays ? defaultDays[1] : '没匹配到');
-// 静态: 两个注册入口的模块都走 getPlan('TRIAL').modules → 取到的就是上面这同一份
-ok(/getPlan\('TRIAL'\)\.modules/.test(registerSrc), '注册路由用的是 getPlan(\'TRIAL\').modules');
-ok(/getPlan\('TRIAL'\)\.modules/.test(wechatSrc), '微信登录用的是 getPlan(\'TRIAL\').modules');
+ok(!!defaultDays && defaultDays[1] === '7', 'plans.ts 里 trialDays() 的兜底天数仍是 7', defaultDays ? defaultDays[1] : '没匹配到');
+// 静态: 两个注册入口的开放范围都走 getPlan('TRIAL').access → 取到的就是上面这同一份
+ok(/getPlan\('TRIAL'\)\.access/.test(registerSrc), '注册路由用的是 getPlan(\'TRIAL\').access');
+ok(/getPlan\('TRIAL'\)\.access/.test(wechatSrc), '微信登录用的是 getPlan(\'TRIAL\').access');
 
 // ------------------------------------------------------------
 // 4. 口令策略模块存在且被服务端引用 (与 password-policy.test.cjs 互补)

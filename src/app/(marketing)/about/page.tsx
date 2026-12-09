@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Lock, Sparkles, ArrowRight, BookOpen, Scale } from 'lucide-react';
-import { requireUser, hasModuleAccess } from '@/lib/auth-helpers';
+import { requireUser, hasActiveSubscription } from '@/lib/auth-helpers';
 import { redirect } from 'next/navigation';
 
 export const metadata = {
@@ -18,7 +18,12 @@ export default async function AboutPage() {
   }
 
   // 2. 必须订阅 (ACTIVE)
-  const hasAccess = await hasModuleAccess(user.id, 'labour');
+  // ⚠ 2026-12-09 第三十八版: 原来用 hasModuleAccess(user.id, 'labour') 当「有订阅」的代理。
+  //   当前四档都含 labour, 所以这行在当前档位下**恰好**等价 —— 但它语义含混:
+  //   这个页面讲的是**方法论文字版**, 不是劳动用工模块。
+  //   分档一旦变化(比如试用档收窄到不含 labour), 用模块 slug 当代理就会误伤。
+  //   改成显式的「有有效订阅」判定 —— 页面本身不对应任何单一模块。
+  const hasAccess = await hasActiveSubscription(user.id);
   if (!hasAccess) {
     redirect('/dashboard/billing?from=/about&reason=method');
   }

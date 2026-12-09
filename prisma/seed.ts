@@ -364,7 +364,7 @@ async function main() {
   const demoExpiresAt = new Date();
   demoExpiresAt.setDate(demoExpiresAt.getDate() + demoDays);
   const demoAmount = demoPlanDef.amountCents;
-  const demoModules = JSON.stringify(demoPlanDef.modules);
+  const demoModules = JSON.stringify(demoPlanDef.access);
   if (demoUser) {
     await prisma.subscription.upsert({
       where: { wechatOrderNo: 'demo-order-001' },

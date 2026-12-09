@@ -21,7 +21,10 @@ export async function POST(req: Request) {
   if (limited) return limited;
   // 权限门 (2026-11-08, 问题 #1): 本接口调 LLM 生成诉状正文, 必须有有效订阅。
   // 之前它只调 requireUser(), 是 #1 排查中漏掉的最后一个烧额度接口。
-  const denied = await checkPaidAccess(user.id);
+  // ⚠ 2026-12-09 第三十八版: 改传 'legal' —— 要素式诉状自 2980 档起开放,
+  //   试用/399 档不含。以前不传 slug(理由「Module 表里没有 legal」)等于
+  //   「有订阅就能出诉状」, 分档开放后必须按 access 清单判定。
+  const denied = await checkPaidAccess(user.id, 'legal');
   if (denied) return NextResponse.json(denied.body, { status: denied.status });
 
   // AI 日配额 (2026-11-08, 问题 #5): 按天限制调用次数

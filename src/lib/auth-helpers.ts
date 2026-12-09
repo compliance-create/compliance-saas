@@ -2,7 +2,7 @@
 import { redirect } from 'next/navigation';
 import { auth } from './auth';
 import { prisma } from './prisma';
-import { getPlan } from './plans';
+import { getPlan, planAllowsAccess } from './plans';
 import { trackEvent } from './track-server';
 import type { User } from '@prisma/client';
 
@@ -35,6 +35,19 @@ export async function getActiveSubscription(userId: string) {
   });
 }
 
+/**
+ * 该账号能否访问某个功能模块 (按档位判定)
+ *
+ * ⚠⚠ 2026-12-09 第三十八版: 这里原来**完全不看 moduleSlug** ——
+ *   「管理员 → true; 否则有 ACTIVE 订阅 → 直接 return true」。
+ *   也就是说**分档开放根本不存在**: 399 元用户和 4980 元用户拿到的是同一份权限,
+ *   改 plans.ts 的 modules 列表完全不起作用。
+ *   现在改成按档位真判定: 该订阅所属 plan 的 access 清单里有没有这个 slug。
+ *
+ * 判定依据是 **planCode → getPlan(code).access**, 不是订阅行里的
+ * includedModulesJson —— 存量行的 json 不全(有的缺 finance、有的缺 legal),
+ * 拿它当依据会给出错误结果。includedModulesJson 现在只是**报表口径**的快照。
+ */
 export async function hasModuleAccess(userId: string, moduleSlug: string) {
   // 1. 管理员 / 超级管理员直接有全模块访问权
   const user = await prisma.user.findUnique({
@@ -43,10 +56,13 @@ export async function hasModuleAccess(userId: string, moduleSlug: string) {
   });
   if (user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN') return true;
 
-  // 2. 产品决策: ACTIVE 订阅 = 全模块访问权 (所有付费档均含 labour/contract/tax)
+  // 2. 必须有未过期的有效订阅
   const sub = await getActiveSubscription(userId);
   if (!sub) return false;
-  return true;
+
+  // 3. 按档位判定该功能是否开放 (纯函数, 守卫可编译后真跑)
+  const plan = getPlan(sub.planCode);
+  return planAllowsAccess(plan, moduleSlug);
 }
 
 /**
@@ -113,7 +129,16 @@ const SUBSCRIPTION_REQUIRED = {
 
 /**
  * 校验「有有效订阅或管理员」, 不通过则返回可直接抛给前端的门禁结果
- * @param moduleSlug 指定则按模块判定; 省略则只看有没有有效订阅
+ *
+ * @param moduleSlug 指定则按**档位**判定该功能是否开放(见 hasModuleAccess);
+ *                   省略则只看有没有有效订阅 —— 用于**通用** AI 能力
+ *                   (AI 问答 / 审核点解读 / 报告摘要), 这类能力不按模块分档,
+ *                   只按日配额区分(见 ai-quota-limits.ts)。
+ *
+ * ⚠ 2026-12-09 第三十八版: 「要素式诉状」类接口**必须**传 'legal' ——
+ *   以前这三个接口不传 slug(理由是「Module 表里没有 legal 这条记录」),
+ *   结果等于「有订阅就能出诉状」。分档开放后那套理由不成立了:
+ *   access 清单里 legal 是独立一项, 试用/399 档不含它。
  */
 export async function checkPaidAccess(
   userId: string,

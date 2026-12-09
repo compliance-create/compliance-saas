@@ -76,7 +76,7 @@ export default async function IndustryDetailPage({
   const industry = getIndustry(slug);
   if (!industry) notFound();
 
-  // 试用天数取套餐配置的唯一数据源 (env TRIAL_DAYS, 默认 3 天), 不写死天数
+  // 试用天数取套餐配置的唯一数据源 (env TRIAL_DAYS, 默认 7 天), 不写死天数
   const trialDays = getPlan('TRIAL').durationDays;
 
   return (
