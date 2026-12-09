@@ -1,6 +1,7 @@
 #!/bin/bash
 # ============================================================
-# 设置 demo 账号密码 (2026-11-16)
+# 设置 demo 账号密码 (2026-11-16 初始; 2026-12-09 第三十九版改)
+# ============================================================
 #
 # 用法:
 #   sudo bash /opt/compliance-saas/deploy/set-demo-password.sh
@@ -8,25 +9,37 @@
 #
 #   sudo bash /opt/compliance-saas/deploy/set-demo-password.sh '密码'
 #   → 自动化用。⚠ 密码里有 $ @ 等字符时必须用**单引号**, 双引号会被 shell 吃掉。
+#   ⚠⚠ 命令行传参的密码会落进 root 的 .bash_history —— 自动化场景请改用
+#      「把密码写进一个 600 权限的临时文件, 再用 PW_FILE=<路径> 调用」。
 #
-# 做了什么 (三处都要写, 少一处就留隐患):
-#   1. /opt/compliance-saas/.env                     的 SEED_DEMO_PASSWORD
-#      → 每次部署 deploy.sh 7.6 步会 export 它并跑 seed, 把密码同步进数据库
-#   2. /opt/.compliance-saas.secrets.env             同上
-#      → deploy.sh 每次部署会**从 secrets 备份还原 .env**; 这里不写, 下次部署就把密码抹回旧的
-#   3. /opt/.compliance-saas.demo-password           便于随时查看, 不必翻 .env
-#   4. 立刻跑一次 prisma db seed → 密码**马上**生效, 不用等下次部署
+# ⚠⚠⚠ 2026-12-09 第三十九版: 密码的**唯一存放点**是独立密码文件
+#   /opt/.compliance-saas.demo-password (root:root 600)。
+#
+#   原来写在 .env 的 SEED_DEMO_PASSWORD 有三条真实泄漏路径(线上都发生过):
+#     ① .env → Next.js 运行时环境变量 → PM2 继承 → `pm2 save` 写进
+#        /root/.pm2/dump.pm2 (权限 **644**, 本地任何用户可读);
+#     ② .env → secrets 备份 + 随 APP_DIR 搬进 .bak 部署备份
+#        (线上曾有 3 个 .bak 各带一份明文副本);
+#     ③ 运维手工改密码时密码值出现在命令行 → 落进 root 的 .bash_history
+#        (线上实测第 990 行命中)。
+#
+#   现在: 不写 .env、不写 secrets、不进部署备份; seed 需要的
+#   SEED_DEMO_PASSWORD 由本脚本**临时 export**, 跑完立刻 unset。
+#
+# 做了什么:
+#   1. /opt/.compliance-saas.demo-password   的密码值 (600, root)
+#   2. **删掉** .env / secrets 里可能残留的 SEED_DEMO_PASSWORD (旧部署)
+#   3. 立刻跑一次 prisma db seed → 密码**马上**生效, 不用等下次部署
 #
 # ★ 为什么密码全程不经过 shell 解析:
 #   密码里带 $ 时, `sed "s|...|$3IVl418|"` 里的 $3 会被 shell 当成位置参数展开成空串,
 #   写进去的密码少一截, 而且**不报错** —— 症状是「明明改了密码却登不进去」。
 #   所以这里: 用 printf '%s' 写文件(密码是变量, 只展开一次, 不做二次解析),
-#             用 awk 从**文件**读值重写 .env(不进命令行, 避开 awk/sed 的转义规则),
 #             最后**回读比对**, 写错立刻报错。
 #
 # ★ 为什么必须回读比对:
 #   静默写错是最坏的失败方式 —— 脚本报「成功」, 但密码没进去。
-#   所以每写一处都回读一次, 逐字节比对, 对不上就 exit 1。
+#   所以写完回读一次, 逐字节比对, 对不上就 exit 1。
 # ============================================================
 set -euo pipefail
 
@@ -36,18 +49,26 @@ SECRETS_BACKUP="${SECRETS_BACKUP:-/opt/.compliance-saas.secrets.env}"
 DEMO_PW_FILE="${DEMO_PW_FILE:-/opt/.compliance-saas.demo-password}"
 ENV_FILE="$APP_DIR/.env"
 SEED_SKIP="${SEED_SKIP:-0}"     # 1 = 只写文件, 不跑 seed(本地测试用)
+# PW_FILE: 从文件读密码(自动化用, 不进命令行 → 不进 shell 历史)
+PW_FILE="${PW_FILE:-}"
 
 GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; RED='\033[0;31m'; NC='\033[0m'
 log()  { echo -e "${GREEN}[✓]${NC} $1"; }
 warn() { echo -e "${YELLOW}[!]${NC} $1"; }
-err()  { echo -e "${RED}[✗]${NC} $1"; exit 1; }
+err() { echo -e "${RED}[✗]${NC} $1"; exit 1; }
 
 # ------------------------------------------------------------
 # 1. 拿密码
 # ------------------------------------------------------------
-if [ "$#" -ge 1 ]; then
+if [ -n "$PW_FILE" ]; then
+  [ -f "$PW_FILE" ] || err "PW_FILE 指定的文件不存在: $PW_FILE"
+  PW=$(cat "$PW_FILE" | tr -d '\r\n')
+  echo -e "${BLUE}── 从文件读取密码 ──${NC}"
+  rm -f "$PW_FILE"   # 用完即删
+elif [ "$#" -ge 1 ]; then
   PW="$1"
   echo -e "${BLUE}── 用命令行参数提供的密码 ──${NC}"
+  echo -e "${YELLOW}[!] 命令行传参的密码会落进 shell 历史 —— 自动化请改用 PW_FILE=<路径>${NC}"
 elif [ -t 0 ]; then
   echo -e "${BLUE}── 请输入新的 demo 密码 (输入不回显) ──${NC}"
   read -r -s -p "demo 密码: " PW
@@ -56,11 +77,11 @@ elif [ -t 0 ]; then
   echo
   [ "$PW" = "$PW2" ] || err "两次输入不一致, 没动任何文件"
 else
-  err "没有终端可以交互输入, 请用参数传: bash $0 '密码'"
+  err "没有终端可以交互输入, 请用 PW_FILE=<路径> 调用"
 fi
 
 [ -n "$PW" ] || err "密码为空, 没动任何文件"
-# 前后带引号会被 read_env_value 的剥引号规则切掉 → 直接拒绝
+# 前后带引号会被 .env 解析规则切掉 → 直接拒绝
 case "$PW" in
   \"*|\'*) err "密码不能以引号开头/结尾(会被 .env 解析规则切掉), 没动任何文件" ;;
 esac
@@ -82,54 +103,27 @@ printf '%s' "$PW" > "$TMP_PW"
 cleanup() { rm -f "$TMP_PW" 2>/dev/null || true; }
 trap cleanup EXIT
 
-# 用 awk 从文件读值, 重写 env 文件里的某一行(没有则追加)
-# 为什么不用 sed -i "s|...|$PW|...": $ 在替换串里会被 shell 展开, 且密码含 & 时 sed 有特殊含义。
-# 为什么不用 awk -v k="$PW": awk -v 会对值做反斜杠转义解释。
-# 从文件读最稳。
-write_kv() {
-  local target="$1" key="$2" tmp
-  [ -f "$target" ] || { : > "$target"; }
-  tmp="$(mktemp)"
-  awk -v key="$key" -v pwfile="$TMP_PW" '
-    BEGIN { while ((getline line < pwfile) > 0) v = line; close(pwfile) }
-    index($0, key "=") == 1 { print key "=" v; found = 1; next }
-    { print }
-    END { if (!found) print key "=" v }
-  ' "$target" > "$tmp"
-  cat "$tmp" > "$target"      # 用 cat 覆盖而不是 mv, 保留原文件 inode/权限
-  rm -f "$tmp"
-}
-
-# 回读比对: 写进去的必须和要写的一模一样
-verify_kv() {
-  local target="$1" key="$2" got
-  got="$(grep "^$key=" "$target" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '\r' || true)"
-  if [ "$got" != "$PW" ]; then
-    err "回读比对失败: $target 里 $key 的值和要写的不一致(长度 ${#got} vs ${#PW})"
-  fi
-  log "回读比对通过: $target 的 $key"
-}
-
-[ -f "$ENV_FILE" ] || err "找不到 $ENV_FILE, 没动任何文件"
-
-write_kv "$ENV_FILE" "SEED_DEMO_PASSWORD"
-verify_kv "$ENV_FILE" "SEED_DEMO_PASSWORD"
-chmod 600 "$ENV_FILE"
-
-if [ -f "$SECRETS_BACKUP" ]; then
-  write_kv "$SECRETS_BACKUP" "SEED_DEMO_PASSWORD"
-  verify_kv "$SECRETS_BACKUP" "SEED_DEMO_PASSWORD"
-  chmod 600 "$SECRETS_BACKUP"
-else
-  warn "secrets 备份不存在($SECRETS_BACKUP), 跳过 —— 下次部署还原 .env 时密码会回退"
-fi
-
-# 独立密码文件
+# 独立密码文件 (唯一存放点)
 printf '%s\n' "$PW" > "$DEMO_PW_FILE"
 chmod 600 "$DEMO_PW_FILE"
 PW_FILE_GOT="$(cat "$DEMO_PW_FILE" | tr -d '\r\n')"
 [ "$PW_FILE_GOT" = "$PW" ] || err "回读比对失败: $DEMO_PW_FILE 的内容不一致"
 log "回读比对通过: $DEMO_PW_FILE"
+
+# ⚠ 删掉 .env / secrets 里可能残留的旧明文(旧部署遗留)
+if [ -f "$ENV_FILE" ]; then
+  if grep -q '^SEED_DEMO_PASSWORD=' "$ENV_FILE"; then
+    sed -i '/^SEED_DEMO_PASSWORD=/d' "$ENV_FILE"
+    log "已从 $ENV_FILE 删除残留的 SEED_DEMO_PASSWORD(它会进 PM2 dump / 部署备份)"
+  fi
+fi
+if [ -f "$SECRETS_BACKUP" ]; then
+  if grep -q '^SEED_DEMO_PASSWORD=' "$SECRETS_BACKUP"; then
+    sed -i '/^SEED_DEMO_PASSWORD=/d' "$SECRETS_BACKUP"
+    chmod 600 "$SECRETS_BACKUP"
+    log "已从 $SECRETS_BACKUP 删除残留的 SEED_DEMO_PASSWORD"
+  fi
+fi
 
 # ------------------------------------------------------------
 # 3. 立刻同步进数据库
@@ -174,9 +168,13 @@ else
   warn "无法从 seed 输出判定同步结果, 请人工登录 demo 账号确认"
 fi
 
+# ⚠⚠⚠ 立刻 unset: 否则这个变量会继续留在当前 shell 的环境里 ——
+#   任何后续命令(尤其 pm2 start / pm2 save)都可能把它继承进进程快照。
+unset SEED_DEMO_PASSWORD
+
 echo ""
 echo -e "${GREEN}════ 完成 ════${NC}"
 echo "  demo 账号: $DEMO_EMAIL"
 echo "  查看密码: sudo cat $DEMO_PW_FILE"
-echo "  (密码已写入 .env + secrets 备份 + 独立密码文件, 三处都回读比对过)"
-echo "  下次部署不会把它改回去 —— deploy.sh 7.5/7.6 会从 .env 读同一个值再同步一次"
+echo "  (密码只写在 $DEMO_PW_FILE 一处, root 600; 不在 .env / secrets / 部署备份里)"
+echo "  下次部署不会把它改回去 —— deploy.sh 7.5/7.6 会从同一个文件读出来再同步一次"

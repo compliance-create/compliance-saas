@@ -40,7 +40,8 @@ const prisma = new PrismaClient();
  *
  * ⚠ 现在的行为:
  *   - 配了 SEED_DEMO_PASSWORD → 正常创建/同步
- *     (生产走这条: deploy.sh 的 7.5 步保证 .env 里一定有值)
+ *     (生产走这条: deploy.sh 的 7.5/7.6 步从**独立密码文件**读出值,
+ *      临时 export 给 seed, 跑完立刻 unset —— 2026-12-09 第三十九版)
  *   - 没配 → **不创建也不改密码**, 只打印提示。
  *     代价: 手工跑 seed 而没配 env 时, demo 账号可能不存在。
  *     但那种场景下本来也没有一个「能安全分发」的密码 ——
@@ -302,8 +303,8 @@ async function main() {
   //   - 没配置 → **不创建也不改密码**(2026-11-19 低风险 #16 改)。
   //     旧行为是「首次创建时随机生成并打印一次」—— 明文进了 PM2 日志。
   //     现在改成: 没配就什么都不做, 只打印提示。
-  //     生产不受影响: deploy.sh 的 7.5 步会在跑 seed **之前**把
-  //     SEED_DEMO_PASSWORD 写进 .env, 所以生产永远走「已配置」分支。
+  //     生产不受影响: deploy.sh 的 7.5/7.6 步会在跑 seed **之前**从
+  //     /opt/.compliance-saas.demo-password 读出密码并 export, 所以生产永远走「已配置」分支。
   const demoEmail = process.env.SEED_DEMO_EMAIL || 'demo@example.com';
   const demoPlainConfigured = demoPasswordConfigured();
   const demoExisted = (await prisma.user.findUnique({ where: { email: demoEmail } })) !== null;
@@ -493,7 +494,7 @@ async function main() {
     // ⚠ 2026-11-19 低风险 #16: **明文密码不再打印到日志, 也不再落盘**。
     //   日志会被 PM2 落盘、被备份带走、被运维看到 —— 明文绝不能进这里。
     console.log('   ⚠ 未配置 SEED_DEMO_PASSWORD, 未创建 demo 账号(不生成明文密码)');
-    console.log('   (如需创建: 在 .env 里配置 SEED_DEMO_PASSWORD, 之后每次 seed 都会创建/同步)');
+    console.log('   (如需创建: 先把密码写进 /opt/.compliance-saas.demo-password, 再按 deploy.sh 的 7.5/7.6 步走一遍)');
   }
 }
 

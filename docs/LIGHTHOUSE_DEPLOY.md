@@ -162,7 +162,7 @@ pm2 restart compliance-saas
 ```
 
 ### 4.6 测试
-打开浏览器 → `https://your-saas.com` → 看到登录页, 用 `demo@example.com` / `***REDACTED***` 登录。
+打开浏览器 → `https://your-saas.com` → 看到登录页, 用 `demo@example.com` 登录(密码由部署时随机生成, 不写在任何文档里)。
 
 ---
 
@@ -170,7 +170,7 @@ pm2 restart compliance-saas
 
 只有当用户真的开始订阅付费, 才需要改这个:
 
-1. 打开 `https://your-saas.com/admin` (admin@example.com / ***REDACTED***)
+1. 打开 `https://your-saas.com/admin` (用部署时设置的 `SEED_ADMIN_EMAIL` 账号登录)
 2. 微信公众号后台 → 微信支付商户平台 → 产品中心 → 开发配置 → **支付回调 URL**:
    ```
    https://your-saas.com/api/wechat/pay/notify

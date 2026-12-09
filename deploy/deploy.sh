@@ -625,41 +625,43 @@ log "数据库结构同步完成"
 #   2. 同步写进 secrets 备份, 保证下次部署还原 .env 时不会被抹掉
 # 之后每次 seed 都会把这个密码强制同步到 demo 账号 → 密码固定且可控。
 info "7.5/9 固定 demo 账号密码..."
-DEMO_PW=$(grep '^SEED_DEMO_PASSWORD=' "$APP_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '\r' | sed 's/^["\x27]//; s/["\x27]$//' || true)
+# ⚠⚠ 2026-12-09 第三十九版: demo 密码的**唯一存放点**改成独立密码文件。
+#
+#   原来放在 .env 的 SEED_DEMO_PASSWORD 有三条泄漏路径(都真实发生过):
+#     ① .env 会被 Next.js 加载成运行时环境变量 → PM2 继承 → `pm2 save` 写进
+#        /root/.pm2/dump.pm2(权限 **644**) —— 一份躺在磁盘上的明文副本;
+#     ② .env 每次部署都会被复制成 secrets 备份 + 随 APP_DIR 搬进 .bak 目录
+#        → 一次部署多出**两份**明文副本(线上曾有 3 个 .bak 各带一份);
+#     ③ 运维手工 `sed -i` 改密码时, 密码值直接出现在命令行 → 落进 root 的
+#        .bash_history(线上第 990 行实测命中)。
+#
+#   现在: 密码只存在 /opt/.compliance-saas.demo-password(root:root 600),
+#   **不写 .env / secrets / 部署备份**(它在 /opt 根目录, 不会被搬进 .bak)。
+#   seed 需要的 SEED_DEMO_PASSWORD 由本脚本**临时 export**, seed 跑完立刻 unset。
+DEMO_PW_FILE="${DEMO_PW_FILE:-/opt/.compliance-saas.demo-password}"
+DEMO_PW=$(cat "$DEMO_PW_FILE" 2>/dev/null | tr -d '\r\n' || true)
 if [ -z "$DEMO_PW" ]; then
   # 22 位字母数字(去掉容易在 shell/URL 里出问题的 = + /)
   NEW_DEMO_PW=$(head -c 33 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-22 || true)
   if [ -z "$NEW_DEMO_PW" ]; then
-    err "生成 demo 密码失败 (base64/urandom 异常), 请手动配置 SEED_DEMO_PASSWORD"
+    err "生成 demo 密码失败 (base64/urandom 异常), 请手工写入 $DEMO_PW_FILE 后重跑"
   fi
-  # 用双引号 sed: 密码只含字母数字, 无需额外转义
-  sed -i "s|^SEED_DEMO_PASSWORD=.*|SEED_DEMO_PASSWORD=${NEW_DEMO_PW}|" "$APP_DIR/.env"
-  # 确保 .env 里确实有这一行(万一原来整行不存在)
-  if ! grep -q '^SEED_DEMO_PASSWORD=' "$APP_DIR/.env"; then
-    echo "SEED_DEMO_PASSWORD=${NEW_DEMO_PW}" >> "$APP_DIR/.env"
-  fi
-  # 同步进 secrets 备份, 否则下次部署还原 .env 时会丢失
-  if [ -f "$SECRETS_BACKUP" ]; then
-    sed -i "s|^SEED_DEMO_PASSWORD=.*|SEED_DEMO_PASSWORD=${NEW_DEMO_PW}|" "$SECRETS_BACKUP"
-    if ! grep -q '^SEED_DEMO_PASSWORD=' "$SECRETS_BACKUP"; then
-      echo "SEED_DEMO_PASSWORD=${NEW_DEMO_PW}" >> "$SECRETS_BACKUP"
-    fi
-    chmod 600 "$SECRETS_BACKUP"
-  fi
-  chmod 600 "$APP_DIR/.env"
-  log "已生成并固定 demo 密码 (写进 .env + secrets 备份)"
-  # 单独存一份到 root 权限目录, 便于随时查看而不必翻 .env
-  echo "$NEW_DEMO_PW" > /opt/.compliance-saas.demo-password
-  chmod 600 /opt/.compliance-saas.demo-password
-  echo -e "  ${YELLOW}demo 密码已生成, 存于 ${BLUE}/opt/.compliance-saas.demo-password${NC}"
+  printf '%s\n' "$NEW_DEMO_PW" > "$DEMO_PW_FILE"
+  chmod 600 "$DEMO_PW_FILE"
+  DEMO_PW="$NEW_DEMO_PW"
+  log "已生成并固定 demo 密码 (仅存于 $DEMO_PW_FILE)"
+  echo -e "  ${YELLOW}demo 密码已生成, 存于 ${BLUE}${DEMO_PW_FILE}${NC}"
   echo -e "  ${YELLOW}(仅 root 可读; demo 账号带完整专业年包权限, 请勿外传)${NC}"
 else
-  log "demo 密码已在 .env 中固定, 保持不变"
-  # .env 里已有 → 同步一份到独立文件(方便查看), 但不覆盖已有值
-  if [ ! -f /opt/.compliance-saas.demo-password ]; then
-    echo "$DEMO_PW" > /opt/.compliance-saas.demo-password
-    chmod 600 /opt/.compliance-saas.demo-password
-  fi
+  log "demo 密码已在独立密码文件中固定, 保持不变"
+fi
+
+# ⚠ 兼容旧部署: .env / secrets 里若还留着 SEED_DEMO_PASSWORD, **删掉** ——
+#   留着它就等于把上面的三条泄漏路径又打开一遍。
+sed -i '/^SEED_DEMO_PASSWORD=/d' "$APP_DIR/.env" 2>/dev/null || true
+if [ -f "$SECRETS_BACKUP" ]; then
+  sed -i '/^SEED_DEMO_PASSWORD=/d' "$SECRETS_BACKUP" 2>/dev/null || true
+  chmod 600 "$SECRETS_BACKUP"
 fi
 
 # ============================================================
@@ -669,21 +671,31 @@ info "7.6/9 跑 prisma db seed (同步模块清单)..."
 # 显式导出 SEED_DEMO_PASSWORD: prisma db seed 会跑子进程, 子进程只继承
 # **已导出**的环境变量, 不读 .env 文件。之前「配了 env 却没生效」就是这个坑。
 #
+# ⚠ 2026-12-09 第三十九版: 值从**独立密码文件**读, 不再从 .env 读 ——
+#   .env 里的那份明文就是 PM2 dump.pm2 泄漏的源头(见 7.5 步的说明)。
+#
 # 不用 `set -a; . .env` 的原因: source 会**执行** .env 里的每一行,
 # 万一某行格式异常(带空格/特殊字符)就会中断整个部署, 风险太大。
 # 这里只精确提取需要的那一个变量。
-SEED_DEMO_PASSWORD=$(grep '^SEED_DEMO_PASSWORD=' "$APP_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '\r' | sed 's/^["\x27]//; s/["\x27]$//' || true)
+SEED_DEMO_PASSWORD=$(cat "$DEMO_PW_FILE" 2>/dev/null | tr -d '\r\n' || true)
 if [ -n "$SEED_DEMO_PASSWORD" ]; then
   export SEED_DEMO_PASSWORD
   log "已导出 SEED_DEMO_PASSWORD 给 seed (demo 账号密码本次同步生效)"
 else
-  warn "SEED_DEMO_PASSWORD 仍为空, demo 账号密码本次不会变更"
+  warn "demo 密码文件为空, demo 账号密码本次不会变更"
 fi
 # seed 失败**不阻断部署**: seed 只负责同步模块清单 + demo 密码,
 # 不影响站点对外服务。若让它中断, 会卡在 build 之前, 网站直接挂掉。
 # 这里改成 warn + 打印输出, 让部署继续走到 build 和 PM2 重启。
 SEED_LOG=$(npx prisma db seed 2>&1) || warn "prisma db seed 执行失败(不阻断部署), 下面是其输出:"
 echo "$SEED_LOG" | tail -8
+# ⚠⚠⚠ **立刻 unset**(2026-12-09 第三十九版, 线上真实泄漏路径):
+#   同一个 shell 后面还要跑 `pm2 start ecosystem.config.js`。
+#   PM2 会把**当前 shell 的环境变量**继承进应用进程, 随后的 `pm2 save` 再写进
+#   /root/.pm2/dump.pm2 —— 而那个文件权限是 **644**。
+#   也就是说: 不 unset 的话, seed 用的那份明文密码会变成一份
+#   「躺在磁盘上、任何本地用户可读」的进程快照。线上实测确实发生过。
+unset SEED_DEMO_PASSWORD
 # ⚠ 必须**单独**把「审核点同步」那几行打出来(2026-11-21 加):
 #   上面 tail -8 只剩最后 8 行, 而「✓ labour: 79 items (新增 0 / 更新 79)」在更早的位置,
 #   正好被截掉了 —— 而这几行是**用户作答会不会丢**的唯一现场证据:

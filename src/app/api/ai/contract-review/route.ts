@@ -112,7 +112,7 @@ export async function POST(req: Request) {
         { role: 'system', content: prompt.system },
         { role: 'user', content: prompt.user },
       ],
-      { temperature: 0.4, maxTokens: 2500 },
+      { temperature: 0.4, maxTokens: 2500, channel: 'ai-contract-review' },
     );
     const review = safeParseReviewJson(raw);
     if (!review) {

@@ -30,27 +30,27 @@ read_env_value() {
 # ============================================================
 echo -e "${BLUE}── 固定 demo 账号密码 ──${NC}"
 
-DEMO_PW=$(read_env_value SEED_DEMO_PASSWORD)
+# ⚠⚠ 2026-12-09 第三十九版: 密码的**唯一存放点**是独立密码文件。
+#   原来写进 .env + secrets 备份 —— 那三条泄漏路径(PM2 dump 644 / 部署备份多份副本 /
+#   手工改密码落进 .bash_history)线上都真实发生过。这里与 deploy.sh 7.5 步保持一致。
+DEMO_PW=$(cat "$DEMO_PW_FILE" 2>/dev/null | tr -d '\r\n' || true)
 if [ -z "$DEMO_PW" ]; then
   # 22 位字母数字 (base64 会带出 = + /, 这里过滤掉)
   NEW_DEMO_PW=$(head -c 33 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-22)
-  [ -z "$NEW_DEMO_PW" ] && err "生成 demo 密码失败, 请手动配置 SEED_DEMO_PASSWORD"
-  sed -i "s|^SEED_DEMO_PASSWORD=.*|SEED_DEMO_PASSWORD=${NEW_DEMO_PW}|" "$APP_DIR/.env"
-  if ! grep -q '^SEED_DEMO_PASSWORD=' "$APP_DIR/.env"; then
-    echo "SEED_DEMO_PASSWORD=${NEW_DEMO_PW}" >> "$APP_DIR/.env"
-  fi
-  if [ -f "$SECRETS_BACKUP" ]; then
-    sed -i "s|^SEED_DEMO_PASSWORD=.*|SEED_DEMO_PASSWORD=${NEW_DEMO_PW}|" "$SECRETS_BACKUP"
-    if ! grep -q '^SEED_DEMO_PASSWORD=' "$SECRETS_BACKUP"; then
-      echo "SEED_DEMO_PASSWORD=${NEW_DEMO_PW}" >> "$SECRETS_BACKUP"
-    fi
-    chmod 600 "$SECRETS_BACKUP"
-  fi
-  chmod 600 "$APP_DIR/.env"
+  [ -z "$NEW_DEMO_PW" ] && err "生成 demo 密码失败, 请手工写入 $DEMO_PW_FILE 后重跑"
+  printf '%s\n' "$NEW_DEMO_PW" > "$DEMO_PW_FILE"
+  chmod 600 "$DEMO_PW_FILE"
   DEMO_PW="$NEW_DEMO_PW"
-  log "已生成并固定 demo 密码 → .env + secrets 备份"
+  log "已生成并固定 demo 密码 → $DEMO_PW_FILE (唯一存放点)"
 else
-  log "demo 密码已在 .env 中固定, 保持不变"
+  log "demo 密码已在独立密码文件中固定, 保持不变"
+fi
+
+# ⚠ 删掉 .env / secrets 里可能残留的旧明文
+sed -i '/^SEED_DEMO_PASSWORD=/d' "$APP_DIR/.env" 2>/dev/null || true
+if [ -f "$SECRETS_BACKUP" ]; then
+  sed -i '/^SEED_DEMO_PASSWORD=/d' "$SECRETS_BACKUP" 2>/dev/null || true
+  chmod 600 "$SECRETS_BACKUP"
 fi
 
 # 独立密码文件 (root 权限 600), 便于随时查看而不必翻 .env
@@ -89,10 +89,14 @@ echo "$SEED_OUT" | grep -E "demo|Seed done" || true
 if echo "$SEED_OUT" | grep -q "密码已按 SEED_DEMO_PASSWORD 同步"; then
   log "seed 已确认: demo 密码同步生效"
 elif echo "$SEED_OUT" | grep -q "密码未改动"; then
-  err "seed 没拿到 SEED_DEMO_PASSWORD (输出显示「密码未改动」) —— 检查 .env 里该行是否为空/被引号包住"
+  err "seed 没拿到 SEED_DEMO_PASSWORD (输出显示「密码未改动」) —— 检查密码文件是否有值"
 else
   warn "无法从 seed 输出判定同步结果, 请人工登录 demo 账号确认"
 fi
+
+# ⚠⚠⚠ 立刻 unset (2026-12-09 第三十九版): 不 unset 的话, 这个变量会留在
+#   当前 shell 的环境里, 任何后续命令都可能把它继承进进程快照(PM2 dump 644)。
+unset SEED_DEMO_PASSWORD
 
 # ============================================================
 # 7.7 定时清理任务
@@ -310,15 +314,16 @@ fi
 echo ""
 echo -e "${GREEN}════ 补丁完成 ════${NC}"
 echo -e "${BLUE}自检:${NC}"
-if [ -n "$(read_env_value SEED_DEMO_PASSWORD)" ]; then
-  log ".env 里 SEED_DEMO_PASSWORD 已设置"
+if [ -f "$DEMO_PW_FILE" ] && [ -n "$(cat "$DEMO_PW_FILE" 2>/dev/null | tr -d '\r\n')" ]; then
+  log "密码文件存在且非空 ($DEMO_PW_FILE) —— 这是 demo 密码的唯一存放点"
 else
-  err ".env 里 SEED_DEMO_PASSWORD 仍为空"
+  err "密码文件不存在或为空"
 fi
-if [ -f "$DEMO_PW_FILE" ]; then
-  log "密码文件存在 ($DEMO_PW_FILE)"
+# ⚠ 旧部署遗留检查: .env / secrets 里不该再有明文口令
+if grep -q '^SEED_DEMO_PASSWORD=' "$APP_DIR/.env" 2>/dev/null; then
+  err "$APP_DIR/.env 里仍有 SEED_DEMO_PASSWORD —— 它会进 PM2 dump 与部署备份, 必须删掉"
 else
-  err "密码文件不存在"
+  log ".env 里没有 SEED_DEMO_PASSWORD(符合第三十九版口径)"
 fi
 # 回读 crontab 确认真的装上了(静默失败过一次, 必须回读)
 CRON_COUNT=$(crontab -l 2>/dev/null | grep -c 'compliance-saas-cleanup' || true)

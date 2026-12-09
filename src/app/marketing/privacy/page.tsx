@@ -6,6 +6,7 @@ import {
   getContactAddress,
   getContactEmail,
   getContactPerson,
+  getLlmRetentionText,
   getPhone,
   getWechat,
 } from '@/lib/site-config';
@@ -19,6 +20,7 @@ export default function PrivacyPage() {
   const contactAddress = getContactAddress();
   const wechat = getWechat();
   const phone = getPhone();
+  const retention = getLlmRetentionText();
 
   return (
     <main className="min-h-screen bg-paper-50">
@@ -38,7 +40,7 @@ export default function PrivacyPage() {
         <div className="text-sm tracking-widest text-accent-700">PRIVACY POLICY</div>
         <h1 className="mt-2 font-serif text-4xl font-bold tracking-tight text-brand-900">隐私政策</h1>
         <div className="divider-accent" />
-        <p className="mt-4 text-sm text-brand-600">最后更新: 2026 年 11 月 19 日</p>
+        <p className="mt-4 text-sm text-brand-600">最后更新: 2026 年 12 月 9 日</p>
 
         <Section title="一、我们是谁">
           <p>
@@ -75,11 +77,23 @@ export default function PrivacyPage() {
             <li>提供核心服务: 审核清单、量化报告、合同批注、文档下载。</li>
             <li>
               AI 环节: 使用 AI 解答、审核点解读、报告建议、文书起草、合同审阅等功能时,
-              相关内容会发送给 AI 服务商(智谱 GLM-4, 境内服务)。具体范围为:
+              相关内容会发送给 AI 服务商(智谱 GLM, 境内服务)。具体范围为:
               <ul className="mt-1 ml-4 list-disc">
                 <li>会发送: 您输入的问题与案情描述、您填写的公司名称/行业/员工规模/年营收区间;</li>
                 <li>合同审阅会发送您上传的合同原文(含合同双方名称与条款内容);</li>
                 <li>文书起草与案件分析会发送当事人姓名 —— 姓名是法律文书与案情分析的必需要素;</li>
+                <li>
+                  <strong>审核点解读</strong>会发送您在该审核点上的作答内容;
+                </li>
+                <li>
+                  <strong>合同扫描件/图片件识别</strong>会发送整张图片(用于文字识别);
+                </li>
+                <li>
+                  <strong>法条语义检索</strong>会把您的问题文本发送至检索接口(用于匹配相关法条);
+                </li>
+                <li>
+                  <strong>报告增强建议</strong>会发送报告中的风险项标题与量化金额区间;
+                </li>
                 <li>
                   不会发送给 AI 服务商: 您的登录账号标识(手机号、居民身份证号、统一社会信用代码)、
                   住址等身份标识信息
@@ -94,6 +108,14 @@ export default function PrivacyPage() {
           <p>
             我们<strong>不会</strong>用于: 营销推送、用户画像出售给第三方、广告精准投放。
           </p>
+          <p>
+            <strong>出境前的自动处理:</strong> 凡是<strong>业务上不需要</strong>身份标识的 AI 功能
+            (问答、审核点解读、报告建议、法条检索、劳动实务库问答),
+            我们在发送给 AI 服务商<strong>之前</strong>会先做一次自动脱敏 ——
+            内容中出现的居民身份证号、手机号、电子邮箱、银行账号等, 会被替换成
+            <code>【证件号1】</code> 这类占位符后再发出; 第三方模型拿到的是占位符, 不是真实号码。
+            合同审阅与图片识别属于业务必需原文外发, 不做此替换, 其范围已在上一条列明。
+          </p>
         </Section>
 
         <Section title="四、信息存储与跨境">
@@ -104,6 +126,12 @@ export default function PrivacyPage() {
             数据库备份保留 30 天, 过期自动清理。
             账号数据在您注销时即时从数据库与文件存储中删除; 备份中的副本随备份轮转在 30 天内一并清除,
             法律法规要求继续保留的记录除外。
+          </p>
+          <p>
+            <strong>AI 服务商的留存边界:</strong> 我们使用的 AI 服务商为境内服务商,
+            其平台提供「数据内容不留存」能力(需在其控制台提交申请, 以平台确认结果为准)。
+            <strong>当前状态: {retention.status}。</strong>
+            {retention.detail}
           </p>
         </Section>
 

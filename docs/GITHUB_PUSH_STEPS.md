@@ -100,7 +100,7 @@ git push -u origin main
    ```
 4. **Deployments** → 第一次会失败 (DB 还是空的), 点 "..." → **Redeploy**
 5. 跑种子: 临时改 Install Command 为 `npm install && npx prisma db push --accept-data-loss && npx tsx prisma/seed.ts`, 再 Redeploy 一次
-6. 完事, 打开 `https://compliance-saas.vercel.app`, 用 `demo@example.com` / `***REDACTED***` 登录
+6. 完事, 打开 `https://compliance-saas.vercel.app`, 用 `demo@example.com` 登录(密码由部署时随机生成, 见 deploy/set-demo-password.sh)
 
 ---
 

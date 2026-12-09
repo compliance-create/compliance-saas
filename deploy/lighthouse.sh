@@ -222,8 +222,13 @@ echo "4. 重启 app:  pm2 restart compliance-saas"
 echo ""
 echo "测试访问: curl http://localhost:3000/api/auth/session"
 echo ""
-echo "管理员账号: demo@example.com / ***REDACTED*** (USER)"
-echo "管理员账号: admin@example.com / ***REDACTED*** (SUPER_ADMIN)"
+# ⚠⚠ 2026-12-09 第三十九版: 这里原来打印的是**固定弱口令**
+#   (demo 账号与 admin 账号各一个众所周知的默认弱口令, 不复述原值)。
+#   本仓库是 **public** 的 —— 照抄这份脚本部署的人, 拿到的就是一个可被公开猜到的口令。
+#   现在 seed 必须显式配置 SEED_ADMIN_PASSWORD 才建管理员, demo 密码由部署时随机生成
+#   并只存在 /opt/.compliance-saas.demo-password (root 600)。
+echo "账号: demo 密码见 /opt/.compliance-saas.demo-password (root 600, 不在任何文档里)"
+echo "管理员: 见 SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD (弱口令会被拒绝)"
 echo ""
 echo "========================================"
 echo "关键信息备份 (写到 /root/deploy-info.txt):"
@@ -231,4 +236,8 @@ echo "DB password:  $DB_PASSWORD" > /root/deploy-info.txt
 echo "NEXTAUTH_SECRET:  $NEXTAUTH_SECRET" >> /root/deploy-info.txt
 echo "App dir:  $APP_DIR" >> /root/deploy-info.txt
 chmod 600 /root/deploy-info.txt
-cat /root/deploy-info.txt | sed 's/=.*$/=***/'  # 显示时脱敏
+# ⚠ 脱敏: 原来用的是 `sed 's/=.*$/=***/'` —— 那是按 `=` 分割的,
+#   而上面三行是「键:  值」格式, **根本没有 `=`** → 正则不匹配 → 原样输出!
+#   于是 DB 密码与 NEXTAUTH_SECRET 会**明文打到终端**(进而进终端回滚缓冲/CI 日志)。
+#   现在按「键: 值」的真实格式来遮: 只留键名, 值一律替换成 ***。
+sed -E 's/^([^:]+):.*$/\1: ***/' /root/deploy-info.txt

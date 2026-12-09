@@ -62,6 +62,56 @@ export const getWechat = () => SITE_CONFIG.wechat;
 export const getPhone = () => SITE_CONFIG.phone;
 export const getIcpLink = () => SITE_CONFIG.icpLink;
 export const getGonganLink = () => SITE_CONFIG.gonganLink;
+
+/**
+ * 第三方 AI 服务的「数据内容不留存」状态 (2026-12-09 第三十九版)
+ *
+ * ⚠ 为什么这个状态要**从 env 读**而不是写死在文案里:
+ *   智谱的「数据内容不留存」是 MaaS 控制台里申请开通的**账号级能力**,
+ *   不是 API 参数 —— 代码里没有任何请求能让它生效。
+ *   所以「我们是否已开通」这件事**会随时间变**(申请要审核、可能失效),
+ *   写死在页面上的说法迟早变成一句查无实据的承诺。
+ *   页面从 env 读当前状态 → 运维改一次 env, 对外文案就跟着变一次。
+ *
+ * ⚠ 但也别把 env 当成事实来源: 填 no-retention 之前,
+ *   必须先去控制台确认真的生效了 —— 否则只是在自己的页面上骗自己。
+ */
+export type LlmRetentionMode = 'no-retention' | 'platform-default';
+
+export function getLlmRetentionMode(): LlmRetentionMode {
+  return String(process.env.LLM_DATA_RETENTION_MODE ?? '').trim().toLowerCase() === 'no-retention'
+    ? 'no-retention'
+    : 'platform-default';
+}
+
+/** 隐私政策里对第三方留存状态的对外表述(两档都如实写, 不夸大) */
+export function getLlmRetentionText(): {
+  mode: LlmRetentionMode;
+  status: string;
+  detail: string;
+} {
+  if (getLlmRetentionMode() === 'no-retention') {
+    return {
+      mode: 'no-retention',
+      status: '已开通「数据内容不留存」',
+      detail:
+        '我们已在 AI 服务商控制台提交申请并确认「数据内容不留存」生效。' +
+        '在该状态下, 提交给模型的提示词与模型返回的结果仅在当次调用过程中临时使用, ' +
+        '请求完成后不再静态存储, 也不用于模型迭代训练。' +
+        '需要说明的是, 依据法律法规要求或为核查涉嫌违规、滥用服务的行为, ' +
+        '服务商仍可能按有关规定留存相关数据 30 天以上。',
+    };
+  }
+  return {
+    mode: 'platform-default',
+    status: '按服务商默认策略处理',
+    detail:
+      'AI 服务商为境内服务商, 平台提供「数据内容不留存」能力(需在控制台申请开通, ' +
+      '以平台确认结果为准), 我们已提交申请。在确认生效之前, 调用内容按服务商的默认策略处理; ' +
+      '依据法律法规要求或为核查涉嫌违规、滥用服务的行为, 服务商可能按有关规定' +
+      '留存相关数据 30 天以上。我们会持续核验该状态并在页面更新。',
+  };
+}
 export const getDomain = () => SITE_CONFIG.domain;
 export const getContactEmail = () => SITE_CONFIG.contactEmail;
 export const getContactPerson = () => SITE_CONFIG.contactPerson;

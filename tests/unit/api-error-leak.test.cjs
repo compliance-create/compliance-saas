@@ -459,10 +459,22 @@ function scanRoutes(root, rels) {
   // =====================================================
   section('lib/llm.ts 真跑: 原始响应体不进异常 message');
   const ts = require(path.join(ROOT, 'node_modules', 'typescript'));
-  const compiled = ts.transpileModule(llmSrc, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    fileName: 'llm.ts',
-  }).outputText;
+  /**
+   * ⚠⚠ 2026-12-09 第三十九版: llm.ts 现在 import 了 './outbound-pii-guard',
+   *   而 outbound-pii-guard 又 import 了 './pii-mask' ——
+   *   只转译 llm.ts 一个文件的话, 运行时 require 会 MODULE_NOT_FOUND。
+   *   所以这里把**三个文件都转译**, 并用一个假 require 把相对路径解析到它们。
+   */
+  const transpile = (rel) => {
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    return ts.transpileModule(src, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      fileName: rel,
+    }).outputText;
+  };
+  const compiled = transpile('src/lib/llm.ts');
+  const compiledGuard = transpile('src/lib/outbound-pii-guard.ts');
+  const compiledMask = transpile('src/lib/pii-mask.ts');
 
   const SECRET =
     'DATABASE_URL=postgres://sa:secretpwd@10.0.0.9:5432/compliance prompt: 身份证110101199003078888';
@@ -478,9 +490,22 @@ function scanRoutes(root, rels) {
       warn: (...args) => logSink.push(args),
       log: (...args) => logSink.push(args),
     };
+    // 假 require: 把 llm.ts 的相对依赖解析到同一次转译出来的模块上
+    const evalModule = (code) => {
+      const m = { exports: {} };
+      // eslint-disable-next-line no-new-func
+      const fn = new Function('exports', 'require', 'module', 'process', 'fetch', 'console', code);
+      fn(m.exports, fakeRequire, m, process, fetchImpl, fakeConsole);
+      return m.exports;
+    };
+    const fakeRequire = (id) => {
+      if (id === './outbound-pii-guard') return evalModule(compiledGuard);
+      if (id === './pii-mask') return evalModule(compiledMask);
+      return require(id);
+    };
     // eslint-disable-next-line no-new-func
     const fn = new Function('exports', 'require', 'module', 'process', 'fetch', 'console', compiled);
-    fn(mod.exports, require, mod, process, fetchImpl, fakeConsole);
+    fn(mod.exports, fakeRequire, mod, process, fetchImpl, fakeConsole);
     return mod.exports;
   }
   const resp = (status) => ({
@@ -498,7 +523,7 @@ function scanRoutes(root, rels) {
     const llm = loadLlm(async () => resp(500), logs);
     let err = null;
     try {
-      await llm.chat([{ role: 'user', content: '测试' }]);
+      await llm.chat([{ role: 'user', content: '测试' }], { channel: 'ai-chat' });
     } catch (e) {
       err = e;
     }
@@ -518,7 +543,7 @@ function scanRoutes(root, rels) {
     const llm2 = loadLlm(async () => resp(401), logs);
     err = null;
     try {
-      await llm2.chat([{ role: 'user', content: '测试' }]);
+      await llm2.chat([{ role: 'user', content: '测试' }], { channel: 'ai-chat' });
     } catch (e) {
       err = e;
     }
@@ -542,7 +567,7 @@ function scanRoutes(root, rels) {
     const llm3 = loadLlm(async () => resp(429), logs);
     err = null;
     try {
-      await llm3.chat([{ role: 'user', content: '测试' }]);
+      await llm3.chat([{ role: 'user', content: '测试' }], { channel: 'ai-chat' });
     } catch (e) {
       err = e;
     }
@@ -559,7 +584,7 @@ function scanRoutes(root, rels) {
     const llm4 = loadLlm(async () => resp(200), logs);
     err = null;
     try {
-      await llm4.chatWithImage('识别这张图', 'BASE64', 'image/png', {});
+      await llm4.chatWithImage('识别这张图', 'BASE64', 'image/png', { channel: 'ai-contract-review-file' });
     } catch (e) {
       err = e;
     }

@@ -90,8 +90,12 @@ npx tsx prisma/seed.ts
 - 3 个模块(劳动/合同/未来税法)
 - **79 项**劳动审核点 + **118 项**合同审核点
 - 4 个行业方法论 CMS 页面
-- 演示用户: `demo@example.com / ***REDACTED***`
-- 管理员: `admin@example.com / ***REDACTED***`
+- 演示用户: `demo@example.com` —— 密码**由部署时随机生成**, 只存服务器上的
+  `/opt/.compliance-saas.demo-password`(root 600), 不在任何文档或环境变量里
+- 管理员: `SEED_ADMIN_EMAIL` 指定的邮箱 —— 密码必须通过 `SEED_ADMIN_PASSWORD` 显式配置,
+  弱口令会被拒绝
+> ⚠ 2026-12-09: 本仓库是 **public** 的, 历史版本曾在这里写过弱口令示例 —— 已删除。
+> 任何口令都不许进代码、文档或提交历史。
 
 ### 5. 启动开发服务器
 ```bash

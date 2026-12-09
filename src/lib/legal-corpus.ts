@@ -263,7 +263,7 @@ export async function ensureCorpusEmbeddings(): Promise<void> {
       const results: { entry: LegalEntry; embedding: Embedding }[] = [];
       for (const e of legalCorpus) {
         const text = `${e.title}. ${e.text}`;
-        const emb = await getEmbedding(text);
+        const emb = await getEmbedding(text, { channel: 'ai-embeddings' });
         results.push({ entry: e, embedding: emb });
       }
       corpusCache = results;
@@ -304,7 +304,7 @@ export async function retrieveRelevantLaws(
   }
   try {
     const { getEmbedding } = await import('./embeddings');
-    const qEmb = await getEmbedding(question);
+    const qEmb = await getEmbedding(question, { channel: 'ai-embeddings' });
     const scored = corpusCache.map((c) => ({
       entry: c.entry,
       score: cosineSim(qEmb, c.embedding),

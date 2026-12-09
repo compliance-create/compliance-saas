@@ -112,7 +112,12 @@ export async function POST(req: Request) {
       }
     }
     messages.push({ role: 'user', content: prompt.user });
-    const text = await chat(messages, { temperature: 0.7, maxTokens: 800 });
+    const text = await chat(messages, {
+      temperature: 0.7,
+      maxTokens: 800,
+      // ⚠ 出站通道: strict —— 问答不需要用户的身份标识, 守卫会先脱敏再发
+      channel: 'ai-chat',
+    });
 
     // 4. 存 assistant 消息
     await prisma.aiChatMessage.create({

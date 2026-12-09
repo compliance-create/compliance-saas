@@ -58,7 +58,7 @@ export async function POST(req: Request) {
         { role: 'system', content: prompt.system },
         { role: 'user', content: prompt.user },
       ],
-      { temperature: 0.5, maxTokens: 600 },
+      { temperature: 0.5, maxTokens: 600, channel: 'ai-interpret' },
     );
     return NextResponse.json({ ok: true, text, userId: user.id });
   } catch (e) {

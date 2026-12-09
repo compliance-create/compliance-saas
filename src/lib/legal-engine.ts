@@ -58,6 +58,8 @@ export async function generateLegalDocument(
   const text = await chat(messages, {
     temperature: 0.3, // 法律文书需要严谨, 降低随机性
     maxTokens: 4000,
+    // ⚠ 出站通道: documented —— 表单字段已在 pii-mask 里脱敏(占位符往返)
+    channel: 'legal-generate',
   });
 
   // 3. 在本地把占位符还原成真实值(大模型全程没见过真值)
@@ -225,6 +227,8 @@ export async function analyzeCase(
   const raw = await chat(messages, {
     temperature: 0.4,
     maxTokens: 4000,
+    // ⚠ 出站通道: documented —— 案情描述已在本地 scrubFreeText 脱敏
+    channel: 'legal-case-analysis',
   });
 
   // 解析 JSON

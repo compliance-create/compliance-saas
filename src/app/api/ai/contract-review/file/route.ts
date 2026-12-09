@@ -81,6 +81,8 @@ export async function POST(req: Request) {
       contractText = await chatWithImage(ocrPrompt, base64, mime, {
         temperature: 0.1,
         maxTokens: 3000,
+        // ⚠ 出站通道: documented —— 扫描件 OCR 必须看原图(图片无法脱敏)
+        channel: 'ai-contract-review-file',
       });
     } else {
       return NextResponse.json(

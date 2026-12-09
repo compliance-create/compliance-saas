@@ -111,6 +111,11 @@ export async function POST(req: Request) {
       PORT_SITE_ANSWER,
       { question, chapterId, topK, context },
       {
+        // ⚠ 出站通道 (2026-12-09 第三十九版): strict ——
+        //   劳动实务库的输入是「问题 + 企业信息(公司名/员工数/营收区间)」,
+        //   企业信息不是个人信息; 用户在问题里写下的身份标识才需要拦。
+        //   守卫在站点侧 src/lib/outbound-pii-guard.ts 执行: 命中 → 脱敏后放行。
+        channel: 'ai-labour-guide',
         // ⚠⚠ **出口断言必须挂在"调模型之前"**。
         //   提示词一旦发给第三方模型服务商就收不回来了 —— 事后再断言只是亡羊补牢。
         //   这里抛错 = 模型**一次都没被调用**。

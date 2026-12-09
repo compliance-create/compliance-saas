@@ -96,7 +96,7 @@ export async function POST(req: Request) {
         '请 OCR 识别图片中的法律文书全文, 严格按原文输出, 不要总结、不要评论、不要补充。逐字识别, 保留标题与段落结构。',
         base64,
         mime,
-        { temperature: 0.1, maxTokens: 6000 },
+        { temperature: 0.1, maxTokens: 6000, channel: 'legal-yaosu-import' },
       );
     } else {
       return NextResponse.json(
@@ -152,7 +152,7 @@ export async function POST(req: Request) {
         { role: 'system', content: system },
         { role: 'user', content: promptUser },
       ],
-      { temperature: 0.1, maxTokens: 3000 },
+      { temperature: 0.1, maxTokens: 3000, channel: 'legal-yaosu-import' },
     );
   } catch (e) {
     console.error('yaosu import llm failed', e);

@@ -107,7 +107,7 @@ export async function POST(req: Request) {
         { role: 'system', content: prompt.system },
         { role: 'user', content: prompt.user },
       ],
-      { temperature: 0.6, maxTokens: 800 },
+      { temperature: 0.6, maxTokens: 800, channel: 'ai-report-summary' },
     );
     // 缓存到 report.summaryJson 的 aiAdvice 字段
     let summary: Record<string, unknown> = {};

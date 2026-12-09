@@ -11,13 +11,57 @@
 // 未来加新供应商: 只需在 PROVIDERS 加一项
 // =====================================================
 
+import { prepareOutbound, type OutboundChannel } from './outbound-pii-guard';
+
+export type { OutboundChannel };
+
 // 单模态: 纯文本
 export type TextMsg = { role: 'system' | 'user' | 'assistant'; content: string };
 // 多模态: content 是数组(text + image_url)
 export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
 export type MultiMsg = { role: 'system' | 'user' | 'assistant'; content: ContentPart[] | string };
 export type ChatMsg = TextMsg | MultiMsg;
-type ChatOpts = { model?: string; temperature?: number; maxTokens?: number; signal?: AbortSignal };
+
+/**
+ * ⚠ channel 是**必填**的, 不是可选参数。
+ *
+ *   为什么必填: 出站守卫按通道决定「脱敏放行」还是「原文放行」。
+ *   如果它是可选的, 某个新加的调用点忘了传 → 默认值会替它做决定 →
+ *   于是「这条链路该不该发原文」变成了一个**没人想过**的默认值。
+ *   必填 = 编译器替我们把关: 新增加发送内容的入口时, 必须先想清楚策略,
+ *   并在 outbound-pii-guard.ts 的 OUTBOUND_RULES 里登记。
+ */
+type ChatOpts = {
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+  signal?: AbortSignal;
+  /** 出站通道 —— 决定脱敏策略, 必填 */
+  channel: OutboundChannel;
+};
+
+/**
+ * LLM 请求超时(毫秒)。
+ *
+ * ⚠ 2026-12-09 第三十九版补的: 原来 fetch 既没有 signal 也没有超时,
+ *   供应商挂住 = 这条 HTTP 连接一直占着, 而 Next.js 的并发池是有限的 ——
+ *   几次慢请求就能把 AI 入口拖垮, 而日志里什么痕迹都没有。
+ */
+const LLM_TIMEOUT_MS = (() => {
+  const v = Number(process.env.LLM_TIMEOUT_MS ?? '');
+  return Number.isFinite(v) && v >= 1000 ? v : 60_000;
+})();
+
+/** 把调用方给的 signal 与超时 signal 合并(调用方没给就只用超时) */
+function withTimeout(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(LLM_TIMEOUT_MS);
+  if (!signal) return timeout;
+  // ⚠ Node 18+ 才有 AbortSignal.any; 老版本退化成只用超时(宁可超时也不无限等)
+  if (typeof (AbortSignal as any).any === 'function') {
+    return (AbortSignal as any).any([signal, timeout]);
+  }
+  return timeout;
+}
 
 type Provider = {
   name: string;
@@ -100,22 +144,35 @@ export class LLMUnavailableError extends Error {
 
 export async function chat(
   messages: ChatMsg[],
-  opts: ChatOpts = {},
+  opts: ChatOpts,
 ): Promise<string> {
   const p = getProvider();
   const model = opts.model ?? p.defaultModel;
-  const body = p.buildRequest(messages, model, opts);
+  // ⚠ 出站守卫: **先过守卫, 再构造请求体** ——
+  //   提示词一旦发出去就收不回来, 检查必须发生在 fetch 之前。
+  const prepared = prepareOutbound(opts.channel, messages);
+  const body = p.buildRequest(prepared.messages, model, opts);
   const url = `${p.baseUrl}/chat/completions`;
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${p.apiKey}`,
-    },
-    body: JSON.stringify(body),
-    signal: opts.signal,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${p.apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: withTimeout(opts.signal),
+    });
+  } catch (e) {
+    // ⚠ 超时/网络中断: 对外只说「服务暂时不可用」, 内部细节进 serverDetail
+    const isTimeout = (e as Error)?.name === 'TimeoutError' || (e as Error)?.name === 'AbortError';
+    throw new LLMUnavailableError(
+      isTimeout ? 'AI 服务响应超时, 请稍后重试' : 'AI 服务暂时不可用, 请稍后重试',
+      `LLM (${p.name}) 请求中断 (${(e as Error)?.name ?? 'Error'}), 超时上限 ${LLM_TIMEOUT_MS}ms`,
+    );
+  }
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
@@ -148,7 +205,7 @@ export async function chatWithImage(
   prompt: string,
   imageBase64: string,
   mimeType: string = 'image/jpeg',
-  opts: { temperature?: number; maxTokens?: number } = {},
+  opts: { temperature?: number; maxTokens?: number; channel: OutboundChannel },
 ): Promise<string> {
   const p = getProvider();
   if (!p.visionModel) {
@@ -168,16 +225,29 @@ export async function chatWithImage(
       ],
     },
   ];
-  const body = p.buildRequest(messages, p.visionModel, opts);
+  // ⚠ 出站守卫: 图片无法脱敏, 所以走图片的通道只能是 documented
+  //   (business-required), 守卫只做审计留痕, 不阻断。
+  const prepared = prepareOutbound(opts.channel, messages);
+  const body = p.buildRequest(prepared.messages, p.visionModel, opts);
   const url = `${p.baseUrl}/chat/completions`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${p.apiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${p.apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: withTimeout(),
+    });
+  } catch (e) {
+    const isTimeout = (e as Error)?.name === 'TimeoutError' || (e as Error)?.name === 'AbortError';
+    throw new LLMUnavailableError(
+      isTimeout ? 'AI 服务响应超时, 请稍后重试' : 'AI 服务暂时不可用, 请稍后重试',
+      `Vision LLM (${p.name}) 请求中断 (${(e as Error)?.name ?? 'Error'})`,
+    );
+  }
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
     // ⚠ 2026-11-19 安全整改(中风险 #9): 同上 —— 原始响应体只进日志, 不进 error.message

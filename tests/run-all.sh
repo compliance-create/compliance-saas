@@ -444,7 +444,7 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
   fi
 
   echo ""
-  echo "▶ 4zp/83 分档守卫 (档位矩阵==拍板表/定价页勾叉==实际权限(渲染产物)/权益清单⊆access/付费门归位白名单/部署口径同价, 11 项含 5 条反证)"
+  echo "▶ 4zp/84 分档守卫 (档位矩阵==拍板表/定价页勾叉==实际权限(渲染产物)/权益清单⊆access/付费门归位白名单/部署口径同价, 11 项含 5 条反证)"
   # ⚠ 不复制到 $OUT: 它要**编译整个 src** 再用 react-dom/server 真渲染定价页,
   #   判据落在**渲染产物**上; 反证组还会复制变异副本重新编译再真跑。
   #   编译产物放在 node_modules/.cache 下(临时目录没有 node_modules, require 会炸)。
@@ -452,6 +452,16 @@ if [ -f "$OUT/legal-citation-check.js" ] && [ -f "$OUT/finance/engine.js" ]; the
     pass "分档守卫"
   else
     fail "分档守卫"
+  fi
+
+  echo ""
+  echo "▶ 4zp2/84 出站个人信息守卫 + 凭据明文守卫 (strict 链路真跑抓包看 body 里还有没有身份证/手机号; documented 链路必须照发原文; 未登记通道 fail-closed; 通道表==拍板表; 交付包里不许留明文口令, 33 项含 6 条反证)"
+  # ⚠ 同样不复制到 $OUT: 它要编译 src/lib/{pii-mask,outbound-pii-guard,llm}.ts 再真跑,
+  #   反证组还会复制变异副本重新编译再真跑(编译失败不算反证成立)。
+  if node "$BASE/unit/outbound-pii-guard.test.cjs" "$ROOT"; then
+    pass "出站个人信息守卫"
+  else
+    fail "出站个人信息守卫"
   fi
 
   echo ""

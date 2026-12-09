@@ -16,13 +16,14 @@
 
 import { chat as siteChat } from '../../../../src/lib/llm';
 import type { ChatMsg } from '../../../../src/lib/llm';
+import type { OutboundChannel } from '../../../../src/lib/outbound-pii-guard';
 
 import { parseJsonOutput, type PortDefinition, type PortPromptContext } from '../ports';
 import type { SourceRef } from '../schema';
 
 export type ChatFn = (
   messages: ChatMsg[],
-  opts?: { model?: string; temperature?: number; maxTokens?: number },
+  opts: { model?: string; temperature?: number; maxTokens?: number; channel: OutboundChannel },
 ) => Promise<string>;
 
 export type PortRunResult<O> = {
@@ -69,6 +70,16 @@ export type RunPortOptions<I = unknown> = {
   model?: string;
   temperature?: number;
   maxTokens?: number;
+  /**
+   * ⚠ 出站通道 (2026-12-09 第三十九版新增, **必填**)。
+   *
+   *   为什么必填: 站点侧出站守卫(src/lib/outbound-pii-guard.ts)按通道决定
+   *   「脱敏后放行」还是「原文放行」。如果这里是可选的, 某个端口忘了传 →
+   *   守卫不知道该按什么策略处理 → 要么默认值替人做决定(危险),
+   *   要么直接失败(把整个劳动实务库打挂)。
+   *   必填 = 编译器把关: 新增端口时必须先想清楚出站策略。
+   */
+  channel: OutboundChannel;
   /** 校验不通过时是否抛错。默认 false —— 由调用方决定降级策略 */
   throwOnInvalid?: boolean;
   /**
@@ -111,7 +122,9 @@ export type RunPortOptions<I = unknown> = {
 export async function runPort<I, O>(
   port: PortDefinition<I, O>,
   input: I,
-  opts: RunPortOptions<I> = {},
+  // ⚠ opts 不再有默认值 —— channel 是必填的(见 RunPortOptions.channel 的说明),
+  //   传空对象在类型层面就是错的, 不会被「忘了传」悄悄放过。
+  opts: RunPortOptions<I>,
 ): Promise<PortRunResult<O>> {
   const context = port.buildContext(input);
 
@@ -130,6 +143,8 @@ export async function runPort<I, O>(
     model: opts.model,
     temperature: opts.temperature,
     maxTokens: opts.maxTokens,
+    // ⚠ 出站通道必须透传 —— 守卫在 siteChat 里执行, 这里不传就等于绕不过守卫
+    channel: opts.channel,
   });
 
   let output: O;

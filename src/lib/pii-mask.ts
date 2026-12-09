@@ -71,6 +71,34 @@ const FREE_TEXT_RULES: { re: RegExp; label: string }[] = [
   { re: RE_EMAIL, label: '电子邮箱' },
 ];
 
+/** 单类个人信息的类别名(与 FREE_TEXT_RULES 的 label 一一对应) */
+export type PIIKind = '证件号' | '手机号' | '电子邮箱' | '银行账号';
+
+/**
+ * 检测一段文本里命中了哪几类个人信息、各多少处 —— **只检测, 不改动**。
+ *
+ * ⚠ 为什么必须和 scrubFreeText 共用同一张 FREE_TEXT_RULES:
+ *   「检测说干净了」与「脱敏真的把它换掉了」必须是**同一套规则**。
+ *   两处各写一份正则, 早晚漂移 —— 漂移之后的后果不是"误报", 是
+ *   **脱敏漏掉了而检测说没有** —— 那等于守卫在骗自己。
+ *   所以这里不新增任何规则, 只把同一张表用另一种方式读一遍。
+ *
+ * ⚠ 这是**形态级**检测(号码长得像不像), 不是语义级(它是不是真号码)。
+ *   分段书写("110101 19900101 1234")、带字母的港澳证件号等形态**扫不出来**。
+ *   这一点必须如实说明, 不能把形态级检测说成"绝对不含个人信息"。
+ */
+export function detectPII(input: string): { kind: PIIKind; count: number }[] {
+  const s = String(input ?? '');
+  const out: { kind: PIIKind; count: number }[] = [];
+  for (const rule of FREE_TEXT_RULES) {
+    rule.re.lastIndex = 0;
+    const hits = s.match(rule.re);
+    rule.re.lastIndex = 0;
+    if (hits && hits.length > 0) out.push({ kind: rule.label as PIIKind, count: hits.length });
+  }
+  return out;
+}
+
 /**
  * 脱敏一段自由文本(案情描述、事实与理由、证据清单等)。
  * 命中一处就换一个**唯一**占位符, 便于精确还原。

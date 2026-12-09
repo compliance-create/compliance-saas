@@ -160,7 +160,7 @@ npm install && npx prisma db push --accept-data-loss && npx tsx prisma/seed.ts
 到 **Deployments** → 点最新一次 → 右上 "..." → "Redeploy", 会跑改后的 install command。
 
 ### 6.3 验证种子
-部署完打开 `https://你的域名.vercel.app/login`, 用 `demo@example.com` / `***REDACTED***` 登录。
+部署完打开 `https://你的域名.vercel.app/login`, 用 `demo@example.com` 登录(密码由部署时随机生成, 不写在任何文档里)。
 进入 `/dashboard` 应该能看到 "劳动用工合规" "合同审核" 两个模块, 各 79 / 100+ 项。
 
 ---

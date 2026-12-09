@@ -99,6 +99,9 @@ run_case() {
 }
 
 env_pw() { grep '^SEED_DEMO_PASSWORD=' "$CASE/app/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '\r' | sed 's/^["\x27]//; s/["\x27]$//'; }
+# ⚠ 2026-12-09 第三十九版: demo 口令的**唯一存放点**是独立密码文件,
+#   .env 里**不该**再有明文(它会进 PM2 dump(644) 与部署备份)。
+file_pw() { cat "$CASE/demo-password" 2>/dev/null | tr -d '\r\n'; }
 recv_pw() { cat "$CASE/fakebin/received-pw.txt" 2>/dev/null; }
 
 echo "源脚本: $SRC"
@@ -106,41 +109,44 @@ echo "源脚本: $SRC"
 
 # ============================================================
 echo ""
-echo "T1 .env 无密码 → 自动生成 22 位强密码并同步到 demo"
+echo "T1 没有密码文件 → 自动生成 22 位强密码, 只写独立密码文件, 并同步到 demo"
 setup_case t1 'NODE_ENV=production
 DATABASE_URL=postgresql://compliance:xxx@localhost:5432/compliance
 '
 run_case
 assert_eq 0 "$RC" "T1.1 脚本退出码为 0"
-PW=$(env_pw)
+PW=$(file_pw)
 [ ${#PW} -eq 22 ] && ok "T1.2 生成密码长度 22" || bad "T1.2 生成密码长度 22" "实际=${#PW}"
 echo "$PW" | grep -qE '^[A-Za-z0-9]{22}$' && ok "T1.3 密码是纯字母数字" || bad "T1.3 密码是纯字母数字" "实际=$PW"
-assert_ne "" "$PW" "T1.4 .env 里已写入 SEED_DEMO_PASSWORD"
-assert_eq "$PW" "$(recv_pw)" "T1.5 seed 子进程收到了同一个密码"
-assert_has "$OUT" "seed 已确认" "T1.6 输出确认同步生效"
-assert_has "$CASE/secrets.env" "^SEED_DEMO_PASSWORD=$PW" "T1.7 secrets 备份同步写入"
-[ -f "$CASE/demo-password" ] && ok "T1.8 独立密码文件已生成" || bad "T1.8 独立密码文件已生成"
-assert_eq "$PW" "$(cat "$CASE/demo-password" 2>/dev/null)" "T1.9 密码文件内容一致"
+assert_eq "$PW" "$(recv_pw)" "T1.4 seed 子进程收到了同一个密码"
+assert_has "$OUT" "seed 已确认" "T1.5 输出确认同步生效"
+[ -f "$CASE/demo-password" ] && ok "T1.6 独立密码文件已生成" || bad "T1.6 独立密码文件已生成"
+assert_eq "$PW" "$(file_pw)" "T1.7 密码文件内容一致"
+# ⚠ 第三十九版核心口径: .env 与 secrets 里**不得**留明文口令
+assert_hasnt "$CASE/app/.env" "^SEED_DEMO_PASSWORD=" "T1.8 .env 里没有明文口令"
+assert_hasnt "$CASE/secrets.env" "^SEED_DEMO_PASSWORD=" "T1.9 secrets 里没有明文口令"
 
 echo ""
-echo "T2 .env 里密码被引号包裹 → 必须剥掉引号"
+echo "T2 .env 里残留的旧明文口令 → 必须被**删掉**, 且 seed 收到的是密码文件里的值"
 setup_case t2 'NODE_ENV=production
 SEED_DEMO_PASSWORD="quotedPw123"
 '
+printf 'FilePw2026AbCdEf' > "$CASE/demo-password"
 run_case
 assert_eq 0 "$RC" "T2.1 脚本退出码为 0"
-assert_eq "quotedPw123" "$(recv_pw)" "T2.2 seed 收到的是剥掉引号的密码"
-assert_eq "quotedPw123" "$(env_pw)" "T2.3 .env 里仍是原值(不改写)"
+assert_eq "FilePw2026AbCdEf" "$(recv_pw)" "T2.2 seed 收到的是密码文件里的值"
+assert_hasnt "$CASE/app/.env" "^SEED_DEMO_PASSWORD=" "T2.3 .env 里的残留明文被删掉了"
 assert_has "$OUT" "seed 已确认" "T2.4 输出确认同步生效"
+assert_eq "FilePw2026AbCdEf" "$(file_pw)" "T2.5 密码文件内容没被改"
 
 echo ""
 echo "T3 幂等: 第二次跑密码保持不变"
 setup_case t3 'NODE_ENV=production
 '
 run_case
-PW1=$(env_pw)
+PW1=$(file_pw)
 run_case
-PW2=$(env_pw)
+PW2=$(file_pw)
 assert_eq "$PW1" "$PW2" "T3.1 两次跑密码不变"
 assert_eq "$PW1" "$(recv_pw)" "T3.2 第二次仍把同一密码传给 seed"
 assert_has "$OUT" "保持不变" "T3.3 输出说明保持不变"
