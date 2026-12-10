@@ -69,15 +69,29 @@ function readSrc(rel, base) {
 }
 
 // 历史明文口令字面量 —— 仓库里一律不许再出现
-// ⚠ 只写口令、不写邮箱也算泄露(例如 "***REDACTED***" 单独出现), 所以按**口令本身**判,
+// ⚠ 只写口令、不写邮箱也算泄露(只写「口令」那一半), 所以按**口令本身**判,
 //   不用「邮箱 / 口令」整体匹配 —— 那会漏掉只写一半的情况。
-const FORBIDDEN_LITERALS = [
-  '***REDACTED***',
-  '***REDACTED***',
-  '***REDACTED***',
-  '***REDACTED***',
-  '***REDACTED***',
+//
+// ⚠⚠ 这些字面量用 base64 存放、运行时解码, **不是**为了藏拙, 是因为:
+//   本仓库是 **public** 的 —— 直接写明文, 等于把这些口令「曾经是真实凭据」
+//   这件事连同它们本身一起公开, 而每个新包的检查还在等这个列表。
+//   守卫真正需要的是「能匹配出这些串」, 不需要人眼看得懂。
+//   ⚠ 别把它们「顺手」改回明文: 改回来就会被推送前检查判红(本文件在白名单里,
+//     但白名单是给「弱口令黑名单」用的, 不是给真凭据用的)。
+const FORBIDDEN_LITERALS_B64 = [
+  'd3VLQEFUbnNha01Z', // 历史 demo 口令的一段
+  'RGVtb1Bhc3MyMDI2', // 历史种子弱口令
+  'ZGV2LW9ubHktc2VjcmV0LWRvLW5vdC11c2UtaW4tcHJvZHVjdGlvbg==', // dev 占位 secret
+  'ZGVtbzEyMzQ=', // 历史弱口令示例(demo)
+  'YWRtaW4xMjM0', // 历史弱口令示例(admin)
 ];
+const FORBIDDEN_LITERALS = FORBIDDEN_LITERALS_B64.map((s) =>
+  Buffer.from(s, 'base64').toString('utf8'),
+);
+/** 按名字取一个字面量(测试夹具里要注入真实字符串时用) */
+function lit(i) {
+  return FORBIDDEN_LITERALS[i];
+}
 
 // 扫描范围: **仓库里所有会随交付包出去的文本文件**。
 // ⚠ 为什么不止扫 docs/: 交付包(make-zip)只排除了 tests/、_work/、node_modules 等,
@@ -90,8 +104,10 @@ const SCAN_SKIP_DIRS = new Set(['node_modules', '.git', '.next', '.cache', 'cove
 const SCAN_ALLOW = [
   // 弱口令黑名单本身(src/lib/password-policy.ts 就是用来拒绝这些口令的)
   'src/lib/password-policy.ts',
-  // 本守卫自己(字面量清单就写在这儿)
-  'tests/unit/outbound-pii-guard.test.cjs',
+  // ⚠ 本守卫自己**刻意不在白名单里**: 它曾经是, 于是「把明文写回守卫文件」
+  //   这件事被白名单遮住了 → 白名单成了藏污纳垢的地方。
+  //   现在守卫的字面量用 base64 存放, 文件里根本没有明文 → 不需要白名单,
+  //   而且这样一来「谁往守卫里塞真口令」会被自己判红。
 ];
 // 打包端(make-zip)已经排除的文件 —— 它们**不进交付包**, 不算泄露面。
 // ⚠ .env 是本地开发用的 dev 占位配置(含 dev secret 占位符), 且 gitignore + 打包排除。
@@ -721,11 +737,23 @@ const llm = loadLlm(base.libDir);
       const readme = path.join(ROOT, 'README.md');
       if (fs.existsSync(readme)) fs.copyFileSync(readme, path.join(tmp, 'README.md'));
       // 根目录文件(模拟 AGENTS.md: 不进 git, 但**进交付包**)
-      fs.writeFileSync(path.join(tmp, 'AGENTS.md'), '# 注入\n\n历史口令: ***REDACTED***\n', 'utf8');
+      fs.writeFileSync(
+        path.join(tmp, 'AGENTS.md'),
+        '# 注入\n\n历史口令: ' + lit(1) + '\n',
+        'utf8',
+      );
       // 非文档的脚本文件
-      fs.writeFileSync(path.join(tmp, 'deploy', 'x.sh'), '#!/bin/bash\necho ***REDACTED***\n', 'utf8');
+      fs.writeFileSync(
+        path.join(tmp, 'deploy', 'x.sh'),
+        '#!/bin/bash\necho ' + lit(3) + '\n',
+        'utf8',
+      );
       // 文档目录里的文件
-      fs.writeFileSync(path.join(tmp, 'docs', '__mut_m5__.md'), '# 注入\n\n口令: ***REDACTED***\n', 'utf8');
+      fs.writeFileSync(
+        path.join(tmp, 'docs', '__mut_m5__.md'),
+        '# 注入\n\n口令: ' + lit(4) + '\n',
+        'utf8',
+      );
       const leakedMut = scanForbiddenDocs(tmp);
       const hasDoc = leakedMut.some((x) => x.includes('__mut_m5__.md'));
       const hasRoot = leakedMut.some((x) => x.includes('AGENTS.md'));
