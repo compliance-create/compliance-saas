@@ -33,7 +33,7 @@
     "lucide-react": "^0.453.0",
     "mammoth": "^1.12.1",
     "next": "14.2.15",
-    "next-auth": "5.0.0-beta.22",
+    "next-auth": "5.0.0-beta.32",
     "pdfkit": "^0.19.1",
     "puppeteer-core": "^23.6.0",
     "react": "^18.3.1",
