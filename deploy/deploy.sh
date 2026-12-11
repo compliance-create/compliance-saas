@@ -1172,6 +1172,50 @@ ls -dt /opt/compliance-saas.bak.* 2>/dev/null | tail -n +4 | while read old; do
   rm -rf "$old"
 done || true
 
+# ============================================================
+# 8.9 清理密钥副本(每部署一次都必须做)
+# ============================================================
+# ⚠⚠ 2026-12-11 第四十二版修的真问题:
+#   第 3 步 `mv "$APP_DIR" "$BACKUP_DIR"` 会把 **.env 一起搬进备份目录**
+#   → 备份目录里躺着一份完整的生产密钥明文。备份保留最近 3 个 → 磁盘上同时有 4 份明文。
+#   /opt 根目录还会攒下历史版本脚本留下的 .env.bak* / .secrets.env.bak*
+#   (线上实测: 3 个备份目录 + 3 个历史文件 = 6 份多余的密钥副本)。
+#   → **每部署一次就多一份密钥副本**; 就算轮换了密钥, 旧明文还躺在磁盘上。
+#
+#   这里调 deploy/clean-secret-copies.sh 统一清, 它的契约是:
+#     · 只删「副本」(键都在正本里 / 是旧配置表的死值), 永不删正本;
+#     · 正本不可信(线上 .env 是 dev / secrets 备份缺失)时直接拒绝动手;
+#     · 有任何东西被安全阀保留 → 退出码 1 → **部署记为有失败项**, 必须人工看。
+#   判据是退出码, 不是脚本自己打印了什么 —— 只调用不判退出码等于没做。
+info "8.9/9 清理密钥副本..."
+CLEAN_SCRIPT="$APP_DIR/deploy/clean-secret-copies.sh"
+if [ ! -f "$CLEAN_SCRIPT" ]; then
+  warn "包里缺少 deploy/clean-secret-copies.sh —— 密钥副本无法自动清理, 请人工处理"
+  FAIL=$((FAIL+1))
+else
+  # set -e 下, 命令替换里的非零退出会直接终止整个部署 → 这里显式接住
+  set +e
+  CLEAN_OUT=$(bash "$CLEAN_SCRIPT" --app-dir "$APP_DIR" --secrets-backup "$SECRETS_BACKUP" --opt-root /opt 2>&1)
+  CLEAN_RC=$?
+  set -e
+  while IFS= read -r CLEAN_LINE; do
+    # ⚠ 这里必须用 if, 不能写 `[ -n "$X" ] && log ...`:
+    #   set -e 下, AND 列表失败会让 while 循环整体返回非零 → 整个部署在末尾莫名中止。
+    #   而「输出最后一行必非空」是个隐含不变量, 清理脚本一改输出格式就会踩中。
+    if [ -n "$CLEAN_LINE" ]; then
+      log "  $CLEAN_LINE"
+    fi
+  done <<EOF
+$CLEAN_OUT
+EOF
+  if [ "$CLEAN_RC" -ne 0 ]; then
+    warn "密钥副本未完全清理 (清理脚本退出码 $CLEAN_RC) —— 磁盘上可能仍有密钥副本, 需人工处理"
+    FAIL=$((FAIL+1))
+  else
+    log "密钥副本已清理干净 (正本只剩 $APP_DIR/.env 与 $SECRETS_BACKUP 各一份)"
+  fi
+fi
+
 # =====================================================
 # 收尾: 证明「你的原包没被动过」+ 清理临时副本
 # =====================================================
