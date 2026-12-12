@@ -294,10 +294,21 @@ console.log('▶ 3 支付能力判定(纯函数真跑)');
   const broken = [
     ['缺商户号', { mchId: '' }],
     ['商户号是占位符', { mchId: 'mock-mch-id' }],
+    ['商户号位数不对', { mchId: '190000010' }],
+    ['商户号不是数字', { mchId: '190000010a' }],
     ['缺密钥', { apiV3Key: '' }],
     ['密钥是占位符', { apiV3Key: 'your-32-char-api-v3-key' }],
+    // ⚠ 2026-12-12 第四十七版: 这一条是**生产 .env 里真实写的那个值**
+    //   (mock-api-v3-key-32-bytes-long-1234, 34 位)。
+    //   旧判据只拦 `your-32-char-api-v3-key` → 这一串漏过 → 通道误判 ready。
+    ['密钥是生产在用的 mock 值(34 位)', { apiV3Key: 'mock-api-v3-key-32-bytes-long-1234' }],
+    ['密钥位数不对(31)', { apiV3Key: 'a'.repeat(31) }],
+    ['密钥位数不对(33)', { apiV3Key: 'a'.repeat(33) }],
+    ['密钥含非字母数字', { apiV3Key: 'a'.repeat(31) + '-' }],
     ['缺 AppID', { mpAppId: '' }],
     ['AppID 是占位符', { mpAppId: 'mock-mp-app-id' }],
+    ['AppID 不以 wx 开头', { mpAppId: '1234567890abcdef' }],
+    ['AppID 太短', { mpAppId: 'wx123' }],
     ['缺证书序列号', { certSerial: '' }],
     ['证书序列号格式错', { certSerial: 'not-hex' }],
     ['证书序列号长度错', { certSerial: 'ABCD' }],
@@ -312,7 +323,7 @@ console.log('▶ 3 支付能力判定(纯函数真跑)');
       bad('「' + label + '」应判 not_ready', '实际=' + r.capability);
     }
   }
-  if (allCaught) ok('11 种「缺一样就掉链子」的情形全部判为 not_ready', broken.length + ' 种');
+  if (allCaught) ok('19 种「缺一样就掉链子」的情形全部判为 not_ready', broken.length + ' 种');
 }
 
 // ============================================================
@@ -698,9 +709,17 @@ console.log('▶ 10 反证组(改坏 → 必须报红)');
  *
  * ⚠ 必须**重新编译并真跑** —— 只改文件再静态看是不算数的。
  * ⚠ 每次反证用**不同的 tag** —— require 有模块缓存, 同名会拿到旧的, 反证变假全绿。
+ *
+ * ⚠⚠ 2026-12-12 第四十七版修: 原来 tag 是 `label.replace(/[^\w-]/g, '_')` ——
+ *   中文 label 全被洗成同长度的下划线, **长度相同就撞车**(比如两个 8 字标题)。
+ *   撞车 → 编译产物同一个路径 → require 命中旧缓存 → 反证读到**没变异**的代码 →
+ *   判据恒绿 → 反证变成摆设。现在用**序号**保证唯一, 并且**显式清缓存**。
  */
+let ceSeq = 0;
 function counterExample(label, relPath, mutate, check) {
-  const stageDir = path.join(WORK, 'ce-' + label.replace(/[^\w-]/g, '_'));
+  const seq = ++ceSeq;
+  const slug = label.replace(/[^\w-]/g, '_');
+  const stageDir = path.join(WORK, 'ce-' + seq + '-' + slug);
   rmrf(stageDir);
   const stageRoot = stageDir;
   const stageSrc = path.join(stageRoot, 'src');
@@ -730,7 +749,12 @@ function counterExample(label, relPath, mutate, check) {
   let detail = '';
   let compileFailed = false;
   try {
-    const ceOut = compileIgnoreTypeErrors(stageRoot, 'ceout-' + label.replace(/[^\w-]/g, '_'));
+    const ceOut = compileIgnoreTypeErrors(stageRoot, 'ceout-' + seq + '-' + slug);
+    // ⚠ 显式清掉这次编译产物的模块缓存 —— 同一个绝对路径被 require 过的话,
+    //   Node 会直接返回旧模块对象 → 反证读到**没变异**的代码 → 判据恒绿。
+    for (const k of Object.keys(require.cache)) {
+      if (k.startsWith(ceOut + path.sep)) delete require.cache[k];
+    }
     const ceReq = makeRequire(ceOut);
     const cePricing = ceReq('app/(marketing)/pricing/page.js').default;
     ceCap = ceReq('lib/payment-capability.js');
@@ -853,11 +877,16 @@ counterExample(
   },
 );
 
-// 反证 ④: 把「占位符商户号」当合法 → 必须被抓住
+// 反证 ④: 把「商户号格式判据」废掉 → 必须被抓住
+//
+// ⚠ 2026-12-12 第四十七版: 原来这里废掉的是占位符白名单
+//   (`PLACEHOLDER_MCH_IDS.has(...)`)。判据改成**按格式**判定后,
+//   白名单已经不存在了 —— 反证必须跟着改到**真正生效的那一行**,
+//   否则「变异没生效」反而会让守卫假红, 或者变异落空 → 反证变摆设。
 counterExample(
-  '占位符商户号被当合法',
+  '商户号格式判据被废掉',
   'lib/payment-capability.ts',
-  (s) => s.replace("PLACEHOLDER_MCH_IDS.has((input.mchId ?? '').trim())", 'false'),
+  (s) => s.replace('if (!MCH_ID_RE.test(mchId)) {', 'if (false) {'),
   (html, cap) => {
     const r = cap.evaluatePaymentCapability({
       mchId: 'mock-mch-id',
@@ -868,6 +897,48 @@ counterExample(
       verifyMaterialExists: true,
     });
     return { caught: r.capability !== 'not_ready', detail: 'mock-mch-id 被判成 ready(守卫漏过)' };
+  },
+);
+
+// 反证 ⑤: 把「APIv3 密钥格式判据」废掉 → 必须被抓住
+//
+// ⚠ 这条对应生产实测到的坑: 生产 .env 写的是 34 位的
+//   `mock-api-v3-key-32-bytes-long-1234`, 旧判据只拦某一个占位符字面量 → 漏过。
+counterExample(
+  '密钥格式判据被废掉',
+  'lib/payment-capability.ts',
+  (s) => s.replace('if (!API_V3_KEY_RE.test(apiV3Key)) {', 'if (false) {'),
+  (html, cap) => {
+    const r = cap.evaluatePaymentCapability({
+      mchId: '1900000109',
+      apiV3Key: 'mock-api-v3-key-32-bytes-long-1234',
+      mpAppId: 'wx1234567890abcdef',
+      certSerial: 'A'.repeat(40),
+      privateKeyExists: true,
+      verifyMaterialExists: true,
+    });
+    return {
+      caught: r.capability !== 'not_ready',
+      detail: '34 位 mock 密钥被判成 ready(守卫漏过)',
+    };
+  },
+);
+
+// 反证 ⑥: 把「AppID 格式判据」废掉 → 必须被抓住
+counterExample(
+  'AppID格式判据被废掉',
+  'lib/payment-capability.ts',
+  (s) => s.replace('if (!MP_APP_ID_RE.test(mpAppId)) {', 'if (false) {'),
+  (html, cap) => {
+    const r = cap.evaluatePaymentCapability({
+      mchId: '1900000109',
+      apiV3Key: 'a'.repeat(32),
+      mpAppId: 'mock-mp-app-id',
+      certSerial: 'A'.repeat(40),
+      privateKeyExists: true,
+      verifyMaterialExists: true,
+    });
+    return { caught: r.capability !== 'not_ready', detail: 'mock-mp-app-id 被判成 ready(守卫漏过)' };
   },
 );
 

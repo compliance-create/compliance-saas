@@ -63,14 +63,30 @@ export type PaymentCapabilityResult = {
   reason: string;
 };
 
-/** 明显是占位符的商户号 */
-const PLACEHOLDER_MCH_IDS = new Set(['mock-mch-id', 'your-merchant-id']);
-/** 明显是占位符的 APIv3 密钥 */
-const PLACEHOLDER_API_KEYS = new Set(['your-32-char-api-v3-key']);
-
-function isBlank(v: string | null | undefined): boolean {
-  return !v || v.trim().length === 0;
-}
+// =====================================================
+// 凭据的**格式**判据
+// =====================================================
+// ⚠ 2026-12-12 第四十七版(生产实测踩出来的坑):
+//   以前的判据是「非空 + 不是某一个占位符字面量」:
+//     · 商户号只拦 `mock-mch-id` / `your-merchant-id`
+//     · APIv3 密钥只拦 `your-32-char-api-v3-key`
+//     · AppID 只拦 `mock-mp-app-id`
+//   而生产 .env 里真正写的是 `mock-api-v3-key-32-bytes-long-1234`(34 位)——
+//   **没被拦住**。后果: 生产只差 AppID 时通道会判成 ready →
+//   定价页对外打勾「支持微信支付」→ 用户付款 → 回调拿错密钥解不开 →
+//   **付了钱订阅不开通**。这套判据存在的意义被绕过去了。
+//
+//   所以改成**按格式判定**: 值必须长得像真的。
+//   好处是占位符必然不合格式 —— 以后再换一种占位符写法也照样拦得住,
+//   不需要每加一种占位符就来改一次白名单(那是必然会漏的路子)。
+/** 商户号: 10 位数字 */
+const MCH_ID_RE = /^[0-9]{10}$/;
+/** APIv3 密钥: 32 位字母数字(微信官方: 由 32 个字母、数字组成) */
+const API_V3_KEY_RE = /^[A-Za-z0-9]{32}$/;
+/** AppID: wx 开头 */
+const MP_APP_ID_RE = /^wx[0-9A-Za-z]{10,}$/;
+/** 商户 API 证书序列号: 40 位十六进制 */
+const CERT_SERIAL_RE = /^[0-9A-Fa-f]{40}$/;
 
 /**
  * 判定支付通道是否真的可用 —— **纯函数**, 不碰 IO
@@ -81,22 +97,31 @@ function isBlank(v: string | null | undefined): boolean {
  *   3. AppID      —— 没有它下单缺 appid 参数
  *   4. 证书序列号 —— 请求签名头里少了 serial_no, 微信会拒下单
  *   5. 商户私钥   —— 签不了名
- *   6. 平台证书   —— 回调验签过不了 → 付了钱不开通
+ *   6. 验签材料   —— 平台证书或微信支付公钥; 回调验签过不了 → 付了钱不开通
+ *
+ * ⚠ 而且每一项都**按格式**判(不是「非空就算」)—— 见下面格式正则的注释。
  */
 export function evaluatePaymentCapability(input: PaymentCapabilityInput): PaymentCapabilityResult {
   const missing: string[] = [];
 
-  if (isBlank(input.mchId) || PLACEHOLDER_MCH_IDS.has((input.mchId ?? '').trim())) {
+  const mchId = (input.mchId ?? '').trim();
+  const apiV3Key = (input.apiV3Key ?? '').trim();
+  const mpAppId = (input.mpAppId ?? '').trim();
+  const certSerial = (input.certSerial ?? '').trim();
+
+  // ⚠ 每一项都**按格式**判, 不是「非空就算」:
+  //   格式不对 = 微信会拒 / 回调解不开 = 付了钱不开通 → 必须挡在下单前。
+  if (!MCH_ID_RE.test(mchId)) {
     missing.push('WECHAT_PAY_MCH_ID(商户号)');
   }
-  if (isBlank(input.apiV3Key) || PLACEHOLDER_API_KEYS.has((input.apiV3Key ?? '').trim())) {
+  if (!API_V3_KEY_RE.test(apiV3Key)) {
     missing.push('WECHAT_PAY_API_V3_KEY(密钥)');
   }
-  if (isBlank(input.mpAppId) || (input.mpAppId ?? '').trim() === 'mock-mp-app-id') {
+  if (!MP_APP_ID_RE.test(mpAppId)) {
     missing.push('WECHAT_MP_APP_ID(AppID)');
   }
   // 序列号必须是 40 位十六进制 —— 格式不对等于没有
-  if (!/^[0-9A-Fa-f]{40}$/.test((input.certSerial ?? '').trim())) {
+  if (!CERT_SERIAL_RE.test(certSerial)) {
     missing.push('WECHAT_PAY_CERT_SERIAL(证书序列号)');
   }
   if (!input.privateKeyExists) {
