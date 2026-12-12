@@ -144,7 +144,7 @@ function evaluate(overrides) {
       o.headers || {},
     ),
     rawBody: o.rawBody !== undefined ? o.rawBody : validBody,
-    platformCerts: o.platformCerts !== undefined ? o.platformCerts : [wechatKeys.publicKey],
+    verifyMaterials: o.verifyMaterials !== undefined ? o.verifyMaterials : [wechatKeys.publicKey],
     apiV3Key: o.apiV3Key !== undefined ? o.apiV3Key : API_V3_KEY,
     nowMs: o.nowMs !== undefined ? o.nowMs : NOW,
   });
@@ -315,7 +315,7 @@ assert(noNonce.ok === false && noNonce.reason === 'missing_headers', '缺随机�
 const stale = evaluate({ headers: { timestamp: String(Number(NOW_SEC) - 3600) } });
 assert(stale.ok === false && stale.reason === 'stale_timestamp', '一小时前的时间戳 → 拒(防重放)', JSON.stringify(stale));
 
-const noCerts = evaluate({ platformCerts: [] });
+const noCerts = evaluate({ verifyMaterials: [] });
 assert(noCerts.ok === false && noCerts.reason === 'bad_signature', '服务器上没有平台证书 → 拒(而不是放行)', JSON.stringify(noCerts));
 
 const badSig = evaluate({ headers: { signature: signBody(attackerKeys.privateKey, NOW_SEC, NONCE, validBody) } });
@@ -348,7 +348,7 @@ assert(wrongKey.ok === false && wrongKey.reason === 'decrypt_failed', 'APIv3 密
 // 平台证书轮换: 本地有新旧两张, 微信用新的那张签 → 也要认
 const rotated = evaluate({
   headers: { signature: signBody(attackerKeys.privateKey, NOW_SEC, NONCE, validBody) },
-  platformCerts: [wechatKeys.publicKey, attackerKeys.publicKey],
+  verifyMaterials: [wechatKeys.publicKey, attackerKeys.publicKey],
 });
 assert(rotated.ok === true, '本地有两张平台证书时, 用哪张签的都认(轮换期)', JSON.stringify(rotated));
 

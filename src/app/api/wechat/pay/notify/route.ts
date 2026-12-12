@@ -17,7 +17,7 @@
 // =====================================================
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { parseNotify, isMockMode, loadPlatformCerts } from '@/lib/wechat-pay';
+import { parseNotify, isMockMode, loadVerifyMaterials } from '@/lib/wechat-pay';
 import { activateSubscriptionRecord } from '@/lib/subscription-activate';
 import { evaluateNotify, notifyAmountMatches } from '@/lib/wechat-notify';
 import type { DecryptedRefund } from '@/lib/wechat-notify';
@@ -49,8 +49,11 @@ export async function POST(req: Request) {
         serial: req.headers.get('Wechatpay-Serial'),
       },
       rawBody: raw,
-      platformCerts: loadPlatformCerts(),
+      // ⚠ 2026-12-12 第四十六版: 验签材料可以是平台证书, 也可以是**微信支付公钥**
+      //   (本商户号 1005562681 走公钥模式 —— 只认平台证书会把公钥丢掉 → 回调永远 401)
+      verifyMaterials: loadVerifyMaterials(),
       apiV3Key: process.env.WECHAT_PAY_API_V3_KEY ?? '',
+      publicKeyId: process.env.WECHAT_PAY_PUBLIC_KEY_ID ?? null,
     });
 
     if (!decision.ok) {

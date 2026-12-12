@@ -266,7 +266,7 @@ console.log('▶ 3 支付能力判定(纯函数真跑)');
     mpAppId: 'wx1234567890abcdef',
     certSerial: 'A'.repeat(40),
     privateKeyExists: true,
-    platformCertExists: true,
+    verifyMaterialExists: true,
   });
   ok('配置齐全 → ready', ready.capability);
   ok('配置齐全 → missing 为空', 'missing=' + JSON.stringify(ready.missing));
@@ -277,7 +277,7 @@ console.log('▶ 3 支付能力判定(纯函数真跑)');
     mpAppId: '',
     certSerial: '',
     privateKeyExists: false,
-    platformCertExists: false,
+    verifyMaterialExists: false,
   });
   ok('配置全空 → not_ready', empty.capability);
   ok('配置全空 → 列出 6 项缺失', 'missing=' + empty.missing.length);
@@ -289,7 +289,7 @@ console.log('▶ 3 支付能力判定(纯函数真跑)');
     mpAppId: 'wx1234567890abcdef',
     certSerial: 'A'.repeat(40),
     privateKeyExists: true,
-    platformCertExists: true,
+    verifyMaterialExists: true,
   };
   const broken = [
     ['缺商户号', { mchId: '' }],
@@ -302,7 +302,7 @@ console.log('▶ 3 支付能力判定(纯函数真跑)');
     ['证书序列号格式错', { certSerial: 'not-hex' }],
     ['证书序列号长度错', { certSerial: 'ABCD' }],
     ['缺商户私钥', { privateKeyExists: false }],
-    ['缺平台证书', { platformCertExists: false }],
+    ['缺平台证书', { verifyMaterialExists: false }],
   ];
   let allCaught = true;
   for (const [label, patch] of broken) {
@@ -818,7 +818,7 @@ counterExample(
       mpAppId: '',
       certSerial: '',
       privateKeyExists: false,
-      platformCertExists: false,
+      verifyMaterialExists: false,
     });
     return {
       caught: r.capability !== 'not_ready',
@@ -833,7 +833,7 @@ counterExample(
   'lib/payment-capability.ts',
   (s) =>
     s.replace(
-      /if \(!input\.platformCertExists\) \{\n\s*missing\.push\('微信支付平台证书'\);\n\s*\}/,
+      /if \(!input\.verifyMaterialExists\) \{\n\s*missing\.push\('微信支付验签材料\(平台证书或微信支付公钥\)'\);\n\s*\}/,
       '',
     ),
   (html, cap) => {
@@ -843,7 +843,7 @@ counterExample(
       mpAppId: 'wx1234567890abcdef',
       certSerial: 'A'.repeat(40),
       privateKeyExists: true,
-      platformCertExists: false,
+      verifyMaterialExists: false,
     };
     const r = cap.evaluatePaymentCapability(base);
     return {
@@ -865,7 +865,7 @@ counterExample(
       mpAppId: 'wx1234567890abcdef',
       certSerial: 'A'.repeat(40),
       privateKeyExists: true,
-      platformCertExists: true,
+      verifyMaterialExists: true,
     });
     return { caught: r.capability !== 'not_ready', detail: 'mock-mch-id 被判成 ready(守卫漏过)' };
   },

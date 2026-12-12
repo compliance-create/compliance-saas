@@ -21,13 +21,14 @@ import crypto from 'node:crypto';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { mockAllowed } from './mock-gate';
-import { verifyNotifySignature } from './wechat-notify';
+import { verifyNotifySignature, verifyWechatResponseSignature } from './wechat-notify';
 import { mapWechatOrderQuery } from './payment-reconcile';
 import {
   evaluatePaymentCapability,
-  platformCertPresent,
+  isVerifyMaterialPem,
   privateKeyPresent,
   resolveCertPaths,
+  verifyMaterialPresent,
 } from './payment-capability';
 
 export type CreateOrderInput = {
@@ -80,10 +81,12 @@ export function isMockMode(): boolean {
  *   现在两边共用同一个纯函数, 守卫会交叉校验。
  */
 export function isPaymentConfigured(): boolean {
-  // ⚠ 平台证书也必须在, 原因很实在:
+  // ⚠ 验签材料也必须在, 原因很实在:
   //   少了它 → 用户能下单、能付钱, 但回调验签过不了 → **付了钱订阅不开通**。
   //   所以在**下单前**就挡住, 比收了钱再出问题强得多。
-  //   (证书判据与 loadPlatformCerts() 一致: 文件里真有 PEM 头才算数)
+  //   (判据与 loadVerifyMaterials() 一致: 文件里真有 PEM 头才算数)
+  //   ⚠ 2026-12-12 第四十六版: 验签材料可以是**平台证书**, 也可以是**微信支付公钥**
+  //     (本商户号走公钥模式 —— 旧代码只认证书, 公钥会被丢掉 → 回调永远 401)
   const paths = resolveCertPaths();
   return (
     evaluatePaymentCapability({
@@ -92,7 +95,7 @@ export function isPaymentConfigured(): boolean {
       mpAppId: process.env.WECHAT_MP_APP_ID,
       certSerial: process.env.WECHAT_PAY_CERT_SERIAL,
       privateKeyExists: privateKeyPresent(paths),
-      platformCertExists: platformCertPresent(paths),
+      verifyMaterialExists: verifyMaterialPresent(paths),
     }).capability === 'ready'
   );
 }
@@ -104,7 +107,7 @@ export function isPaymentConfigured(): boolean {
 export function assertPaymentReady(): void {
   if (isMockMode() || isPaymentConfigured()) return;
   throw new Error(
-    'WECHAT_PAY_NOT_CONFIGURED: 微信支付通道尚未开通。请在腾讯云配置 WECHAT_PAY_MCH_ID / WECHAT_PAY_API_V3_KEY / WECHAT_PAY_CERT_SERIAL / WECHAT_MP_APP_ID 与商户 API 证书后重试。',
+    'WECHAT_PAY_NOT_CONFIGURED: 微信支付通道尚未开通。请在腾讯云配置 WECHAT_PAY_MCH_ID / WECHAT_PAY_API_V3_KEY / WECHAT_PAY_CERT_SERIAL / WECHAT_MP_APP_ID 与商户 API 证书(及平台证书或微信支付公钥)后重试。',
   );
 }
 
@@ -128,40 +131,49 @@ function loadCertSerial(): string {
 }
 
 /**
- * 读取微信支付**平台证书**公钥(回调验签用)
+ * 读取**验签材料**(回调/查单应答验签用)
  *
  * ⚠ 它和「商户 API 证书」是两回事, 别搞混:
  *   - apiclient_key.pem / apiclient_cert.pem = **你的**商户证书(请求时签名用)
- *   - platform_cert.pem                      = **微信支付平台**的证书(回调验签用)
+ *   - platform_cert.pem                      = **微信支付平台**的证书(平台证书模式验签用)
+ *   - wechatpay_public_key.pem               = **微信支付公钥**(公钥模式验签用)
  *   拿商户证书去验回调的签名 → 永远验不过。
  *
- * 获取: 商户平台 → 账户中心 → API安全 → 平台证书 → 下载
- * (平台证书有效期一般 1 年, 到期前要换一次; 换了要同步更新这个文件)
+ * ⚠ 2026-12-12 第四十六版: 两种验签模式**同时支持**
+ *   微信官方: 「同一商户号的平台证书与微信支付公钥作用相同…长期使用时应择一
+ *   作为验签模式; 切换期间允许并存, 但必须按 Wechatpay-Serial 同时兼容两种模式」。
+ *   本商户号(1005562681)走的是**公钥模式**(商户平台「当前验证模式: 公钥」),
+ *   文件形态是 `BEGIN PUBLIC KEY`(SPKI 裸公钥), 不是 `BEGIN CERTIFICATE`。
+ *   ⚠ 旧代码只认 `BEGIN CERTIFICATE` → 公钥被**直接丢掉** → 验签列表为空
+ *     → 回调一律 401 → **付了钱订阅不开通**, 而单测因为绕过了这里照样全绿。
  */
-export function loadPlatformCert(): string {
-  const certs = loadPlatformCerts();
-  if (certs.length === 0) {
+export function loadVerifyMaterial(): string {
+  const materials = loadVerifyMaterials();
+  if (materials.length === 0) {
     throw new Error(
-      `微信支付平台证书未找到: ${platformCertLocations().join(' 或 ')}\n` +
-        '请到商户平台 → 账户中心 → API安全 → 平台证书 下载后放到该路径。\n' +
+      `微信支付验签材料未找到: ${verifyMaterialLocations().join(' 或 ')}\n` +
+        '两种模式任选一种(按商户平台「账户中心 → API安全」显示的验证模式):\n' +
+        '  · 平台证书模式: 账户中心 → API安全 → 平台证书 → 下载 platform_cert.pem\n' +
+        '  · 公钥模式(本商户号): 账户中心 → API安全 → 微信支付公钥 → 管理公钥 → 下载公钥, 存成 wechatpay_public_key.pem\n' +
         '(回调验签要用它; 没有它用户付了钱订阅开不了通, 所以下单前就会挡住)',
     );
   }
-  return certs[0];
+  return materials[0];
 }
 
 /**
- * 读出**全部**平台证书
+ * 读出**全部**验签材料
  *
  * ⚠ 为什么是「列表」而不是一张:
- *   微信支付平台证书会**轮换** —— 微信会提前签发新证书, 新旧证书有一段并存期,
+ *   平台证书会**轮换** —— 微信会提前签发新证书, 新旧证书有一段并存期,
  *   而回调里的 Wechatpay-Serial 可能指向任意一张。
  *   只留一张的话, 微信一切换证书, 我们的验签就全挂 → **用户付了钱订阅开不了通**。
  *   所以: certs/platform_cert/ 目录下每张 .pem 都留着, 回调逐张试, 命中哪张算哪张。
+ *   公钥模式下则把公钥也放进同一个列表(逐份试)。
  */
-export function loadPlatformCerts(): string[] {
+export function loadVerifyMaterials(): string[] {
   const out: string[] = [];
-  for (const loc of platformCertLocations()) {
+  for (const loc of verifyMaterialLocations()) {
     const full = path.resolve(process.cwd(), loc);
     if (!existsSync(full)) continue;
     try {
@@ -170,11 +182,12 @@ export function loadPlatformCerts(): string[] {
           if (!/\.pem$/i.test(name)) continue;
           const p = path.join(full, name);
           const pem = readFileSync(p, 'utf8');
-          if (pem.includes('BEGIN CERTIFICATE')) out.push(pem);
+          // ⚠ 两种形态都收: X.509 平台证书 或 SPKI 微信支付公钥
+          if (isVerifyMaterialPem(pem)) out.push(pem);
         }
       } else {
         const pem = readFileSync(full, 'utf8');
-        if (pem.includes('BEGIN CERTIFICATE')) out.push(pem);
+        if (isVerifyMaterialPem(pem)) out.push(pem);
       }
     } catch {
       // 读不了就跳过, 后面统一用「一张都没读到」来报错
@@ -183,18 +196,19 @@ export function loadPlatformCerts(): string[] {
   return out;
 }
 
-/** 平台证书的候选位置(按优先级) */
-function platformCertLocations(): string[] {
+/** 验签材料的候选位置(按优先级) */
+function verifyMaterialLocations(): string[] {
   const dir = process.env.WECHAT_PAY_PLATFORM_CERT_DIR ?? './certs/platform_cert';
   const file = process.env.WECHAT_PAY_PLATFORM_CERT_PATH ?? './certs/platform_cert.pem';
-  return [file, dir];
+  const pub = process.env.WECHAT_PAY_PUBLIC_KEY_PATH ?? './certs/wechatpay_public_key.pem';
+  return [file, dir, pub];
 }
 
-/** 平台证书文件在不在(下单前检查用) */
-export function platformCertExists(): boolean {
+/** 验签材料在不在(下单前检查用) */
+export function verifyMaterialExists(): boolean {
   // ⚠ 2026-12-08 第三十七版: 与 payment-capability.ts 共用同一判据,
   //   免得「页面说通了、接口说没通」这种口径漂移。
-  return platformCertPresent(resolveCertPaths());
+  return verifyMaterialPresent(resolveCertPaths());
 }
 
 // =====================================================
@@ -383,18 +397,35 @@ export async function queryWechatOrder(outTradeNo: string): Promise<OrderQueryRe
   const resp = await fetch(url, {
     headers: { Authorization: token, 'User-Agent': 'compliance-saas/0.1' },
   });
+  // ⚠ 2026-12-12 第四十六版: 先拿**原文**, 验签通过再解析。
+  //   以前直接 resp.json() —— 微信应答的签名**根本没验**。
+  const raw = await resp.text();
   if (!resp.ok) {
     // ⚠ 把响应体也带上: 微信查单失败的错误码与原文全在里面,
     //   只报状态码的话排查只能靠猜(2026-11-21 加)。
-    const detail = await resp.text().catch(() => '');
-    throw new Error(`wechat order query error: ${resp.status} ${detail.slice(0, 300)}`);
+    throw new Error(`wechat order query error: ${resp.status} ${raw.slice(0, 300)}`);
+  }
+  // ⚠ 失败即拒: 应答验不过 = 不能确认这笔单到底付了没 → 不开通。
+  //   (错误应答不验 —— 那只用来给人看错误码, 不涉及开通)
+  const sig = verifyWechatResponseSignature({
+    headers: {
+      signature: resp.headers.get('Wechatpay-Signature'),
+      timestamp: resp.headers.get('Wechatpay-Timestamp'),
+      nonce: resp.headers.get('Wechatpay-Nonce'),
+      serial: resp.headers.get('Wechatpay-Serial'),
+    },
+    rawBody: raw,
+    verifyMaterials: loadVerifyMaterials(),
+  });
+  if (!sig.ok) {
+    throw new Error(`wechat order query signature invalid: ${sig.detail ?? ''}`);
   }
   // ⚠⚠ 微信返回的是**下划线**字段名(out_trade_no / transaction_id / trade_state /
   //   success_time / amount.payer_total)。原来这里是 `resp.json() as OrderQueryResult` ——
   //   TypeScript 的 as 只是**编译期**断言, 运行时字段名一个都不会变 →
   //   tradeState / transactionId 全是 undefined → **查单兜底静默失效**。
   //   现在显式映射(映射逻辑在 payment-reconcile.ts, 有单测覆盖真实报文形状)。
-  const snap = mapWechatOrderQuery(await resp.json());
+  const snap = mapWechatOrderQuery(JSON.parse(raw));
   return {
     outTradeNo: snap.outTradeNo || outTradeNo,
     transactionId: snap.transactionId,

@@ -87,9 +87,15 @@ function channelReady() {
     const v = process.env[k] || '';
     if (!re.test(v)) return false;
   }
-  for (const f of ['apiclient_key.pem', 'platform_cert.pem']) {
+  // ⚠ 验签材料两种模式任一即可(平台证书 或 微信支付公钥)。
+  //   本商户号 1005562681 走公钥模式 —— 只认 platform_cert.pem 的话,
+  //   通道明明配好了, 这个兜底任务却会一直「安静跳过」→ 回调一丢就永远不开通。
+  for (const f of ['apiclient_key.pem']) {
     if (!fs.existsSync(path.join(CERTS_DIR, f))) return false;
   }
+  const hasPlatformCert = fs.existsSync(path.join(CERTS_DIR, 'platform_cert.pem'));
+  const hasPublicKey = fs.existsSync(path.join(CERTS_DIR, 'wechatpay_public_key.pem'));
+  if (!hasPlatformCert && !hasPublicKey) return false;
   return true;
 }
 

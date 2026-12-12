@@ -72,7 +72,7 @@ read_seed() {
     | sed 's/^["\x27]//; s/["\x27]$//' || true
 }
 
-MCH_ID=""; API_V3_KEY=""; CERT_SERIAL=""; MP_APP_ID=""; NOTIFY_URL=""
+MCH_ID=""; API_V3_KEY=""; CERT_SERIAL=""; MP_APP_ID=""; NOTIFY_URL=""; PUBLIC_KEY_ID=""
 
 if [ "$INTERACTIVE" = "1" ] || [ ! -f "$SEED_FILE" ]; then
   if [ ! -t 0 ]; then
@@ -85,6 +85,8 @@ if [ "$INTERACTIVE" = "1" ] || [ ! -f "$SEED_FILE" ]; then
   printf "公众号/网站应用 AppID: "; read -r MP_APP_ID
   printf "支付回调URL [回车用默认]: "; read -r NOTIFY_URL
   [ -n "$NOTIFY_URL" ] || NOTIFY_URL="$NOTIFY_URL_DEFAULT"
+  # 公钥 ID 是**可选**的(公钥模式下回调头带的就是它; 不配也能跑)
+  printf "微信支付公钥ID [可留空]: "; read -r PUBLIC_KEY_ID
 else
   echo -e "${BLUE}── 读一次性种子文件: $SEED_FILE ──${NC}"
   MCH_ID="$(read_seed WECHAT_PAY_MCH_ID)"
@@ -93,6 +95,8 @@ else
   MP_APP_ID="$(read_seed WECHAT_MP_APP_ID)"
   NOTIFY_URL="$(read_seed WECHAT_PAY_NOTIFY_URL)"
   [ -n "$NOTIFY_URL" ] || NOTIFY_URL="$NOTIFY_URL_DEFAULT"
+  # 公钥 ID: 可选, 有就写, 没有就算了(不配也能跑)
+  PUBLIC_KEY_ID="$(read_seed WECHAT_PAY_PUBLIC_KEY_ID)"
 fi
 
 # ------------------------------------------------------------
@@ -138,18 +142,42 @@ echo "  回调URL:    $NOTIFY_URL"
 # ------------------------------------------------------------
 # 3. 放证书文件
 # ------------------------------------------------------------
-[ -d "$CERTS_SRC" ] || err "找不到证书目录 $CERTS_SRC(先把三个 .pem 上传到那里)"
-for f in apiclient_key.pem apiclient_cert.pem platform_cert.pem; do
+[ -d "$CERTS_SRC" ] || err "找不到证书目录 $CERTS_SRC(先把证书上传到那里)"
+for f in apiclient_key.pem apiclient_cert.pem; do
   [ -f "$CERTS_SRC/$f" ] || err "证书目录里缺 $f, 没动任何文件"
 done
 
+# ⚠ 2026-12-12 第四十六版: 验签材料有两种模式, **至少要有一个** ——
+#   · 平台证书模式: platform_cert.pem      (X.509, BEGIN CERTIFICATE)
+#   · 公钥模式:     wechatpay_public_key.pem (SPKI 裸公钥, BEGIN PUBLIC KEY)
+#   本商户号 1005562681 走的是**公钥模式**(商户平台「当前验证模式: 公钥」)。
+#   旧脚本硬性要求 platform_cert.pem → 公钥模式下永远装不上 → 通道永远开不了。
+HAS_PLATFORM_CERT=0
+HAS_PUBLIC_KEY=0
+[ -f "$CERTS_SRC/platform_cert.pem" ] && HAS_PLATFORM_CERT=1
+[ -f "$CERTS_SRC/wechatpay_public_key.pem" ] && HAS_PUBLIC_KEY=1
+if [ "$HAS_PLATFORM_CERT" = "0" ] && [ "$HAS_PUBLIC_KEY" = "0" ]; then
+  err "证书目录里既没有 platform_cert.pem 也没有 wechatpay_public_key.pem(验签材料至少要有一个), 没动任何文件"
+fi
+if [ "$HAS_PLATFORM_CERT" = "1" ] && [ "$HAS_PUBLIC_KEY" = "1" ]; then
+  log "两种验签材料都在(切换期允许并存, 回调逐份试)"
+fi
+
 mkdir -p "$CERTS_DIR"
 chmod 700 "$CERTS_DIR"
-for f in apiclient_key.pem apiclient_cert.pem platform_cert.pem; do
+# 商户私钥 + 商户证书: 两种模式都要
+for f in apiclient_key.pem apiclient_cert.pem; do
   cp "$CERTS_SRC/$f" "$CERTS_DIR/$f"
   chmod 600 "$CERTS_DIR/$f"
 done
-log "三个证书文件已放到 $CERTS_DIR (目录 700, 文件 600)"
+# 验签材料: 有哪个放哪个
+for f in platform_cert.pem wechatpay_public_key.pem; do
+  if [ -f "$CERTS_SRC/$f" ]; then
+    cp "$CERTS_SRC/$f" "$CERTS_DIR/$f"
+    chmod 600 "$CERTS_DIR/$f"
+  fi
+done
+log "证书文件已放到 $CERTS_DIR (目录 700, 文件 600)"
 
 # 平台证书可以有多张(轮换期并存) → certs/platform_cert/*.pem 也一并收进来
 mkdir -p "$CERTS_DIR/platform_cert"
@@ -188,6 +216,7 @@ printf '%s' "$API_V3_KEY" > "$TMP_DIR/key"
 printf '%s' "$CERT_SERIAL" > "$TMP_DIR/serial"
 printf '%s' "$MP_APP_ID"  > "$TMP_DIR/appid"
 printf '%s' "$NOTIFY_URL" > "$TMP_DIR/notify"
+printf '%s' "$PUBLIC_KEY_ID" > "$TMP_DIR/pubid"
 
 # 用 awk 从**文件**读值, 重写某一行(没有则追加)
 write_kv() {
@@ -221,6 +250,10 @@ for f in "$ENV_FILE" "$SECRETS_BACKUP"; do
   write_kv "$f" "WECHAT_PAY_CERT_SERIAL"  "$TMP_DIR/serial"; verify_kv "$f" "WECHAT_PAY_CERT_SERIAL"  "$CERT_SERIAL"
   write_kv "$f" "WECHAT_MP_APP_ID"        "$TMP_DIR/appid";  verify_kv "$f" "WECHAT_MP_APP_ID"        "$MP_APP_ID"
   write_kv "$f" "WECHAT_PAY_NOTIFY_URL"   "$TMP_DIR/notify"; verify_kv "$f" "WECHAT_PAY_NOTIFY_URL"   "$NOTIFY_URL"
+  # ⚠ 公钥 ID 是可选的 —— 只有填了才写进 .env(不填时留空, 靠签名本身验签)
+  if [ -n "$PUBLIC_KEY_ID" ]; then
+    write_kv "$f" "WECHAT_PAY_PUBLIC_KEY_ID" "$TMP_DIR/pubid"; verify_kv "$f" "WECHAT_PAY_PUBLIC_KEY_ID" "$PUBLIC_KEY_ID"
+  fi
   chmod 600 "$f"
 done
 
@@ -242,7 +275,9 @@ echo -e "${BLUE}── 通道就绪状态 ──${NC}"
 READY=1
 grep -q "^WECHAT_PAY_MCH_ID=" "$ENV_FILE" || { warn "MCH_ID 没写进 .env"; READY=0; }
 [ -f "$CERTS_DIR/apiclient_key.pem" ] || { warn "缺商户私钥"; READY=0; }
-[ -f "$CERTS_DIR/platform_cert.pem" ] || { warn "缺平台证书"; READY=0; }
+if [ ! -f "$CERTS_DIR/platform_cert.pem" ] && [ ! -f "$CERTS_DIR/wechatpay_public_key.pem" ]; then
+  warn "缺验签材料(platform_cert.pem 或 wechatpay_public_key.pem 至少要有一个)"; READY=0
+fi
 
 if [ "$READY" = "1" ]; then
   log "配置齐了 —— 重启应用后即可真实收款: pm2 restart compliance-saas --update-env"
@@ -262,3 +297,4 @@ echo "       (不填的话结算/退款通知发不到你手上)"
 echo ""
 echo "  ★ 平台证书一般一年左右会轮换, 换了之后要重新下载 platform_cert.pem 放进 $CERTS_DIR"
 echo "  ★ 换证书时别忘了把旧的留在 platform_cert/ 目录里(轮换期新旧并存)"
+echo "  ★ 如果走的是**微信支付公钥模式**(本商户号), 公钥有效期长得多, 一般不用管轮换"

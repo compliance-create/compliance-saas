@@ -44,8 +44,14 @@ export type PaymentCapabilityInput = {
   certSerial?: string | null;
   /** 商户 API 私钥文件是否就位 */
   privateKeyExists: boolean;
-  /** 微信支付平台证书是否就位(回调验签要用) */
-  platformCertExists: boolean;
+  /**
+   * **验签材料**是否就位 —— 平台证书(平台证书模式)或微信支付公钥(公钥模式), 两者任一
+   *
+   * ⚠ 2026-12-12 第四十六版: 原来叫 `platformCertExists`, 只认平台证书。
+   *   本商户号(1005562681)走的是**微信支付公钥**模式 —— 按旧判据,
+   *   公钥放上去会被判成「缺验签材料」→ 通道永远 not_ready → 永远开不了。
+   */
+  verifyMaterialExists: boolean;
 };
 
 export type PaymentCapabilityResult = {
@@ -96,8 +102,8 @@ export function evaluatePaymentCapability(input: PaymentCapabilityInput): Paymen
   if (!input.privateKeyExists) {
     missing.push('商户私钥文件');
   }
-  if (!input.platformCertExists) {
-    missing.push('微信支付平台证书');
+  if (!input.verifyMaterialExists) {
+    missing.push('微信支付验签材料(平台证书或微信支付公钥)');
   }
 
   if (missing.length === 0) {
@@ -110,7 +116,7 @@ export function evaluatePaymentCapability(input: PaymentCapabilityInput): Paymen
   };
 }
 
-/** 证书的三个候选位置(与 wechat-pay.ts 的读法一致) */
+/** 证书/公钥的候选位置(与 wechat-pay.ts 的读法一致) */
 export type CertPaths = {
   /** 商户 API 私钥 */
   keyPath: string;
@@ -118,6 +124,14 @@ export type CertPaths = {
   certPath: string;
   /** 平台证书目录(轮换期并存) */
   certDir: string;
+  /**
+   * 微信支付公钥文件(公钥模式)
+   *
+   * ⚠ 2026-12-12 第四十六版新增: 微信支付现在推荐「公钥模式」——
+   *   验签材料是一份 SPKI 裸公钥(`BEGIN PUBLIC KEY`), 不是 X.509 证书
+   *   (`BEGIN CERTIFICATE`)。本商户号走的就是公钥模式。
+   */
+  publicKeyPath: string;
 };
 
 /** 按环境变量解析证书路径 */
@@ -137,29 +151,51 @@ export function resolveCertPaths(env: NodeJS.ProcessEnv = process.env): CertPath
       process.cwd(),
       env.WECHAT_PAY_PLATFORM_CERT_DIR ?? './certs/platform_cert',
     ),
+    publicKeyPath: path.resolve(
+      process.cwd(),
+      env.WECHAT_PAY_PUBLIC_KEY_PATH ?? './certs/wechatpay_public_key.pem',
+    ),
   };
 }
 
 /**
- * 平台证书在不在
+ * 这段 PEM 是不是一份**可用的验签材料**
+ *
+ * ⚠ 2026-12-12 第四十六版: 两种形态都算 ——
+ *   · 平台证书模式: `BEGIN CERTIFICATE`(X.509)
+ *   · 公钥模式:     `BEGIN PUBLIC KEY`(SPKI 裸公钥)
+ *   微信官方文档: 「同一商户号的平台证书与微信支付公钥作用相同…长期使用时应择一
+ *   作为验签模式; 切换期间允许并存, 但必须按 Wechatpay-Serial 同时兼容两种模式」。
+ *   → 两种都收, 回调逐份试。
  *
  * ⚠ 判据是「文件里真的有 PEM 头」, 不是「文件存在」——
  *   空文件/占位文件存在但没内容, 回调一样验签失败 → 付了钱不开通。
- *   这条与 wechat-pay.ts 的 loadPlatformCerts() 是同一套判据。
+ *   这条与 wechat-pay.ts 的 loadVerifyMaterials() 是同一套判据。
  */
-export function platformCertPresent(paths: CertPaths): boolean {
+export function isVerifyMaterialPem(pem: string): boolean {
+  const text = String(pem ?? '');
+  return text.includes('BEGIN CERTIFICATE') || text.includes('BEGIN PUBLIC KEY');
+}
+
+/**
+ * 验签材料在不在(平台证书**或**微信支付公钥)
+ *
+ * ⚠ 这条与 wechat-pay.ts 的 loadVerifyMaterials() 是同一套判据。
+ */
+export function verifyMaterialPresent(paths: CertPaths): boolean {
   /* eslint-disable @typescript-eslint/no-var-requires */
   const fs = require('node:fs') as typeof import('node:fs');
   const path = require('node:path') as typeof import('node:path');
   const hasPem = (p: string): boolean => {
     try {
-      return fs.readFileSync(p, 'utf8').includes('BEGIN CERTIFICATE');
+      return isVerifyMaterialPem(fs.readFileSync(p, 'utf8'));
     } catch {
       return false;
     }
   };
   try {
     if (hasPem(paths.certPath)) return true;
+    if (hasPem(paths.publicKeyPath)) return true;
     if (fs.existsSync(paths.certDir)) {
       for (const name of fs.readdirSync(paths.certDir)) {
         if (!/\.pem$/i.test(name)) continue;
@@ -201,7 +237,7 @@ export function readPaymentCapability(env: NodeJS.ProcessEnv = process.env): Pay
     mpAppId: env.WECHAT_MP_APP_ID,
     certSerial: env.WECHAT_PAY_CERT_SERIAL,
     privateKeyExists: privateKeyPresent(paths),
-    platformCertExists: platformCertPresent(paths),
+    verifyMaterialExists: verifyMaterialPresent(paths),
   });
 }
 

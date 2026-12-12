@@ -91,19 +91,56 @@ if (expectSerial && mchSerial) {
   check('商户证书序列号与配置一致', true, '未提供序列号, 跳过比对');
 }
 
-// ---- 4. 微信平台证书 ----
+// ---- 4. 验签材料: 平台证书 **或** 微信支付公钥 ----
+//
+// ⚠ 2026-12-12 第四十六版: 微信支付现在有**两种**验签模式, 必须都支持 ——
+//   · 平台证书模式: platform_cert.pem (X.509, BEGIN CERTIFICATE)
+//   · 公钥模式:     wechatpay_public_key.pem (SPKI 裸公钥, BEGIN PUBLIC KEY)
+//     本商户号 1005562681 走的就是公钥模式(商户平台「当前验证模式: 公钥」)。
+//   旧代码只认平台证书 → 公钥放上去会被判成「缺验签材料」→ 通道永远开不了。
 const platPem = readPem('platform_cert.pem');
+const pubPem = readPem('wechatpay_public_key.pem');
 let platSerial = null;
-if (!platPem) {
-  check('微信平台证书 platform_cert.pem 存在', false, '文件不存在');
-} else if (!platPem.includes('BEGIN CERTIFICATE')) {
-  check('微信平台证书 platform_cert.pem 存在', false, '文件里没有 CERTIFICATE 段');
+let verifyMode = null;
+if (platPem) {
+  if (!platPem.includes('BEGIN CERTIFICATE')) {
+    check('微信平台证书 platform_cert.pem 存在', false, '文件里没有 CERTIFICATE 段');
+  } else {
+    platSerial = certSerial(platPem);
+    check('微信平台证书可被解析', !!platSerial, platSerial || '解析失败');
+    verifyMode = 'platform_cert';
+  }
+} else if (pubPem) {
+  // ---- 公钥模式 ----
+  try {
+    const key = crypto.createPublicKey(pubPem);
+    const bits = key.asymmetricKeyDetails ? key.asymmetricKeyDetails.modulusLength : 0;
+    check(
+      '微信支付公钥可被解析',
+      key.asymmetricKeyType === 'rsa',
+      `${key.asymmetricKeyType}${bits ? ' ' + bits + ' 位' : ''}`,
+    );
+    check(
+      '微信支付公钥里没有私钥材料',
+      !pubPem.includes('PRIVATE KEY'),
+      pubPem.includes('PRIVATE KEY')
+        ? '文件里含 PRIVATE KEY —— 私钥不该放在这个位置'
+        : 'SPKI 裸公钥 ✓',
+    );
+    verifyMode = 'wechatpay_public_key';
+  } catch (e) {
+    check('微信支付公钥可被解析', false, e.message);
+  }
 } else {
-  platSerial = certSerial(platPem);
-  check('微信平台证书可被解析', !!platSerial, platSerial || '解析失败');
+  check(
+    '验签材料存在(平台证书或微信支付公钥)',
+    false,
+    'platform_cert.pem 与 wechatpay_public_key.pem 都没有 —— 回调验签过不了',
+  );
 }
 
 // ---- 5. 平台证书 ≠ 商户证书 (最容易搞混的一处) ----
+// ⚠ 公钥模式**不适用**: 裸公钥没有序列号, 也谈不上「是不是同一张证书」。
 if (mchSerial && platSerial) {
   check(
     '平台证书与商户证书不是同一张',
@@ -116,10 +153,11 @@ if (mchSerial && platSerial) {
 
 const ok = checks.every((c) => c.ok);
 const out = ok
-  ? { ok: true, merchantSerial: mchSerial, platformSerial: platSerial, checks }
+  ? { ok: true, merchantSerial: mchSerial, platformSerial: platSerial, verifyMode, checks }
   : {
       ok: false,
       error: checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`).join('; '),
+      verifyMode,
       checks,
     };
 process.stdout.write(JSON.stringify(out) + '\n');

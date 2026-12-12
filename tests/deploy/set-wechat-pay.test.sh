@@ -51,6 +51,18 @@ make_certs() {
   cp "$FIXTURES/test-platform-cert.pem" "$dir/platform_cert.pem"
 }
 
+# ⚠ 2026-12-12 第四十六版: **公钥模式**的证书来源目录 ——
+#   只有商户私钥 + 商户证书 + 微信支付公钥, **没有**平台证书。
+#   本商户号 1005562681 走的就是公钥模式(商户平台「当前验证模式: 公钥」)。
+#   旧脚本硬性要求 platform_cert.pem → 公钥模式下永远装不上 → 通道永远开不了。
+make_certs_publickey() {
+  local dir="$1"
+  mkdir -p "$dir"
+  cp "$FIXTURES/test-mch-key.pem"  "$dir/apiclient_key.pem"
+  cp "$FIXTURES/test-mch-cert.pem" "$dir/apiclient_cert.pem"
+  node -e "const c=require('crypto'),f=require('fs');const{publicKey}=c.generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}});f.writeFileSync(process.argv[1],publicKey)" "$dir/wechatpay_public_key.pem"
+}
+
 # 造一个「种子文件」
 make_seed() {
   local dir="$1" mch="$2" key="$3" serial="$4" appid="$5" notify="$6"
@@ -139,6 +151,31 @@ APP_DIR="$APP2" SECRETS_BACKUP="$SEC2" SKIP_ROOT_CHECK=1 \
   bash "$SCRIPT" --seed "$APP2/deploy/wechat-seed.env" --certs "$TMP/certs2" >/dev/null 2>&1 || true
 N=$(grep -c '^WECHAT_PAY_API_V3_KEY=' "$APP2/.env" || true)
 [ "$N" = "1" ] && ok "重复运行没有产生第二行" || bad "行数不对" "有 $N 行"
+
+# ------------------------------------------------------------
+echo "▶ 公钥模式: 只给微信支付公钥(不给平台证书)也必须装得上"
+# ⚠ 2026-12-12 第四十六版: 本商户号走公钥模式, 旧脚本会直接 err 退出。
+APP4="$TMP/app-pubkey"; SEC4="$TMP/secrets-pubkey.env"
+make_app "$APP4"; printf 'AUTH_SECRET="s3cret"\n' > "$SEC4"
+make_certs_publickey "$TMP/certs-pubkey"
+make_seed "$APP4" "$MCH" "$KEY" "$SERIAL" "$APPID" "$NOTIFY"
+if APP_DIR="$APP4" SECRETS_BACKUP="$SEC4" SKIP_ROOT_CHECK=1 \
+   bash "$SCRIPT" --seed "$APP4/deploy/wechat-seed.env" --certs "$TMP/certs-pubkey" >"$TMP/pubkey.out" 2>&1; then
+  ok "只给公钥时脚本成功执行"
+  [ -f "$APP4/certs/wechatpay_public_key.pem" ] && ok "公钥已放到 certs/" || bad "certs/ 里缺公钥"
+  [ -f "$APP4/certs/apiclient_key.pem" ] && ok "商户私钥也已放位" || bad "certs/ 里缺商户私钥"
+  grep -q '^WECHAT_PAY_MCH_ID=' "$APP4/.env" && ok "公钥模式下 .env 也写进去了" || bad "公钥模式下 .env 没写"
+  grep -qi '缺平台证书\|平台证书未找到' "$TMP/pubkey.out" && bad "公钥模式下还在要求平台证书" || ok "公钥模式下不再要求平台证书"
+else
+  bad "只给公钥时脚本失败了" "$(tail -5 "$TMP/pubkey.out")"
+fi
+
+# 反证: 公钥模式**不该**被当成「缺验签材料」→ 把公钥判定改回只认证书, 守卫必须报红
+if grep -q "BEGIN PUBLIC KEY" "$ROOT/deploy/check-wechat-certs.cjs"; then
+  ok "证书自检脚本认识微信支付公钥(SPKI)"
+else
+  bad "证书自检脚本不认识公钥 → 公钥模式会自检失败"
+fi
 
 # ------------------------------------------------------------
 echo "▶ 配错了要挡住, 且不动 .env"

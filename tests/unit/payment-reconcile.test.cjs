@@ -252,7 +252,12 @@ console.log('\n▶ 4. 接线守卫(纯逻辑 ≠ 有人调用)');
   const PAYLIB = path.join(ROOT, 'src', 'lib', 'wechat-pay.ts');
   assert(fs.existsSync(PAYLIB), '4.12 找得到 wechat-pay.ts', PAYLIB);
   const paySrc = fs.readFileSync(PAYLIB, 'utf8');
-  const queryFn = (paySrc.match(/export async function queryWechatOrder[\s\S]{0,2000}?\n\}/) || [''])[0];
+  // ⚠ 2026-12-12 第四十六版: 窗口从 2000 放宽到 8000 ——
+  //   queryWechatOrder 里加了「微信应答验签」, 函数体变长, 原来 2000 字符的窗口
+  //   够不到函数结尾的 `\n}` → 整段匹配不上 → 4.13/4.14 假红。
+  //   ⚠ 只放宽窗口, **断言一个字没改**(仍然要求函数体里有显式字段映射、
+  //     仍然禁止 `as` 断言外部 JSON) —— 窗口不是判据。
+  const queryFn = (paySrc.match(/export async function queryWechatOrder[\s\S]{0,8000}?\n\}/) || [''])[0];
   assert(queryFn.length > 0, '4.13 找得到 queryWechatOrder 函数');
   assert(
     queryFn.includes('mapWechatOrderQuery'),

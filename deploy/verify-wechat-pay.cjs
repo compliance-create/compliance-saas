@@ -122,8 +122,16 @@ function checkConfig(env) {
       problems.push(`${key} 格式不对(${desc})`);
     }
   }
-  for (const f of ['apiclient_key.pem', 'apiclient_cert.pem', 'platform_cert.pem']) {
+  // ⚠ 验签材料两种模式任一即可(平台证书 或 微信支付公钥)
+  for (const f of ['apiclient_key.pem', 'apiclient_cert.pem']) {
     if (!fs.existsSync(path.join(CERTS_DIR, f))) problems.push(`缺少证书 ${CERTS_DIR}/${f}`);
+  }
+  const hasPlatformCert = fs.existsSync(path.join(CERTS_DIR, 'platform_cert.pem'));
+  const hasPublicKey = fs.existsSync(path.join(CERTS_DIR, 'wechatpay_public_key.pem'));
+  if (!hasPlatformCert && !hasPublicKey) {
+    problems.push(
+      `缺少验签材料 ${CERTS_DIR}/platform_cert.pem 或 ${CERTS_DIR}/wechatpay_public_key.pem`,
+    );
   }
   return problems;
 }
@@ -192,7 +200,9 @@ async function main() {
     err('证书自检没通过: ' + (cert.error || JSON.stringify(cert.checks)));
     process.exit(1);
   }
-  log(`证书自检通过(商户序列号 ${cert.merchantSerial}, 平台序列号 ${cert.platformSerial})`);
+  log(
+    `证书自检通过(商户序列号 ${cert.merchantSerial}, 验签模式 ${cert.verifyMode || 'platform_cert'})`,
+  );
 
   if (dryRun) {
     log('dry-run: 配置没问题, 跳过联网下单');

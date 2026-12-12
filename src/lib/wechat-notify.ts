@@ -68,6 +68,9 @@ export function verifyNotifySignature(params: {
  * 用途: 回调头里的 Wechatpay-Serial 说的是「我用哪张平台证书签的」。
  * 对不上本地证书 → 多半是平台证书**轮换**了(微信会提前签发新证书, 旧的还在过渡期)。
  * 这时不能一棍子打死说「伪造」—— 但也不能放行, 得靠签名本身来判。
+ *
+ * ⚠ 公钥模式返回 null: 裸公钥(SPKI)**没有序列号**可言,
+ *   公钥模式下 Wechatpay-Serial 带的是「微信支付公钥 ID」(`PUB_KEY_ID_…`)。
  */
 export function readCertSerial(pem: string): string | null {
   try {
@@ -77,6 +80,14 @@ export function readCertSerial(pem: string): string | null {
     return null;
   }
 }
+
+/** 这段 PEM 是不是**微信支付公钥**(SPKI 裸公钥) */
+export function isWechatpayPublicKeyPem(pem: string): boolean {
+  return String(pem ?? '').includes('BEGIN PUBLIC KEY');
+}
+
+/** 微信支付公钥 ID 的前缀(公钥模式下 Wechatpay-Serial 带的就是它) */
+export const WECHATPAY_PUBLIC_KEY_ID_PREFIX = 'PUB_KEY_ID_';
 
 /**
  * 时间戳新鲜度检查
@@ -109,6 +120,49 @@ export function notifyAmountMatches(
   if (expectedCents == null || paidCents == null) return false;
   if (!Number.isFinite(Number(expectedCents)) || !Number.isFinite(Number(paidCents))) return false;
   return Number(expectedCents) === Number(paidCents);
+}
+
+/**
+ * 验签**微信的应答**(查单 / 退款等接口的响应)
+ *
+ * ⚠ 2026-12-12 第四十六版新增: 以前查单直接 `resp.json()`, **没验应答的签名**。
+ *   应答与回调用**同一套**签名规则(头里的 timestamp/nonce + 原文),
+ *   所以这里可以复用 verifyNotifySignature。
+ *
+ * ⚠ 为什么只在 2xx 上用:
+ *   我们**要据此开通权益**的是 2xx 应答 → 必须验(失败即拒);
+ *   错误应答(4xx/5xx)只用来给人看错误码, 验不过也只是报错信息不可信,
+ *   不涉及开通 → 不验, 免得把「微信的报错」变成「我们的报错」, 看不出真实原因。
+ */
+export function verifyWechatResponseSignature(params: {
+  headers: NotifyHeaders;
+  rawBody: string;
+  verifyMaterials: string[];
+}): { ok: boolean; detail?: string } {
+  const { headers, rawBody, verifyMaterials } = params;
+  const signature = headers.signature ?? '';
+  const timestamp = headers.timestamp ?? '';
+  const nonce = headers.nonce ?? '';
+  if (!signature || !timestamp || !nonce) {
+    return { ok: false, detail: '应答缺少 Wechatpay-Signature / Timestamp / Nonce' };
+  }
+  if (!Array.isArray(verifyMaterials) || verifyMaterials.length === 0) {
+    return { ok: false, detail: '服务器上没有验签材料(平台证书或微信支付公钥), 无法验应答' };
+  }
+  for (const pem of verifyMaterials) {
+    if (
+      verifyNotifySignature({
+        timestamp,
+        nonce,
+        body: rawBody,
+        signature,
+        platformCertPem: pem,
+      })
+    ) {
+      return { ok: true };
+    }
+  }
+  return { ok: false, detail: '应答签名校验不通过' };
 }
 
 // =====================================================
@@ -206,16 +260,21 @@ export type NotifyDecision =
  *   缺头 → 时间戳 → 验签 → 解密 → 解析
  *   验签在解密**之前**: 先用公开信息把假请求挡掉, 别让陌生请求消耗解密开销。
  *
- * @param platformCerts 微信支付平台证书 PEM 列表(可以有多张, 轮换期会并存)
+ * @param verifyMaterials 验签材料 PEM 列表(平台证书 X.509 与/或微信支付公钥 SPKI,
+ *                        轮换期与切换期会并存) —— 两种都收, 逐份试
+ * @param publicKeyId     微信支付公钥 ID(可选, 形如 `PUB_KEY_ID_…`)。
+ *                        配了才能第一时间发现「微信换公钥了」; 不配也能跑
+ *                        (验签靠签名本身, 不靠 serial 放行)
  */
 export function evaluateNotify(params: {
   headers: NotifyHeaders;
   rawBody: string;
-  platformCerts: string[];
+  verifyMaterials: string[];
   apiV3Key: string;
+  publicKeyId?: string | null;
   nowMs?: number;
 }): NotifyDecision {
-  const { headers, rawBody, platformCerts, apiV3Key } = params;
+  const { headers, rawBody, verifyMaterials, apiV3Key } = params;
   const nowMs = params.nowMs ?? Date.now();
 
   const signature = headers.signature ?? '';
@@ -239,17 +298,17 @@ export function evaluateNotify(params: {
     };
   }
 
-  if (!Array.isArray(platformCerts) || platformCerts.length === 0) {
+  if (!Array.isArray(verifyMaterials) || verifyMaterials.length === 0) {
     return {
       ok: false,
       reason: 'bad_signature',
-      detail: '服务器上没有微信支付平台证书, 无法验签',
+      detail: '服务器上没有微信支付验签材料(平台证书或微信支付公钥), 无法验签',
     };
   }
 
   // 逐张试: 平台证书轮换期新旧并存, 命中哪张算哪张
   let signed = false;
-  for (const pem of platformCerts) {
+  for (const pem of verifyMaterials) {
     if (
       verifyNotifySignature({
         timestamp,
@@ -267,12 +326,26 @@ export function evaluateNotify(params: {
     return { ok: false, reason: 'bad_signature', detail: '签名校验不通过' };
   }
 
-  // 验签过了, 但序列号对不上本地任何一张证书 → 多半是证书轮换了, 记一笔方便排查
+  // 验签过了, 但序列号对不上本地材料 → 多半是材料轮换了, 记一笔方便排查
+  //
+  // ⚠ 2026-12-12 第四十六版: **公钥模式下不能这么判**。
+  //   公钥模式下 Wechatpay-Serial 带的是「微信支付公钥 ID」(`PUB_KEY_ID_…`),
+  //   而裸公钥(SPKI)**没有序列号** → 旧逻辑每条回调都会多一句
+  //   「平台证书可能已轮换」的**误导提示**(其实什么都没轮换)。
+  //   公钥模式改为比对 WECHAT_PAY_PUBLIC_KEY_ID(配了才比; 没配就不比 ——
+  //   验签已经靠签名本身过了, 不靠 serial 放行)。
   let serialNote = '';
   if (serial) {
-    const known = platformCerts.some((pem) => readCertSerial(pem) === serial);
-    if (!known) {
-      serialNote = `; 提示: 回调序列号 ${serial} 与本地平台证书都不匹配(平台证书可能已轮换, 需重新下载)`;
+    if (serial.startsWith(WECHATPAY_PUBLIC_KEY_ID_PREFIX)) {
+      const expectPubId = (params.publicKeyId ?? '').trim().toUpperCase();
+      if (expectPubId && expectPubId !== serial) {
+        serialNote = `; 提示: 回调的公钥 ID ${serial} 与配置的 WECHAT_PAY_PUBLIC_KEY_ID 不一致(微信可能换了公钥)`;
+      }
+    } else {
+      const known = verifyMaterials.some((pem) => readCertSerial(pem) === serial);
+      if (!known) {
+        serialNote = `; 提示: 回调序列号 ${serial} 与本地平台证书都不匹配(平台证书可能已轮换, 需重新下载)`;
+      }
     }
   }
 

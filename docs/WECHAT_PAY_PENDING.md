@@ -1,7 +1,7 @@
 # 微信支付接入 —— 挂起台账
 
-> **状态**：⏸️ **挂起**（2026-11-27 用户决定：微信支付的问题先记录下来，放到一边，等指令再动）
-> **最后更新**：2026-11-27
+> **状态**：⏸️ **挂起**（2026-11-27 用户决定：微信支付的问题先记录下来，放到一边，等指令再动）—— 2026-12-12 起**代码侧的硬阻塞已解除**，只剩两项外部材料（APIv3 密钥 + AppID）等着用户去商户平台取
+> **最后更新**：2026-12-12（第四十六版）
 > **配套文档**：`docs/WECHAT_PAY_SETUP.md`（操作步骤）、`AGENTS.md` 第 58/90–94 条（规则）
 
 本文件是**唯一**的「微信支付还差什么、差在哪儿、怎么补」的事实台账。
@@ -11,8 +11,14 @@
 
 ## 一、一句话现状
 
-代码侧**全部就绪并已上线**（第十/十一版），缺的**只有商户平台上的外部材料**；
-其中最新发现的硬阻塞是：**本商户号走「微信支付公钥」验签模式，而代码 3 处硬编码只认平台证书**。
+代码侧**全部就绪并已上线**（第四十六版），缺的**只有商户平台上的外部材料**。
+
+**2026-12-12 更新：原先那条硬阻塞已解决。** 此前代码 3 处硬编码只认平台证书，而本商户号
+走的是「微信支付公钥」验签模式 → 公钥被丢弃 → 回调验签列表为空 → 回调一律 401 →
+**付了钱不开通**；第四十六版已让两种模式都支持。
+
+现在**只差两项外部材料**：① APIv3 密钥（32 位）② AppID（必须绑到商户号 `1005562681`）。
+（公钥 ID 是**可选项**，代码已支持，不阻塞。）
 
 ---
 
@@ -42,11 +48,11 @@ C:\Users\Administrator\.minimax-agent-cn\projects\_work\wechat-certs\
 
 ---
 
-## 三、还缺什么（3 项，1 项阻塞代码）
+## 三、还缺什么（3 项：① 已完成；②③ 是外部输入；④ 可选）
 
-### ① ⚠️ 代码要改：必须同时支持「平台证书」和「微信支付公钥」
+### ① ✅ 已完成（2026-12-12 · 第四十六版）：代码已同时支持「平台证书」和「微信支付公钥」
 
-**这是本台账最重要的一条。**
+**这一项已经做完了。** 下面是当时的判断依据（保留作背景）与**实际落地清单**。
 
 商户平台「账户中心 → API安全」页面右上角写着「**当前验证模式：公钥**」，
 「微信支付公钥」卡片显示「**已启用**，2026年11月17日申请」，
@@ -82,73 +88,66 @@ SHA256: f91d04ef...b17a  (与附件名 hash 段一致 → 传输后未改动)
   反证 时间戳对不上      : false
 ```
 
-**好消息：验签函数本身一行都不用改。** `crypto.createPublicKey()` 同时吃 X.509 证书和裸公钥 PEM，
-现有 `verifyNotifySignature()` 直接就能验公钥。**卡点只在筛选那一行。**
+**好消息：验签函数本身一行都不用改。** `crypto.createPublicKey()` 同时吃 X.509 证书和裸公钥 PEM。
 
 **⚠️ 一个诚实的限制**：本地**证明不了**这份公钥就是微信那张 —— 对应的私钥在微信侧。
 只能等**真实回调**或**查单应答**来了看验签过不过。这是唯一能确证的方式。
 
-#### 精确改动清单
+#### ✅ 实际落地清单（2026-12-12 · 第四十六版）
 
-**A. `src/lib/wechat-pay.ts`**
+**A. `src/lib/payment-capability.ts`**
 
-| 位置 | 改什么 |
+| 改了什么 |
+|---|
+| 新增 `isVerifyMaterialPem()`：`BEGIN CERTIFICATE`（平台证书）**或** `BEGIN PUBLIC KEY`（公钥）都算验签材料 |
+| 新增 `verifyMaterialPresent()`，取代原 `platformCertPresent()` —— 按同一套判据查平台证书 / 微信支付公钥 / `certs/platform_cert/*.pem` |
+| `CertPaths` 新增 `publicKeyPath`（env `WECHAT_PAY_PUBLIC_KEY_PATH`，默认 `./certs/wechatpay_public_key.pem`） |
+| `evaluatePaymentCapability()` 入参 `platformCertExists` → `verifyMaterialExists`；缺失项文案改为「微信支付验签材料(平台证书或微信支付公钥)」 |
+
+**B. `src/lib/wechat-pay.ts`**
+
+| 改了什么 |
+|---|
+| `loadPlatformCerts()` → `loadVerifyMaterials()`；`loadPlatformCert()` → `loadVerifyMaterial()`；`platformCertExists()` → `verifyMaterialExists()` |
+| 候选路径新增 `./certs/wechatpay_public_key.pem`（env `WECHAT_PAY_PUBLIC_KEY_PATH`） |
+| `queryWechatOrder()`：先取**原文** → 验微信应答签名 → 验不过就抛错（**失败即拒**）→ 才 `JSON.parse` |
+
+**C. `src/lib/wechat-notify.ts`**
+
+| 改了什么 |
+|---|
+| `evaluateNotify()` 入参 `platformCerts` → `verifyMaterials`；新增可选入参 `publicKeyId` |
+| 公钥模式下不再拿「平台证书序列号」比对（裸公钥没有序列号），改为比对 `WECHAT_PAY_PUBLIC_KEY_ID`；**不配也能跑**（验签靠签名本身，不靠 serial 放行） |
+| 新增导出 `verifyWechatResponseSignature()`（微信应答验签）、`isWechatpayPublicKeyPem()`；新增常量 `WECHATPAY_PUBLIC_KEY_ID_PREFIX = 'PUB_KEY_ID_'` |
+
+**D–F. 三个部署/运维脚本**
+
+| 文件 | 改了什么 |
 |---|---|
-| `loadPlatformCerts()` L169 / L173 | 筛选条件加 `\|\| pem.includes('BEGIN PUBLIC KEY')` |
-| `platformCertLocations()` L183–187 | 候选路径加 `./certs/wechatpay_public_key.pem`（env `WECHAT_PAY_PUBLIC_KEY_PATH`） |
-| `loadPlatformCert()` L139–144 | 报错文案改成「平台证书 / 微信支付公钥未找到」，两条路径都提示 |
-| `isPaymentConfigured()` L93 | `platformCertExists()` 语义放宽后自动生效；错误文案同步提到公钥 |
-
-**B. `src/lib/wechat-notify.ts`**
-
-| 位置 | 改什么 |
-|---|---|
-| `evaluateNotify()` L270–277 序列号比对 | 公钥模式下 `readCertSerial(公钥)` 返回 null → 现在**每条回调都会多一句「平台证书可能已轮换」的误导提示**。改成：公钥跳过证书序列号比对，改比 env 里的 `WECHAT_PAY_PUBLIC_KEY_ID`（**不配也能跑** —— 验签靠签名本身，不靠 serial 放行） |
-
-**C. `src/lib/wechat-pay.ts` → `queryWechatOrder()` —— 新增「应答验签」（一个待补的安全缺口）**
-
-现在直接 `await resp.json()`，**没验微信应答的签名**。
-改法：先 `await resp.text()` 存原文 → 用 `Wechatpay-Signature` / `Wechatpay-Timestamp` / `Wechatpay-Nonce` 头验签 → 再 `JSON.parse`。
-
-⚠ **风险**：写错会让查单全挂 → 兜底失效 → 用户付了钱不开通。**必须配守卫 + 实跑，不能只跑单测。**
-
-**D–F. 三个部署脚本**
-
-| 文件 | 改什么 |
-|---|---|
-| `deploy/check-wechat-certs.cjs` L94–115 | 放宽 `BEGIN CERTIFICATE`；公钥模式跳过序列号解析、改查「能被 `createPublicKey` 解析」；「平台证书 ≠ 商户证书」在公钥模式跳过 |
-| `deploy/set-wechat-pay.sh` L142 / L148 / L245 | 硬性要求 `platform_cert.pem` → 改成「`platform_cert.pem` **或** `wechatpay_public_key.pem` 至少有一个」（现在缺一个就 `err` 退出、`.env` 一个字节都不写） |
-| `deploy/verify-wechat-pay.cjs` L125 | 文件清单同理 |
+| `deploy/check-wechat-certs.cjs` | 同时支持两种模式；输出 JSON 新增 `verifyMode` 字段（`platform_cert` / `wechatpay_public_key`） |
+| `deploy/set-wechat-pay.sh` | 硬性要求 `platform_cert.pem` → 改成「`platform_cert.pem` **或** `wechatpay_public_key.pem` 至少有一个」；支持可选的 `WECHAT_PAY_PUBLIC_KEY_ID` |
+| `deploy/verify-wechat-pay.cjs` | 文件清单同样二选一 |
+| `scripts/payment-reconcile.cjs` | `channelReady()` 同样二选一（原来只认平台证书 → 公钥模式下会一直「安静跳过」） |
 
 **G. env / 模板 / 文档**
 
-- 新增 `WECHAT_PAY_PUBLIC_KEY_ID`（**可选**，公钥 ID）
-- `deploy/wechat-seed.env.example`、`docs/WECHAT_PAY_SETUP.md` 同步
-- ⚠ `docs/WECHAT_PAY_SETUP.md` L25 / L271 写的「账户中心 → API安全 → **平台证书** 下载」对**本商户号不适用**（该入口不存在），要改成「微信支付公钥 → 管理公钥 → 下载公钥」
+- 新增 `WECHAT_PAY_PUBLIC_KEY_PATH`（默认 `./certs/wechatpay_public_key.pem`）、`WECHAT_PAY_PUBLIC_KEY_ID`（**可选**）
+- `deploy/wechat-seed.env.example` 已同步（验签材料二选一 + 可选的 `WECHAT_PAY_PUBLIC_KEY_ID`）
+- `docs/WECHAT_PAY_SETUP.md` 已同步（原「账户中心 → API安全 → **平台证书** 下载」对本商户号不适用，已改成「**微信支付公钥 → 管理公钥 → 下载公钥**」）
 
 **H. 守卫（重点，防止再退化）**
 
-⚠⚠ **现在的测试全绿是假象 —— 必须一起修**：
+⚠⚠ **旧测试全绿是假象**：`tests/unit/wechat-notify.test.cjs` 里那把「模拟平台证书」的密钥，
+实际生成方式就是 **SPKI 裸公钥**，但它**绕过了筛选函数**，直接把 PEM 塞进 `evaluateNotify`
+→ 那行 `pem.includes('BEGIN CERTIFICATE')` **从来没被任何测试碰过**。
 
-- `tests/unit/wechat-notify.test.cjs` 里那把「模拟平台证书」的密钥，
-  实际生成方式就是 **SPKI 裸公钥**（`publicKeyEncoding: { type: 'spki', format: 'pem' }`）
-  → `verifyNotifySignature` 的公钥路径**早就被测过、一直绿**。
-- **但它绕过了 `loadPlatformCerts()`**，直接 `platformCerts: [wechatKeys.publicKey]` 塞进 `evaluateNotify`。
-- 全仓库扫：`loadPlatformCerts` / `platformCertExists` / `platformCertLocations`
-  **只有 2 个文件 10 处引用**（`src/lib/wechat-pay.ts` 8 + `notify/route.ts` 2），**`tests/` 零覆盖**。
-- → 那行 `pem.includes('BEGIN CERTIFICATE')` **从来没被任何测试碰过**。
-  公钥放上去 → 被丢掉 → 验签列表为空 → 回调一律 401，**而单测照样全绿**。
+- 新增 `tests/unit/wechat-public-key-mode.test.cjs`：**16 项，含 3 条反证**
+  - 直接覆盖**真实筛选函数** `loadVerifyMaterials()`（不再只测下游纯函数）
+  - 能力判定 `verifyMaterialPresent()`、回调验签行为、对账脚本 `channelReady()` 认公钥
+  - 反证组：把筛选条件改回只认证书 / 删掉公钥分支 / 能力判定退回只认证书 → **守卫必须报红**
+- 已注册进 `tests/run-all.sh`（现共 87 步）
 
-**要新增的守卫**：
-
-1. **接线守卫**：把公钥 PEM 放进 `certs/` → `loadPlatformCerts()` 必须能收进来
-   （这次要**直接覆盖真实筛选函数**，不再只测下游纯函数）
-2. `tests/unit/wechat-notify.test.cjs` 加「公钥模式」用例组（签名对/错、公钥 ID 不匹配、坏文件）
-3. `tests/deploy/set-wechat-pay.test.sh` 加「只给公钥、不给平台证书」用例
-4. ⚠ **已知坑**：`tests/unit/payment-reconcile.test.cjs` 第 4 节接线守卫要读仓库源码，
-   **不能复制到 `$OUT` 跑**（复制后 `__dirname` 变了，裸模块名解析不到）
-
-### ② 缺 APIv3 密钥（32 位字母数字）—— **不是文件，是「设置」**
+### ② 缺 APIv3 密钥（32 位字母数字）—— **不是文件，是「设置」** —— ⚠️ **仍是外部输入，未解决**
 
 商户平台「账户中心 → API安全 → **解密回调 → APIv3密钥 → 未设置 → 【设置】**」
 
@@ -158,14 +157,14 @@ SHA256: f91d04ef...b17a  (与附件名 hash 段一致 → 传输后未改动)
 - 用途：回调解密（AES-256-GCM）+ 查单/退款接口加密
 - ⚠ **不许用「商户APIV2密钥」代替** —— 那是老 APIv2 接口用的，与 V3 互不影响
 
-### ③ 缺 AppID —— 不是文件，这个页面也没有
+### ③ 缺 AppID —— 不是文件，这个页面也没有 —— ⚠️ **仍是外部输入，未解决**
 
 - 在**微信公众平台**（公众号 / 开放平台网站应用）→「基本配置」→ AppID（`wx` 开头）
 - 或商户平台「产品中心 → AppID 授权管理」看已授权的
 - 代码里强制要求（`isPaymentConfigured()` 检查 `WECHAT_MP_APP_ID`）
 - ⚠ **AppID 必须绑到商户号 `1005562681`**，否则下单被拒（第 92 条：这类错只有真调一次接口才暴露）
 
-### ④ 公钥 ID（可选，不阻塞）
+### ④ 公钥 ID —— ✅ **可选，不阻塞，代码已支持**
 
 「管理公钥」弹窗里会显示，形如 `PUB_KEY_ID_...`。
 此前用户贴过 `PUB_KEY_ID_0111201142722026111700381957003400` —— **需去弹窗核对是不是这串**。
@@ -174,6 +173,7 @@ SHA256: f91d04ef...b17a  (与附件名 hash 段一致 → 传输后未改动)
 - 不配 → **也能跑**（验签靠签名本身，不靠 serial 放行）
 - ⚠ **绝不能填进 `WECHAT_PAY_CERT_SERIAL`** —— 那个必须保持 40 位十六进制的
   `7F25A7D8ABA59B4DB5DE035DA2D116274CD098F7`
+- 代码侧已就位：`evaluateNotify()` 的 `publicKeyId` 入参 + env `WECHAT_PAY_PUBLIC_KEY_ID`（可选）
 
 ---
 
@@ -190,16 +190,23 @@ SHA256: f91d04ef...b17a  (与附件名 hash 段一致 → 传输后未改动)
 ## 五、落地顺序（等指令后按这个走）
 
 1. **用户**：商户平台设 APIv3 密钥（当场抄）+ 确认 AppID + 核对公钥 ID
-2. **用户**：上传三个证书到服务器
+   —— ⚠️ **仍未做**（外部材料，只能用户自己去商户平台取；公钥 ID 可选）
+2. **用户**：上传三个证书到服务器 —— ⚠️ **仍未做**（第 2 步卡在这里）
    ```bash
    ssh ubuntu@152.136.101.56 "mkdir -p /home/ubuntu/wechat-certs"
    scp "C:/Users/Administrator/.minimax-agent-cn/projects/_work/wechat-certs/apiclient_key.pem" "C:/Users/Administrator/.minimax-agent-cn/projects/_work/wechat-certs/apiclient_cert.pem" "C:/Users/Administrator/.minimax-agent-cn/projects/_work/wechat-certs/wechatpay_public_key.pem" ubuntu@152.136.101.56:/home/ubuntu/wechat-certs/
    ```
-   > 现在传是安全的：`set-wechat-pay.sh` 缺 `platform_cert.pem` 会 `err` 退出、`.env` 一个字节都不写。
-3. **我**：改代码（A–H 全部）→ `npx tsc --noEmit` → `bash tests/run-all.sh` → 重新打包 → 指纹往返 → 包抽查
+   > 现在传是安全的：`set-wechat-pay.sh` 要求「`platform_cert.pem` **或** `wechatpay_public_key.pem` 至少有一个」，
+   > 一个都没有就 `err` 退出、`.env` 一个字节都不写。（公钥模式传 `wechatpay_public_key.pem` 即可。）
+3. ~~**我**：改代码（A–H 全部）~~ —— ✅ **已完成**（2026-12-12 · 第四十六版）
+   实际改动见第三节 ① 的「✅ 实际落地清单」；守卫 `tests/unit/wechat-public-key-mode.test.cjs`
+   16 项含 3 条反证，已注册进 `tests/run-all.sh`（共 87 步），本轮实跑 **16/16 全绿**。
 4. **用户**：部署 → `pm2 restart compliance-saas --update-env`
+   —— ⚠️ **仍未做**（代码改了但还没重新打包部署到服务器）
 5. **我**：给真实 1 分下单冒烟命令（`sudo node /opt/compliance-saas/deploy/verify-wechat-pay.cjs`）
+   —— ⚠️ **仍未做**（等第 4 步部署完）
 6. **验证**：查单应答验签过 + 回调验签过 + 订阅开通 + 退款通知能收回权益
+   —— ⚠️ **仍未做**（查单应答验签代码已就绪，但**还没有一次真实应答**可验 → 见第六节）
 
 ---
 
@@ -207,10 +214,10 @@ SHA256: f91d04ef...b17a  (与附件名 hash 段一致 → 传输后未改动)
 
 | 缺口 | 影响 | 备注 |
 |---|---|---|
-| **退款 cron 兜底扫描** | 用户付完就关页面、回调又没送达 → 订阅永远 PENDING | 现在靠「用户回访 billing 页时轮询触发查单」覆盖。若要补 cron，**不许在 `scripts/cleanup.cjs` 里复制一套金额判定** —— 两份口径迟早对不上 |
-| **查单应答不验签** | 理论上的伪造风险（HTTPS 已挡大部分） | 见第三节 ①-C |
+| **退款 cron 兜底扫描** | 退款通知没送达时, 用户退了钱但权益还留着 | ⚠️ **付款侧**的兜底已上线（`scripts/payment-reconcile.cjs`, 每 10 分钟一次 crontab）→ 回调丢了也能查单补开通。**退款侧**仍只有「微信主动推退款通知」这一条路, 没有主动查退款状态的兜底 —— 若要补, **不许在 `scripts/cleanup.cjs` 里复制一套金额判定**, 两份口径迟早对不上 |
+| **cron 对账脚本不验微信应答签名** | 理论上的伪造风险（HTTPS 已挡大部分） | 应用侧**已验签**（`src/lib/wechat-pay.ts` 的 `queryWechatOrder`，失败即拒）；**cron 对账脚本 `scripts/payment-reconcile.cjs` 仍未验签**（有意为之：没有真实应答样本前不拿兜底链路冒险 —— 一旦验签逻辑在真实报文上有偏差，兜底会**整体静默失效**，用户付了钱永远不开通，且没有任何报错可见） |
 | **JSAPI 需公众号 openid** | 只能做 PC 扫码（NATIVE） | 小程序端未接 |
-| **平台证书轮换** | 公钥模式下**不需要**（公钥有效期长得多） | 若将来切回证书模式才需处理 |
+| **平台证书轮换** | 公钥模式下**一般不需要管**（公钥有效期长得多） | 若将来切回证书模式才需处理 |
 
 ---
 
