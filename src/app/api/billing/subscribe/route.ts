@@ -9,7 +9,7 @@ import { quoteUpgradeCredit } from '@/lib/credit';
 import { activateSubscriptionRecord } from '@/lib/subscription-activate';
 import { trackEvent } from '@/lib/track-server';
 import { guardWrite } from '@/lib/api-guard';
-import { getContactText } from '@/lib/site-config';
+import { paymentNotReadyNotice } from '@/lib/payment-notice';
 
 const bodySchema = z.object({
   planCode: z.enum(ALL_PLAN_CODES as [string, ...string[]]).default('ANNUAL_3000'),
@@ -55,12 +55,31 @@ export async function POST(req: Request) {
   // 3. 计算到期时间 (激活时以付款时刻为准重新计算, 这里只是占位)
   const expiresAt = calcExpiresAt(planCode as never);
 
-  // 转化漏斗: 发起支付(最靠近成交的那个事件)
-  await trackEvent({
-    event: 'checkout_started',
-    userId: user.id,
-    props: { plan: planCode, amountCents: amount },
-  });
+  // ⚠ 2026-12-12 第四十五版: 支付通道未就绪 → **先挡住, 再建行**。
+  //   以前这里是「先建 PENDING 行 → 再 assertPaymentReady → 失败就把刚建的行删掉」:
+  //     · 通道没开通时每次点击都白写一次库再删一次(纯浪费, 还可能删失败留脏行);
+  //     · 更要命的是 trackEvent('checkout_started') 打在 assert **之前** ——
+  //       通道没开通时每次点击都记一条「发起支付」, 转化漏斗虚高,
+  //       看起来像「很多人在下单但都没付成」, 实际一条真订单都没有。
+  //   现在: 通道没通就直接 503, **一行不建、一条不记**。
+  //   ⚠ 只在 amount > 0 时检查: 免费/全额抵扣路径不依赖支付通道,
+  //     不能因为通道没开通就把「免费激活」也一起挡住。
+  if (amount > 0) {
+    try {
+      assertPaymentReady();
+    } catch {
+      return NextResponse.json(
+        {
+          error: 'payment_not_configured',
+          // ⚠ 2026-12-12 第四十五版: 对外文案改走 payment-notice.ts(单一事实源),
+          //   与定价页/账单页同一句。2026-12-08 第三十七版时联系方式已改走 site-config,
+          //   这里保留同一原则(不再写死字面量)。
+          message: paymentNotReadyNotice(),
+        },
+        { status: 503 },
+      );
+    }
+  }
 
   // 4. 创建 PENDING 订阅
   const sub = await prisma.subscription.create({
@@ -79,6 +98,8 @@ export async function POST(req: Request) {
   });
 
   // 5. 应付为 0 (免费套餐 / 全额抵扣) → 微信支付不接受 0 元订单, 直接激活
+  // ⚠ 这一条路径**不记** checkout_started —— 用户没发起任何支付,
+  //   记进去就是把「免费激活」算成「发起支付」, 漏斗口径会失真。
   if (amount === 0) {
     await activateSubscriptionRecord({ subId: sub.id, paidCents: 0 });
     return NextResponse.json({
@@ -97,23 +118,14 @@ export async function POST(req: Request) {
     });
   }
 
-  // 6. 支付通道未开通时明确报错
-  // (2026-10-25: 此前这里会返回假 prepay_id + 假二维码, 用户扫码永远付不了款,
-  //  还以为是自己操作问题。现在直接告诉用户通道没开通。)
-  try {
-    assertPaymentReady();
-  } catch (e) {
-    await prisma.subscription.delete({ where: { id: sub.id } }).catch(() => undefined);
-    return NextResponse.json(
-      {
-        error: 'payment_not_configured',
-        // ⚠ 2026-12-08 第三十七版: 联系方式不再写死, 统一走 site-config
-        //   (原来这里是硬编码字面量, 改客服号要改多个文件, 漏一处就对外留旧号)
-        message: `微信支付通道尚未开通, 暂时无法在线付款。请${getContactText().bothLabel}了解开通进展。`,
-      },
-      { status: 503 },
-    );
-  }
+  // 6. 转化漏斗: 发起支付(最靠近成交的那个事件)
+  // ⚠ 2026-12-12 第四十五版: 移到 assertPaymentReady **之后**、createWechatOrder **之前**。
+  //   位置含义: 「确认通道可用、且真的要向微信下单了」这一刻才算发起支付。
+  await trackEvent({
+    event: 'checkout_started',
+    userId: user.id,
+    props: { plan: planCode, amountCents: amount },
+  });
 
   const order = await createWechatOrder({
     orderNo,

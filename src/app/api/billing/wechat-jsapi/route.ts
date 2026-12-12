@@ -10,7 +10,7 @@ import { ALL_PLAN_CODES, calcExpiresAt, getPlan } from '@/lib/plans';
 import { quoteUpgradeCredit } from '@/lib/credit';
 import { activateSubscriptionRecord } from '@/lib/subscription-activate';
 import { guardWrite } from '@/lib/api-guard';
-import { getContactText } from '@/lib/site-config';
+import { paymentNotReadyNotice } from '@/lib/payment-notice';
 
 const bodySchema = z.object({
   // ⚠ 2026-12-08 第三十七版: 只写 .min(1, …) 不够 ——
@@ -85,6 +85,8 @@ export async function POST(req: Request) {
   }
 
   // 支付通道未开通时明确报错(2026-10-25), 别把栈trace 甩给前端
+  // ⚠ 2026-12-12 第四十五版: 文案改走 payment-notice.ts(单一事实源) ——
+  //   与定价页/账单页/订阅接口同一句, 不再各写各的。
   try {
     assertPaymentReady();
   } catch {
@@ -92,8 +94,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error: 'payment_not_configured',
-        // ⚠ 2026-12-08 第三十七版: 联系方式不再写死, 统一走 site-config
-        message: `微信支付通道尚未开通, 暂时无法在线付款。请${getContactText().bothLabel}了解开通进展。`,
+        message: paymentNotReadyNotice(),
       },
       { status: 503 },
     );

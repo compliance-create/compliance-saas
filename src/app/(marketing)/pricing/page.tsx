@@ -12,6 +12,7 @@ import { planFeatures } from '@/lib/pricing-features';
 import { AI_DAILY_QUOTA, AI_QUOTA_WEIGHTS } from '@/lib/ai-quota-limits';
 import { SITE_CONFIG } from '@/lib/site-config';
 import { readPaymentCapability } from '@/lib/payment-capability';
+import { paymentNotReadyNotice } from '@/lib/payment-notice';
 import { TrackPageView } from '@/components/track/TrackPageView';
 import { TrackedLink } from '@/components/track/TrackedLink';
 
@@ -202,7 +203,12 @@ export default function PricingPage() {
                 {!payReady && (
                   <tr className="border-b-slate-100">
                     <td className="py-3 px-4 text-xs text-slate-400" colSpan={ordered.length}>
-                      在线支付通道尚未开通, 当前可先免费试用; 需要立即开通请联系客服微信 {SITE_CONFIG.wechat}。
+                      {/* ⚠ 2026-12-12 第四十五版: 文案改走 payment-notice.ts ——
+                          以前这里写死「在线支付通道尚未开通, 当前可先免费试用; 需要立即开通请联系客服微信 X。」,
+                          而下单接口写的是「微信支付通道尚未开通, 暂时无法在线付款。请...了解开通进展。」——
+                          两处口径不一样, 用户看到哪种说法取决于他落在哪个页面。
+                          现在三处(定价页/账单页/下单接口)共用同一句。 */}
+                      {paymentNotReadyNotice()}
                     </td>
                   </tr>
                 )}

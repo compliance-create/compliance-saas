@@ -453,6 +453,29 @@ console.log('▶ 5 客服联系方式: 必须走 site-config, 不得硬编码');
     /15502254830/, // 客服电话
   ];
 
+  // ⚠ 2026-12-12 第四十五版: 允许**经由 payment-notice.ts 间接引用** ——
+  //   两个下单接口现在不再直接 import site-config, 而是调 paymentNotReadyNotice(),
+  //   由它统一去 site-config 取联系方式(四处对外文案同一事实源)。
+  //   这是**收口**不是放松:
+  //     · 下面单独验 payment-notice.ts 自己接的是 site-config(传递性不能断);
+  //     · 这条判据带阳性对照(断掉引用 / 写死字面量都必须被抓住)。
+  const CONTACT_SOURCE_RE = /getContactText|getWechat|getPhone|SITE_CONFIG|paymentNotReadyNotice/;
+
+  /**
+   * 判据(纯函数, 便于做阳性对照)
+   * @returns 问题清单; 空数组 = 通过
+   */
+  function checkContactSource(body) {
+    const problems = [];
+    for (const re of LITERAL_PATTERNS) {
+      if (re.test(body)) problems.push('硬编码了联系方式(命中 ' + re + ')');
+    }
+    if (!CONTACT_SOURCE_RE.test(body)) {
+      problems.push('没有引用 site-config 的客服信息');
+    }
+    return problems;
+  }
+
   let allClean = true;
   for (const f of CONTACT_FILES) {
     const body = readSrc(f);
@@ -461,18 +484,41 @@ console.log('▶ 5 客服联系方式: 必须走 site-config, 不得硬编码');
       allClean = false;
       continue;
     }
-    for (const re of LITERAL_PATTERNS) {
-      if (re.test(body)) {
-        bad(f + ' 里硬编码了联系方式', '命中 ' + re);
-        allClean = false;
-      }
-    }
-    if (!/getContactText|getWechat|getPhone|SITE_CONFIG/.test(body)) {
-      bad(f + ' 没有引用 site-config 的客服信息');
+    for (const p of checkContactSource(body)) {
+      bad(f + ' ' + p);
       allClean = false;
     }
   }
-  if (allClean) ok('6 个文件的客服信息都走 site-config, 无硬编码');
+  if (allClean) ok('6 个文件的客服信息都走 site-config(可经 payment-notice.ts), 无硬编码');
+
+  // 传递性: 绕经 payment-notice.ts 的, payment-notice.ts 自己必须接上 site-config
+  const noticeSrc = readSrc('src/lib/payment-notice.ts');
+  ok('payment-notice.ts 存在', !!noticeSrc);
+  ok(
+    'payment-notice.ts 接的是 site-config 的 getContactText()',
+    /getContactText/.test(noticeSrc),
+  );
+  ok(
+    'payment-notice.ts 自己没有硬编码联系方式',
+    checkContactSource(noticeSrc).length === 0,
+    checkContactSource(noticeSrc).join('; '),
+  );
+
+  // ⚠ 阳性对照: 判据必须**会红** —— 恒绿的守卫等于没有守卫
+  {
+    const noSource = checkContactSource('export const x = 1;\n');
+    ok(
+      '阳性对照: 断掉 site-config 引用的文件必须被抓住',
+      noSource.length > 0,
+      noSource.join('; '),
+    );
+    const hardcoded = checkContactSource("const w = 'zqzxfsbd';\n");
+    ok(
+      '阳性对照: 硬编码联系方式必须被抓住',
+      hardcoded.length > 0,
+      hardcoded.join('; '),
+    );
+  }
 
   // 单一事实源本身必须真的能出文案
   const ct = CAP && null;

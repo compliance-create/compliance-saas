@@ -4,6 +4,8 @@ import { SubscribeButton } from '@/components/modules/SubscribeButton';
 import { getPlan, listSaleablePlans, ACCESS_SLUG_LABELS } from '@/lib/plans';
 import { PLAN_DISPLAY_NAMES } from '@/components/layout/plan-names';
 import { getContactText } from '@/lib/site-config';
+import { readPaymentCapability } from '@/lib/payment-capability';
+import { paymentNotReadyNotice } from '@/lib/payment-notice';
 
 export default async function BillingPage() {
   const user = await requireUser();
@@ -13,6 +15,16 @@ export default async function BillingPage() {
     orderBy: { startedAt: 'desc' },
     take: 10,
   });
+
+  // ⚠ 2026-12-12 第四十五版: 支付通道的真实状态。
+  //   以前这个页面**一个字都不提**通道没开通 —— 用户看到「立即支付 ¥2,980」,
+  //   点下去才吃一个 503「微信支付通道尚未开通」, 看起来像他自己操作有问题。
+  //   现在在页面上方先说清楚, 别让人以为是自己点错了。
+  //   ⚠ 判定口径与定价页/下单接口**同一个纯函数**
+  //     (src/lib/payment-capability.ts), 不会出现「页面说能付、接口说不能付」。
+  //   ⚠ 根 layout 是 force-dynamic, 每次请求都重读 env/证书 ——
+  //     通道配好并重启后这一条会**自动**消失, 不需要改代码。
+  const payReady = readPaymentCapability().capability === 'ready';
 
   const saleable = listSaleablePlans();
   // ⚠ 2026-12-09 第三十八版: 顶部文案从档位配置推导, 不再写死 3000 / 5000。
@@ -29,6 +41,21 @@ export default async function BillingPage() {
           {pro.name}额外提供行业方法论量化与AI 案件分析
         </p>
       </div>
+
+      {/* ⚠ 2026-12-12 第四十五版: 通道未就绪时, **先说清楚再让人点**。
+          以前这个页面一个字都不提通道没开通, 用户点「立即支付」才吃 503 ——
+          看起来像他自己操作有问题。页面提示条让用户知道「我们还没开通」,
+          而不是「你点错了」。
+          ⚠ 文案走 payment-notice.ts(单一事实源), 与定价页/下单接口同一句。 */}
+      {!payReady && (
+        <div
+          className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+          data-payment-notice="not_ready"
+        >
+          <div className="font-medium">支付通道尚未开通</div>
+          <p className="mt-1">{paymentNotReadyNotice()}</p>
+        </div>
+      )}
 
       {/* 当前订阅状态 */}
       <div className="card p-6">
